@@ -1,0 +1,186 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Copied from a real AGY screen when the account ran out of quota.
+const agyQuotaScreen = `● Read(~/Projects/7u1/infra/package.json)
+● ManageCell(status cell-31) (ctrl+o to expand)
+
+▲ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 94h29m7s.
+Error ID: 0219a6ed-f7ff-4f07-9785-6f01fd83dfc8-42`
+
+func TestQuotaHit(t *testing.T) {
+	cfg := &Config{Quota: map[string][]string{"omp": {`(?i)out of credits`}, "agy": {`weekly cap`}}}
+	cases := []struct {
+		name, harness, screen string
+		hit                   bool
+		resets                string
+	}{
+		{"real agy screen", "agy", agyQuotaScreen, true, "94h29m7s"},
+		{"agy without reset time", "agy", "Individual quota reached.", true, ""},
+		{"talking about quota is not a hit", "agy", "I will add a quota check to the billing page", false, ""},
+		{"omp chatgpt usage limit", "omp", "You have hit your ChatGPT usage limit (plus plan). Try again in ~158 min.", true, "~158 min"},
+		{"omp openai quota", "omp", "You exceeded your current quota, please check your plan and billing details", true, ""},
+		{"omp antigravity quota", "omp", "You have exhausted your capacity on this model. Your quota will reset after 3h", true, "3h"},
+		{"omp transient rate limit is left to omp", "omp", "429 rate limit exceeded, retrying in 5s", false, ""},
+		{"omp custom pattern", "omp", "You are OUT OF CREDITS", true, ""},
+		{"agy custom pattern", "agy", "hit the weekly cap", true, ""},
+		{"patterns of another harness do not apply", "omp", "hit the weekly cap", false, ""},
+	}
+	for _, c := range cases {
+		hit, resets := cfg.QuotaHit(c.harness, c.screen)
+		if hit != c.hit || resets != c.resets {
+			t.Errorf("%s: got (%v, %q), want (%v, %q)", c.name, hit, resets, c.hit, c.resets)
+		}
+	}
+}
+
+func TestQuotaConfigValidation(t *testing.T) {
+	const base = "version: 1\nproject: p\nrepo: /r\nqueen: {harness: omp}\n"
+	for name, want := range map[string]string{
+		"quota:\n  agy: ['(']\n": "bad regex",
+		"quota:\n  vim: ['x']\n": "quota.vim",
+	} {
+		if _, err := load(t, base+name); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err=%v, want %q", name, err, want)
+		}
+	}
+}
+
+func swarmFixture(t *testing.T) (*fakeHost, *Config, *State, *Cell) {
+	t.Helper()
+	cfg := testCfg(t)
+	cfg.Bees = map[string]BeeSpec{
+		"dev": {Harness: "agy", Permissions: "yolo", Comb: true, Reserve: "bk"},
+		"bk":  {Harness: "omp", Permissions: "yolo", Comb: true, Dormant: true},
+	}
+	startRetryDelay = 0
+	agyEnv(t, `{}`)
+	f := newFake()
+	f.gitOut["rev-parse HEAD"] = "base111"
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "idle"
+	f.screens = map[string]string{}
+	st := newState("p")
+	st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", CWD: cfg.Repo}
+	st.Bees["dev"] = &Bee{Bee: "dev", Agent: "p-dev", Harness: "agy", CWD: "/wt/dev", Comb: "/wt/dev", Branch: "hive/dev-1"}
+	cell := &Cell{ID: 1, Title: "add login", Bee: "dev", Status: CellTodo}
+	st.Cells = []*Cell{cell}
+	Tick(f, cfg, st, t0)
+	if cell.Status != CellRunning {
+		t.Fatalf("not dispatched: %+v", cell)
+	}
+	return f, cfg, st, cell
+}
+
+func TestQuotaFailsOverToReserveOnTheSameBranch(t *testing.T) {
+	f, cfg, st, cell := swarmFixture(t)
+	queued := &Cell{ID: 2, Title: "style it", Bee: "dev", After: []int{1}, Status: CellTodo}
+	st.Cells = append(st.Cells, queued)
+	f.screens["p-dev"] = agyQuotaScreen
+	f.status["p-dev"] = "idle"
+
+	evs := Tick(f, cfg, st, t0.Add(time.Second))
+
+	if !st.Bees["dev"].Exhausted || !strings.Contains(st.Bees["dev"].ExhaustedNote, "94h29m7s") {
+		t.Fatalf("dev: %+v", st.Bees["dev"])
+	}
+	bk, ok := st.Bees["bk"]
+	if !ok {
+		t.Fatal("reserve not started")
+	}
+	if !slices.ContainsFunc(f.gitCalls, func(c string) bool {
+		return strings.HasPrefix(c, "coworktree add -b hive/bk-") && strings.HasSuffix(c, " hive/dev-1")
+	}) {
+		t.Fatalf("reserve comb must start from dev's branch; git calls: %v", f.gitCalls)
+	}
+	for _, tk := range []*Cell{cell, queued} {
+		if tk.Bee != "bk" || tk.From != "dev" || tk.Status != CellTodo {
+			t.Fatalf("cell %d not moved: %+v", tk.ID, tk)
+		}
+	}
+	if len(evs) != 1 || evs[0].Type != "swarm" {
+		t.Fatalf("events: %+v", evs)
+	}
+	if got := f.promptsTo("p-queen"); len(got) != 1 || !strings.Contains(got[0], "swarm") {
+		t.Fatalf("queen: %q", got)
+	}
+	if len(f.notes) != 1 || !strings.Contains(f.notes[0], "swarm to bk") {
+		t.Fatalf("notes: %v", f.notes)
+	}
+
+	Tick(f, cfg, st, t0.Add(2*time.Second)) // next tick: dispatched to the backup, not the exhausted bee
+	if cell.Status != CellRunning {
+		t.Fatalf("cell not dispatched to reserve: %+v", cell)
+	}
+	if got := f.promptsTo(bk.Agent); len(got) != 1 || !strings.Contains(got[0], "add login") {
+		t.Fatalf("bk prompts: %q", got)
+	}
+	if got := f.promptsTo("p-dev"); len(got) != 1 {
+		t.Fatalf("exhausted bee got more prompts: %q", got)
+	}
+}
+
+func TestCellAddedAfterExhaustionGoesToReserve(t *testing.T) {
+	f, cfg, st, _ := swarmFixture(t)
+	f.screens["p-dev"] = agyQuotaScreen
+	Tick(f, cfg, st, t0.Add(time.Second))
+	late := &Cell{ID: 9, Title: "late", Bee: "dev", Status: CellTodo}
+	st.Cells = append(st.Cells, late)
+	Tick(f, cfg, st, t0.Add(2*time.Second))
+	Tick(f, cfg, st, t0.Add(3*time.Second))
+	if late.Bee != "bk" {
+		t.Fatalf("late cell stayed on the exhausted bee: %+v", late)
+	}
+}
+
+func TestQuotaWithoutReserveBlocks(t *testing.T) {
+	f, cfg, st, cell := swarmFixture(t)
+	r := cfg.Bees["dev"]
+	r.Reserve = ""
+	cfg.Bees["dev"] = r
+	f.screens["p-dev"] = agyQuotaScreen
+	Tick(f, cfg, st, t0.Add(time.Second))
+	if cell.Status != CellBlocked || !strings.Contains(cell.Note, "no reserve") {
+		t.Fatalf("cell: %+v", cell)
+	}
+}
+
+func TestQuotaWhenReserveAlsoExhaustedBlocks(t *testing.T) {
+	f, cfg, st, cell := swarmFixture(t)
+	st.Bees["bk"] = &Bee{Bee: "bk", Agent: "p-bk", Harness: "omp", Exhausted: true}
+	f.screens["p-dev"] = agyQuotaScreen
+	Tick(f, cfg, st, t0.Add(time.Second))
+	if cell.Status != CellBlocked || !strings.Contains(cell.Note, "out of quota too") {
+		t.Fatalf("cell: %+v", cell)
+	}
+}
+
+func TestQuotaTextIgnoredWhileWorking(t *testing.T) {
+	f, cfg, st, cell := swarmFixture(t)
+	f.status["p-dev"] = "working"
+	f.screens["p-dev"] = agyQuotaScreen // stale text higher up the screen
+	Tick(f, cfg, st, t0.Add(time.Second))
+	if st.Bees["dev"].Exhausted || cell.Status != CellRunning {
+		t.Fatalf("judged a working agent as exhausted: %+v", st.Bees["dev"])
+	}
+}
+
+func TestLastLinesSkipsBlankPadding(t *testing.T) {
+	in := "old line\n\n\n" + agyQuotaScreen + "\n\n   \n\n"
+	out := lastLines(in, 4)
+	if strings.Contains(out, "old line") || !strings.Contains(out, "Individual quota reached") {
+		t.Fatalf("got %q", out)
+	}
+	if hit, _ := (&Config{}).QuotaHit("agy", out); !hit {
+		t.Fatal("quota text lost by lastLines")
+	}
+	if got := lastLines("a\nb", 5); got != "a\nb" {
+		t.Fatalf("got %q", got)
+	}
+}

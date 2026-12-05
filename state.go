@@ -1,0 +1,216 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+type Bee struct {
+	Bee     string    `json:"bee"`
+	Agent   string    `json:"agent"` // herdr agent name
+	Harness string    `json:"harness"`
+	Pane    string    `json:"pane"`
+	Tab     string    `json:"tab"`
+	CWD     string    `json:"cwd"`
+	Comb    string    `json:"comb,omitempty"` // path, when the bee owns one
+	Branch  string    `json:"branch,omitempty"`
+	Started time.Time `json:"started"`
+	Adopted bool      `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
+
+	Exhausted     bool   `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
+	ExhaustedNote string `json:"exhausted_note,omitempty"`
+}
+
+const (
+	CellTodo    = "todo"
+	CellRunning = "running"
+	CellDone    = "done"
+	CellBlocked = "blocked"
+)
+
+type Cell struct {
+	ID         int       `json:"id"`
+	Title      string    `json:"title"`
+	Spec       string    `json:"spec,omitempty"`
+	Bee        string    `json:"bee"`
+	After      []int     `json:"after,omitempty"`
+	Status     string    `json:"status"`
+	Base       string    `json:"base,omitempty"`   // HEAD of the bee when the cell was dispatched
+	Commit     string    `json:"commit,omitempty"` // the one commit the cell produced
+	Note       string    `json:"note,omitempty"`   // why blocked, or last nudge
+	From       string    `json:"from,omitempty"`   // bee it was moved from after a quota swarm
+	Nudges     int       `json:"nudges,omitempty"`
+	SawWorking bool      `json:"saw_working,omitempty"`
+	Created    time.Time `json:"created"`
+	Dispatched time.Time `json:"dispatched,omitempty"`
+}
+
+type Decision struct {
+	ID         int       `json:"id"`
+	Time       time.Time `json:"time"`
+	Question   string    `json:"question"`
+	Options    []string  `json:"options"`
+	Recommend  string    `json:"recommend"`
+	Reason     string    `json:"reason"`
+	Undo       string    `json:"undo,omitempty"` // how to reverse it; required when reversible
+	Reversible bool      `json:"reversible"`
+	HighImpact bool      `json:"high_impact,omitempty"`
+	Status     string    `json:"status"` // pending | decided
+	Chosen     string    `json:"chosen,omitempty"`
+	By         string    `json:"by,omitempty"` // auto | human
+	Note       string    `json:"note,omitempty"`
+	Decided    time.Time `json:"decided,omitempty"`
+}
+
+type State struct {
+	Project    string          `json:"project"`
+	ConfigPath string          `json:"config_path"`
+	Bees       map[string]*Bee `json:"bees"`
+	Cells      []*Cell         `json:"cells"`
+	NextCellID int             `json:"next_cell_id"`
+
+	Forage         bool        `json:"forage"`
+	Decisions      []*Decision `json:"decisions"`
+	NextDecisionID int         `json:"next_decision_id"`
+	HarvestSeen    time.Time   `json:"harvest_seen,omitempty"`
+	KeeperTab      string      `json:"keeper_tab,omitempty"`
+}
+
+func stateRoot() string {
+	if d := os.Getenv("HIVE_STATE_DIR"); d != "" {
+		return d
+	}
+	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
+		return filepath.Join(d, "hive")
+	}
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, ".local", "state", "hive")
+}
+
+func projectDir(project string) string { return filepath.Join(stateRoot(), project) }
+func statePath(project string) string  { return filepath.Join(projectDir(project), "state.json") }
+
+func newState(project string) *State {
+	return &State{Project: project, Bees: map[string]*Bee{}, NextCellID: 1, NextDecisionID: 1}
+}
+
+var errNotUp = errors.New("not up")
+
+func loadState(project string) (*State, error) {
+	b, err := os.ReadFile(statePath(project))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errNotUp
+	}
+	if err != nil {
+		return nil, err
+	}
+	var s State
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, fmt.Errorf("%s: %w", statePath(project), err)
+	}
+	if s.Bees == nil {
+		s.Bees = map[string]*Bee{}
+	}
+	if s.NextCellID == 0 {
+		s.NextCellID = 1
+	}
+	if s.NextDecisionID == 0 {
+		s.NextDecisionID = 1
+	}
+	return &s, nil
+}
+
+// lockProject takes an exclusive advisory lock so the CLI and `hive run`
+// never write state at the same time.
+func lockProject(project string) (unlock func(), err error) {
+	if err := os.MkdirAll(projectDir(project), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(projectDir(project), "state.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
+// Mutate loads the state under the lock, runs fn, and saves. A missing state
+// is created when create is true. fn's error aborts the save.
+func Mutate(project, configPath string, create bool, fn func(*State) error) error {
+	unlock, err := lockProject(project)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	s, err := loadState(project)
+	if errors.Is(err, errNotUp) {
+		if !create {
+			return fmt.Errorf("project %q is not up (run: hive up)", project)
+		}
+		s, err = newState(project), nil
+	}
+	if err != nil {
+		return err
+	}
+	if configPath != "" {
+		s.ConfigPath = configPath
+	}
+	if err := fn(s); err != nil {
+		return err
+	}
+	return s.save()
+}
+
+// View loads the state under the lock without saving.
+func View(project string) (*State, error) {
+	unlock, err := lockProject(project)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	s, err := loadState(project)
+	if errors.Is(err, errNotUp) {
+		return nil, fmt.Errorf("project %q is not up (run: hive up)", project)
+	}
+	return s, err
+}
+
+// save writes atomically (temp file + rename).
+func (s *State) save() error {
+	p := statePath(s.Project)
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p), "state-*.tmp")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(append(b, '\n')); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
+}
+
+func (s *State) cell(id int) *Cell {
+	for _, t := range s.Cells {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}

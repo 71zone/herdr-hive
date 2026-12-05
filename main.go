@@ -1,0 +1,890 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+)
+
+//go:embed schema/hive.schema.json
+var schemaJSON string
+
+//go:embed brief.md
+var briefText string
+
+const usage = `hive: run a hive of coding agents in Herdr
+
+Usage: hive <command> [flags]
+
+Setup (from a running agent session):
+  adopt [--name P] [--repo DIR]   make this session the queen; creates hive.yaml if missing
+  bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE]
+                         add or replace one bee in hive.yaml (validated before it is written)
+  skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow
+  skill print            print the skill
+
+Bees:
+  up                     start the queen and every bee that is not dormant
+  spawn BEE             start one bee (also dormant bees); no-op if it is alive
+  status                 bees (agent state, branch, last commit, dirty files) and cells
+  tell BEE TEXT...      send a prompt to a bee
+  read BEE [-n N]       print a bee's recent output
+  rm BEE                close a bee's tab and forget it (--comb also removes its comb)
+  down                   close every bee tab and forget the bees (combs and cells are kept)
+
+Cells:
+  cell add TITLE --to BEE [--after ID]... [--spec FILE]
+  cell list
+  keeper                 foreground loop: dispatch cells, check commits, remind or block
+
+Decisions:
+  decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]
+                         prints "decided: X" or "ask_human #N"
+  answer ID CHOICE [--note TEXT]
+  forage on|off|status
+  harvest [--since last|all|DURATION] [--peek]
+  brief                  print the queen briefing
+
+Maintenance:
+  update [--check] [--force]   replace this binary with the latest GitHub release (checksum verified)
+  version                print the version
+
+Config:
+  config check           validate hive.yaml
+  config schema          print the JSON schema of hive.yaml
+
+Flags:
+  -c, --config FILE      hive.yaml (default: $HIVE_CONFIG, else the nearest one above the current directory)
+  -p, --project NAME     use the config saved by hive up
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "update":
+		err = cmdUpdate(args)
+	case "version", "--version", "-v":
+		fmt.Println("hive", version)
+	case "adopt":
+		err = cmdAdopt(args)
+	case "bee":
+		err = cmdBee(args)
+	case "skill":
+		err = cmdSkill(args)
+	case "up":
+		err = cmdUp(args)
+	case "spawn":
+		err = cmdSpawn(args)
+	case "status":
+		err = cmdStatus(args)
+	case "tell":
+		err = cmdTell(args)
+	case "read":
+		err = cmdRead(args)
+	case "rm":
+		err = cmdRm(args)
+	case "down":
+		err = cmdDown(args)
+	case "cell":
+		err = cmdCell(args)
+	case "decide":
+		err = cmdDecide(args)
+	case "answer":
+		err = cmdAnswer(args)
+	case "forage":
+		err = cmdForage(args)
+	case "harvest":
+		err = cmdHarvest(args)
+	case "brief":
+		fmt.Print(briefText)
+	case "keeper":
+		err = cmdRun(args)
+	case "config":
+		err = cmdConfig(args)
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		fmt.Fprintf(os.Stderr, "hive: unknown command %q\n\n%s", cmd, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hive:", err)
+		os.Exit(1)
+	}
+}
+
+type common struct {
+	config, project string
+	fs              *flag.FlagSet
+}
+
+func newCommon(name string) *common {
+	c := &common{fs: flag.NewFlagSet(name, flag.ContinueOnError)}
+	c.fs.StringVar(&c.config, "c", "", "")
+	c.fs.StringVar(&c.config, "config", "", "")
+	c.fs.StringVar(&c.project, "p", "", "")
+	c.fs.StringVar(&c.project, "project", "", "")
+	return c
+}
+
+// parse accepts flags before, between and after positional arguments.
+func (c *common) parse(args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := c.fs.Parse(args); err != nil {
+			return nil, err
+		}
+		if c.fs.NArg() == 0 {
+			return pos, nil
+		}
+		pos = append(pos, c.fs.Arg(0))
+		args = c.fs.Args()[1:]
+	}
+}
+
+// load resolves and validates the config and returns its absolute path.
+func (c *common) load() (*Config, string, error) {
+	path, err := c.configPath()
+	if err != nil {
+		return nil, "", err
+	}
+	cfg, err := LoadConfig(path)
+	return cfg, path, err
+}
+
+// configPath resolves the absolute path of hive.yaml without reading it.
+func (c *common) configPath() (string, error) {
+	path := c.config
+	if path == "" && c.project == "" {
+		path = os.Getenv("HIVE_CONFIG")
+	}
+	if path == "" && c.project != "" {
+		s, err := View(c.project)
+		if err != nil {
+			return "", err
+		}
+		path = s.ConfigPath
+	}
+	if path == "" {
+		cwd, _ := os.Getwd()
+		p, err := FindConfig(cwd)
+		if err != nil {
+			return "", err
+		}
+		path = p
+	}
+	return absPath(path), nil
+}
+
+func cmdUp(args []string) error {
+	c := newCommon("up")
+	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	printUpdateNotice()
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(cfg.Bees))
+	for n, r := range cfg.Bees {
+		if !r.Dormant {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return Mutate(cfg.Project, path, true, func(st *State) error {
+		for _, bee := range append([]string{"queen"}, names...) {
+			w, started, err := Spawn(realHost{}, cfg, st, bee)
+			if err != nil {
+				return fmt.Errorf("%s: %w", bee, err)
+			}
+			verb := "already running"
+			if started {
+				verb = "started"
+				if bee == "queen" {
+					briefQueen(realHost{}, w)
+				}
+			}
+			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
+		}
+		return ensureKeeper(realHost{}, cfg, st, path)
+	})
+}
+
+func cmdSpawn(args []string) error {
+	c := newCommon("spawn")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive spawn BEE")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	return Mutate(cfg.Project, path, true, func(st *State) error {
+		w, started, err := Spawn(realHost{}, cfg, st, pos[0])
+		if err != nil {
+			return err
+		}
+		if started {
+			fmt.Printf("started %s in tab %s (%s)\n", w.Bee, w.Tab, w.CWD)
+		} else {
+			fmt.Printf("%s already running\n", w.Bee)
+		}
+		return nil
+	})
+}
+
+func cmdStatus(args []string) error {
+	c := newCommon("status")
+	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	printUpdateNotice()
+	cfg, _, err := c.load()
+	if err != nil {
+		return err
+	}
+	st, err := View(cfg.Project)
+	if err != nil {
+		return err
+	}
+	h := realHost{}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
+	for _, name := range sortedBees(st) {
+		w := st.Bees[name]
+		state := "gone"
+		if s, err := h.AgentStatus(w.Agent); err == nil {
+			state = s
+		}
+		if w.Exhausted {
+			state = "exhausted"
+		}
+		branch, last := "-", "-" // a repo without commits has neither
+		if b, err := h.Git(w.CWD, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+			branch = b
+		}
+		if l, err := h.Git(w.CWD, "log", "-1", "--format=%h %s"); err == nil {
+			last = l
+		}
+		dirty := "?"
+		if out, err := h.Git(w.CWD, "status", "--porcelain"); err == nil {
+			dirty = strconv.Itoa(len(nonEmptyLines(out)))
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, w.Harness, state, branch, dirty, last)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if len(st.Cells) > 0 {
+		fmt.Println()
+		printCells(st)
+	}
+	return nil
+}
+
+func printCells(st *State) {
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "CELL\tBEE\tSTATUS\tAFTER\tCOMMIT\tTITLE / NOTE")
+	for _, t := range st.Cells {
+		after := make([]string, len(t.After))
+		for i, a := range t.After {
+			after[i] = strconv.Itoa(a)
+		}
+		title := t.Title
+		if t.Note != "" {
+			title += "  [" + t.Note + "]"
+		}
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Bee, t.Status, strings.Join(after, ","), t.Commit, title)
+	}
+	tw.Flush()
+}
+
+func cmdTell(args []string) error {
+	c := newCommon("tell")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 {
+		return fmt.Errorf("usage: hive tell BEE TEXT...")
+	}
+	w, err := c.bee(pos[0])
+	if err != nil {
+		return err
+	}
+	return realHost{}.AgentPrompt(w.Agent, strings.Join(pos[1:], " "))
+}
+
+func cmdRead(args []string) error {
+	c := newCommon("read")
+	lines := c.fs.Int("n", 60, "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive read BEE [-n LINES]")
+	}
+	w, err := c.bee(pos[0])
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(herdrBin(), "agent", "read", w.Agent, "--source", "recent-unwrapped", "--lines", strconv.Itoa(*lines))
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+func (c *common) bee(bee string) (*Bee, error) {
+	cfg, _, err := c.load()
+	if err != nil {
+		return nil, err
+	}
+	st, err := View(cfg.Project)
+	if err != nil {
+		return nil, err
+	}
+	return beeOf(st, bee)
+}
+
+func cmdRm(args []string) error {
+	c := newCommon("rm")
+	wt := c.fs.Bool("comb", false, "")
+	force := c.fs.Bool("force", false, "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive rm BEE [--comb [--force]]")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		w, err := beeOf(st, pos[0])
+		if err != nil {
+			return err
+		}
+		return removeBee(realHost{}, cfg, st, w, *wt, *force)
+	})
+}
+
+func cmdDown(args []string) error {
+	c := newCommon("down")
+	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		for _, name := range sortedBees(st) {
+			if err := removeBee(realHost{}, cfg, st, st.Bees[name], false, false); err != nil {
+				return err
+			}
+		}
+		if st.KeeperTab != "" {
+			realHost{}.TabClose(st.KeeperTab)
+			st.KeeperTab = ""
+			os.Remove(pidPath(cfg.Project))
+			fmt.Println("closed keeper")
+		}
+		return nil
+	})
+}
+
+func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
+	if wt && w.Comb != "" {
+		real, _ := filepath.EvalSymlinks(w.Comb) // resolve before the directory disappears
+		if err := removeComb(h, cfg.Repo, w.Comb, force); err != nil {
+			return err
+		}
+		if w.Harness == "agy" {
+			agyTrust(false, w.Comb, real)
+		}
+		fmt.Printf("removed comb %s (branch %s kept)\n", w.Comb, w.Branch)
+	} else if w.Comb != "" {
+		fmt.Printf("kept comb %s (branch %s)\n", w.Comb, w.Branch)
+	}
+	delete(st.Bees, w.Bee)
+	if w.Adopted {
+		fmt.Printf("released %s (your session keeps running)\n", w.Bee)
+		return nil
+	}
+	if err := h.TabClose(w.Tab); err != nil {
+		fmt.Fprintln(os.Stderr, "hive: warning:", err)
+	}
+	fmt.Printf("closed %s\n", w.Bee)
+	return nil
+}
+
+func cmdCell(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: hive cell add|list")
+	}
+	switch args[0] {
+	case "add":
+		return cmdCellAdd(args[1:])
+	case "list":
+		c := newCommon("cell list")
+		if _, err := c.parse(args[1:]); err != nil {
+			return err
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		printCells(st)
+		return nil
+	}
+	return fmt.Errorf("unknown cell subcommand %q", args[0])
+}
+
+type intList []int
+
+func (l *intList) String() string { return fmt.Sprint(*l) }
+func (l *intList) Set(v string) error {
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return err
+	}
+	*l = append(*l, n)
+	return nil
+}
+
+func cmdCellAdd(args []string) error {
+	c := newCommon("cell add")
+	to := c.fs.String("to", "", "")
+	specFile := c.fs.String("spec", "", "")
+	var after intList
+	c.fs.Var(&after, "after", "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || *to == "" {
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE]")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	if _, ok := cfg.Bees[*to]; !ok {
+		return fmt.Errorf("--to %q: not a bee bee in %s", *to, path)
+	}
+	spec := ""
+	if *specFile != "" {
+		b, err := os.ReadFile(*specFile)
+		if err != nil {
+			return err
+		}
+		spec = strings.TrimSpace(string(b))
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		for _, a := range after {
+			if st.cell(a) == nil {
+				return fmt.Errorf("--after %d: no such cell", a)
+			}
+		}
+		t := &Cell{ID: st.NextCellID, Title: pos[0], Spec: spec, Bee: *to, After: after, Status: CellTodo, Created: time.Now().UTC()}
+		st.NextCellID++
+		st.Cells = append(st.Cells, t)
+		fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)
+		return nil
+	})
+}
+
+func cmdRun(args []string) error {
+	c := newCommon("keeper")
+	every := c.fs.Duration("every", 3*time.Second, "")
+	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	if pid := keeperPID(cfg.Project); pid != 0 {
+		return fmt.Errorf("a keeper is already running for %s (pid %d)", cfg.Project, pid)
+	}
+	if err := os.WriteFile(pidPath(cfg.Project), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(pidPath(cfg.Project))
+	events := filepath.Join(projectDir(cfg.Project), "events.jsonl")
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	fmt.Printf("hive keeper: project %s, every %s (ctrl+c to stop)\n", cfg.Project, *every)
+	tick := time.NewTicker(*every)
+	defer tick.Stop()
+	for {
+		var evs []Event
+		err := Mutate(cfg.Project, path, false, func(st *State) error {
+			evs = Tick(realHost{}, cfg, st, time.Now().UTC())
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if err := appendEvents(events, evs); err != nil {
+			return err
+		}
+		for _, e := range evs {
+			fmt.Printf("%s #%d %s: %s\n", e.Type, e.CellID, e.Bee, e.Msg)
+		}
+		select {
+		case <-sig:
+			return nil
+		case <-tick.C:
+		}
+	}
+}
+
+func appendEvents(path string, evs []Event) error {
+	if len(evs) == 0 {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	for _, e := range evs {
+		if err := enc.Encode(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func cmdConfig(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: hive config check|schema")
+	}
+	switch args[0] {
+	case "schema":
+		fmt.Print(schemaJSON)
+		return nil
+	case "check":
+		c := newCommon("config check")
+		if _, err := c.parse(args[1:]); err != nil {
+			return err
+		}
+		cfg, path, err := c.load()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ok: %s (project %s, %d bees)\n", path, cfg.Project, len(cfg.Bees))
+		return nil
+	}
+	return fmt.Errorf("unknown config subcommand %q", args[0])
+}
+
+func beeOf(st *State, bee string) (*Bee, error) {
+	w, ok := st.Bees[bee]
+	if !ok {
+		return nil, fmt.Errorf("no running bee %q (see: hive status)", bee)
+	}
+	return w, nil
+}
+
+func sortedBees(st *State) []string {
+	n := make([]string, 0, len(st.Bees))
+	for k := range st.Bees {
+		n = append(n, k)
+	}
+	sort.Strings(n)
+	sort.SliceStable(n, func(i, j int) bool { return n[i] == "queen" && n[j] != "queen" })
+	return n
+}
+
+func nonEmptyLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if strings.TrimSpace(l) != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func herdrBin() string {
+	if b := os.Getenv("HERDR_BIN_PATH"); b != "" {
+		return b
+	}
+	return "herdr"
+}
+
+// briefQueen sends the briefing once the new agent can take input.
+func briefQueen(h Host, w *Bee) {
+	var err error
+	for range 10 {
+		if err = h.AgentPrompt(w.Agent, briefText); err == nil {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	fmt.Fprintln(os.Stderr, "hive: warning: could not brief the queen (run `hive brief` in its chat):", err)
+}
+
+func writeDecisions(st *State) error {
+	return os.WriteFile(filepath.Join(projectDir(st.Project), "decisions.md"), []byte(RenderDecisions(st)), 0o644)
+}
+
+func cmdDecide(args []string) error {
+	c := newCommon("decide")
+	opts := c.fs.String("options", "", "")
+	rec := c.fs.String("recommend", "", "")
+	reason := c.fs.String("reason", "", "")
+	undo := c.fs.String("undo", "", "")
+	rev := c.fs.Bool("reversible", false, "")
+	irr := c.fs.Bool("irreversible", false, "")
+	high := c.fs.Bool("high-impact", false, "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive decide \"question\" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible)")
+	}
+	if *rev == *irr {
+		return fmt.Errorf("say exactly one of --reversible or --irreversible")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var options []string
+	for _, o := range strings.Split(*opts, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			options = append(options, o)
+		}
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		d, err := Decide(st, DecideReq{pos[0], options, *rec, *reason, *undo, *rev, *high}, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if err := writeDecisions(st); err != nil {
+			return err
+		}
+		if d.Status == DecisionDecided {
+			fmt.Printf("decided: %s\n", d.Chosen)
+			return nil
+		}
+		realHost{}.Notify("hive: decision waiting", d.Question)
+		fmt.Printf("ask_human #%d\n", d.ID)
+		return nil
+	})
+}
+
+func cmdAnswer(args []string) error {
+	c := newCommon("answer")
+	note := c.fs.String("note", "", "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return fmt.Errorf("usage: hive answer ID CHOICE [--note TEXT]")
+	}
+	id, err := strconv.Atoi(strings.TrimPrefix(pos[0], "#"))
+	if err != nil {
+		return fmt.Errorf("bad decision id %q", pos[0])
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		d, err := Answer(st, id, pos[1], *note, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		fmt.Printf("decision #%d: %s\n", d.ID, d.Chosen)
+		return writeDecisions(st)
+	})
+}
+
+func cmdForage(args []string) error {
+	c := newCommon("forage")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || !contains([]string{"on", "off", "status"}, pos[0]) {
+		return fmt.Errorf("usage: hive forage on|off|status")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	if pos[0] == "status" {
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		fmt.Println(map[bool]string{true: "on", false: "off"}[st.Forage])
+		return nil
+	}
+	on := pos[0] == "on"
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		st.Forage = on
+		msg := "[hive] forage is OFF. Ask the human, through `hive decide`, for every choice."
+		if on {
+			msg = "[hive] forage is ON. `hive decide --reversible` now answers itself. Irreversible decisions still wait for the human. The human may be away: keep working, and log every choice with `hive decide`."
+		}
+		if o, ok := st.Bees["queen"]; ok {
+			if err := (realHost{}).AgentPrompt(o.Agent, msg); err != nil {
+				fmt.Fprintln(os.Stderr, "hive: warning: could not tell the queen:", err)
+			}
+		}
+		fmt.Println("forage", pos[0])
+		return nil
+	})
+}
+
+func readEvents(path string) []Event {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var evs []Event
+	dec := json.NewDecoder(f)
+	for {
+		var e Event
+		if err := dec.Decode(&e); err != nil {
+			return evs
+		}
+		evs = append(evs, e)
+	}
+}
+
+func cmdHarvest(args []string) error {
+	c := newCommon("harvest")
+	since := c.fs.String("since", "last", "")
+	peek := c.fs.Bool("peek", false, "")
+	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	evs := readEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"))
+	run := func(st *State) error {
+		var from time.Time
+		switch *since {
+		case "last":
+			from = st.HarvestSeen
+		case "all":
+		default:
+			d, err := time.ParseDuration(*since)
+			if err != nil {
+				return fmt.Errorf("--since: want last, all, or a duration like 8h")
+			}
+			from = time.Now().Add(-d)
+		}
+		fmt.Print(Harvest(st, evs, from))
+		if !*peek {
+			st.HarvestSeen = time.Now().UTC()
+		}
+		return nil
+	}
+	if *peek {
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		return run(st)
+	}
+	return Mutate(cfg.Project, path, false, run)
+}
+
+func pidPath(project string) string { return filepath.Join(projectDir(project), "keeper.pid") }
+
+// keeperPID returns the pid of a live keeper, or 0.
+func keeperPID(project string) int {
+	b, err := os.ReadFile(pidPath(project))
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != nil {
+		return 0
+	}
+	return pid
+}
+
+// ensureKeeper starts `hive keeper` in its own tab unless one is alive.
+func ensureKeeper(h Host, cfg *Config, st *State, configPath string) error {
+	if keeperPID(cfg.Project) != 0 {
+		fmt.Printf("%-16s already running\n", "keeper")
+		return nil
+	}
+	ws, err := workspaceID(cfg)
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	tab, pane, err := h.TabCreate(ws, cfg.Repo, cfg.Project+"/keeper", nil)
+	if err != nil {
+		return err
+	}
+	cmd := fmt.Sprintf("HIVE_STATE_DIR=%s %s keeper -c %s", shellQuote(stateRoot()), shellQuote(exe), shellQuote(configPath))
+	var runErr error
+	for range 8 { // the new pane's shell may not be ready
+		if runErr = h.PaneRun(pane, cmd); runErr == nil {
+			break
+		}
+		time.Sleep(startRetryDelay)
+	}
+	if runErr != nil {
+		h.TabClose(tab)
+		return runErr
+	}
+	st.KeeperTab = tab
+	fmt.Printf("%-16s started (tab %s)\n", "keeper", tab)
+	return nil
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func printUpdateNotice() {
+	if n := updateNotice(time.Now()); n != "" {
+		fmt.Fprintln(os.Stderr, n)
+	}
+}

@@ -1,0 +1,253 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+)
+
+func agySettingsPath() string {
+	if p := os.Getenv("AGY_SETTINGS"); p != "" {
+		return p
+	}
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, ".gemini", "antigravity-cli", "settings.json")
+}
+
+// agyTrust adds (add=true) or removes paths from trustedWorkspaces. agy trusts
+// exact folders only, so both the path and its realpath are written. When
+// removing a directory that is already gone, pass its realpath too (resolve it
+// before deleting). Unknown keys are preserved; key order is not.
+func agyTrust(add bool, paths ...string) error {
+	sp := agySettingsPath()
+	b, err := os.ReadFile(sp)
+	if err != nil {
+		return fmt.Errorf("agy settings: %w", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return fmt.Errorf("agy settings %s: %w", sp, err)
+	}
+	set := map[string]bool{}
+	if cur, ok := m["trustedWorkspaces"].([]any); ok {
+		for _, v := range cur {
+			if s, ok := v.(string); ok {
+				set[s] = true
+			}
+		}
+	}
+	for _, p := range paths {
+		targets := []string{p}
+		if r, err := filepath.EvalSymlinks(p); err == nil && r != p {
+			targets = append(targets, r)
+		}
+		for _, t := range targets {
+			if add {
+				set[t] = true
+			} else {
+				delete(set, t)
+			}
+		}
+	}
+	list := make([]string, 0, len(set))
+	for s := range set {
+		list = append(list, s)
+	}
+	sort.Strings(list)
+	m["trustedWorkspaces"] = list
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(sp), "settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(append(out, '\n')); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	tmp.Close()
+	if fi, err := os.Stat(sp); err == nil {
+		os.Chmod(tmp.Name(), fi.Mode())
+	}
+	return os.Rename(tmp.Name(), sp)
+}
+
+// createComb makes <root>/<repo>--<bee>-<utc> on branch hive/<bee>-<utc>.
+// Prefers `git coworktree add` (APFS clone), falls back to `git worktree add`.
+func createComb(h Host, c *Config, bee, base string) (path, branch string, err error) {
+	if base == "" {
+		base = c.Combs.Base
+	}
+	if _, err := h.Git(c.Repo, "rev-parse", "--verify", "HEAD"); err != nil {
+		return "", "", fmt.Errorf("repo %s has no commit yet; combs need one", c.Repo)
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	branch = fmt.Sprintf("hive/%s-%s", bee, stamp)
+	path = filepath.Join(c.Combs.Root, fmt.Sprintf("%s--%s-%s", filepath.Base(c.Repo), bee, stamp))
+	if err := os.MkdirAll(c.Combs.Root, 0o755); err != nil {
+		return "", "", err
+	}
+	if _, err := h.Git(c.Repo, "coworktree", "add", "-b", branch, path, base); err != nil {
+		if _, err2 := h.Git(c.Repo, "worktree", "add", "-b", branch, path, base); err2 != nil {
+			return "", "", err2
+		}
+	}
+	return path, branch, nil
+}
+
+func removeComb(h Host, repo, path string, force bool) error {
+	args := []string{"worktree", "remove"}
+	if force {
+		args = append(args, "--force")
+	}
+	_, err := h.Git(repo, append(args, path)...)
+	return err
+}
+
+func agentArgs(r BeeSpec) []string {
+	var a []string
+	if r.Model != "" {
+		a = append(a, "--model", r.Model)
+	}
+	if r.Permissions == "yolo" {
+		switch r.Harness {
+		case "omp":
+			a = append(a, "--approval-mode=yolo")
+		case "agy":
+			a = append(a, "--dangerously-skip-permissions")
+		}
+	}
+	return append(a, r.Args...)
+}
+
+func workspaceID(c *Config) (string, error) {
+	if c.Workspace != "" {
+		return c.Workspace, nil
+	}
+	if w := os.Getenv("HERDR_WORKSPACE_ID"); w != "" {
+		return w, nil
+	}
+	return "", fmt.Errorf("no herdr workspace: set `workspace:` in hive.yaml or run inside a herdr pane")
+}
+
+var startRetryDelay = 500 * time.Millisecond
+
+const prePushHook = "#!/bin/sh\necho 'hive: git push is blocked for agents' >&2\nexit 1\n"
+
+// pushGuardEnv makes every git process in the bee's tab use a pre-push hook
+// that always fails. It is injected through git's environment config, so no
+// repo config is touched. An agent can still unset it on purpose.
+func pushGuardEnv() ([]string, error) {
+	dir := filepath.Join(stateRoot(), "hooks")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pre-push"), []byte(prePushHook), 0o755); err != nil {
+		return nil, err
+	}
+	return []string{
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=core.hooksPath",
+		"GIT_CONFIG_VALUE_0=" + dir,
+	}, nil
+}
+
+// hiveEnv lets an agent run `hive` from its tab: the binary on PATH, and the
+// config and state locations that this process uses.
+func hiveEnv(configPath string) []string {
+	env := []string{"HIVE_STATE_DIR=" + stateRoot()}
+	if configPath != "" {
+		env = append(env, "HIVE_CONFIG="+configPath)
+	}
+	if exe, err := os.Executable(); err == nil {
+		env = append(env, "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	return env
+}
+
+// Spawn starts bee in its own tab. It is idempotent: a bee whose agent is
+// still alive is left alone (started=false).
+func Spawn(h Host, c *Config, s *State, bee string) (*Bee, bool, error) {
+	return SpawnFrom(h, c, s, bee, "")
+}
+
+// SpawnFrom is Spawn with a git ref for a new comb to start from (default:
+// combs.base). A reserve bee uses the failed bee's branch here, so
+// it continues from that bee's commits.
+func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started bool, err error) {
+	r, ok := c.BeeByName(bee)
+	if !ok {
+		return nil, false, fmt.Errorf("unknown bee %q", bee)
+	}
+	if cur, ok := s.Bees[bee]; ok {
+		if _, err := h.AgentStatus(cur.Agent); err == nil {
+			return cur, false, nil
+		}
+		// Agent is gone; respawn, reusing its comb if it still exists.
+	}
+	ws, err := workspaceID(c)
+	if err != nil {
+		return nil, false, err
+	}
+	cwd := c.Repo
+	var wtPath, branch string
+	if prev, ok := s.Bees[bee]; ok && prev.Comb != "" {
+		if _, err := os.Stat(prev.Comb); err == nil {
+			wtPath, branch, cwd = prev.Comb, prev.Branch, prev.Comb
+		}
+	}
+	createdWT := false
+	if r.Comb && wtPath == "" {
+		if wtPath, branch, err = createComb(h, c, bee, base); err != nil {
+			return nil, false, err
+		}
+		cwd, createdWT = wtPath, true
+	}
+	undoWT := func() {
+		if createdWT {
+			removeComb(h, c.Repo, wtPath, true)
+		}
+	}
+	if r.Harness == "agy" {
+		if err := agyTrust(true, cwd); err != nil {
+			undoWT()
+			return nil, false, err
+		}
+	}
+	env, err := pushGuardEnv()
+	if err != nil {
+		undoWT()
+		return nil, false, err
+	}
+	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath)...))
+	if err != nil {
+		undoWT()
+		return nil, false, err
+	}
+	name := c.Project + "-" + bee
+	var startErr error
+	for range 8 { // the new pane's shell may not be at a prompt yet
+		if startErr = h.AgentStart(name, r.Harness, pane, agentArgs(r)); startErr == nil {
+			break
+		}
+		time.Sleep(startRetryDelay)
+	}
+	if startErr != nil {
+		h.TabClose(tab)
+		undoWT()
+		return nil, false, startErr
+	}
+	w = &Bee{
+		Bee: bee, Agent: name, Harness: r.Harness,
+		Pane: pane, Tab: tab, CWD: cwd,
+		Comb: wtPath, Branch: branch, Started: time.Now().UTC(),
+	}
+	s.Bees[bee] = w
+	return w, true, nil
+}

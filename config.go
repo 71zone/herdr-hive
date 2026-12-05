@@ -1,0 +1,240 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config is the on-disk hive.yaml. Keep in sync with schema/hive.schema.json.
+type Config struct {
+	Version   int                 `yaml:"version"`
+	Project   string              `yaml:"project"`
+	Repo      string              `yaml:"repo"`
+	Workspace string              `yaml:"workspace,omitempty"`
+	Combs     Combs               `yaml:"combs,omitempty"`
+	Queen     BeeSpec             `yaml:"queen"`
+	Bees      map[string]BeeSpec  `yaml:"bees,omitempty"`
+	Quota     map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
+}
+
+type Combs struct {
+	Root string `yaml:"root,omitempty"`
+	Base string `yaml:"base,omitempty"`
+}
+
+type BeeSpec struct {
+	Harness     string   `yaml:"harness"`
+	Model       string   `yaml:"model,omitempty"`
+	Args        []string `yaml:"args,omitempty"`
+	Permissions string   `yaml:"permissions,omitempty"` // yolo | ask
+	Comb        bool     `yaml:"comb,omitempty"`
+	Dormant     bool     `yaml:"dormant,omitempty"`
+	Reserve     string   `yaml:"reserve,omitempty"`
+}
+
+var (
+	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	harnesses = []string{"agy", "omp"}
+)
+
+func LoadConfig(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	var c Config
+	if err := dec.Decode(&c); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s: empty file", path)
+		}
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	c.applyDefaults()
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &c, nil
+}
+
+func (c *Config) applyDefaults() {
+	c.Repo = expandHome(c.Repo)
+	if c.Combs.Root == "" {
+		c.Combs.Root = "~/Projects/.combs"
+	}
+	c.Combs.Root = expandHome(c.Combs.Root)
+	if c.Combs.Base == "" {
+		c.Combs.Base = "HEAD"
+	}
+	apply := func(r *BeeSpec) {
+		if r.Permissions == "" {
+			r.Permissions = "yolo"
+		}
+	}
+	apply(&c.Queen)
+	for k, r := range c.Bees {
+		apply(&r)
+		c.Bees[k] = r
+	}
+}
+
+func (c *Config) Validate() error {
+	var errs []string
+	add := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
+	if c.Version != 1 {
+		add("version: must be 1, got %d", c.Version)
+	}
+	if !nameRe.MatchString(c.Project) {
+		add("project: must match %s", nameRe)
+	}
+	if c.Repo == "" {
+		add("repo: required")
+	} else if !filepath.IsAbs(c.Repo) {
+		add("repo: must be an absolute path (or start with ~/)")
+	}
+	if !filepath.IsAbs(c.Combs.Root) {
+		add("combs.root: must be an absolute path (or start with ~/)")
+	}
+	check := func(where string, r BeeSpec) {
+		if !contains(harnesses, r.Harness) {
+			add("%s.harness: must be one of %v, got %q", where, harnesses, r.Harness)
+		}
+		if r.Permissions != "yolo" && r.Permissions != "ask" {
+			add("%s.permissions: must be yolo or ask, got %q", where, r.Permissions)
+		}
+	}
+	check("queen", c.Queen)
+	if c.Queen.Comb || c.Queen.Dormant || c.Queen.Reserve != "" {
+		add("queen: comb, dormant and reserve are not allowed")
+	}
+	names := make([]string, 0, len(c.Bees))
+	for n := range c.Bees {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		r := c.Bees[n]
+		if !nameRe.MatchString(n) {
+			add("bees.%s: name must match %s", n, nameRe)
+		}
+		if n == "queen" {
+			add("bees.queen: reserved name")
+		}
+		check("bees."+n, r)
+		if r.Reserve != "" {
+			if _, ok := c.Bees[r.Reserve]; !ok {
+				add("bees.%s.reserve: unknown bee %q", n, r.Reserve)
+			}
+			if r.Reserve == n {
+				add("bees.%s.reserve: cannot point to itself", n)
+			}
+		}
+	}
+	for h, pats := range c.Quota {
+		if !contains(harnesses, h) {
+			add("quota.%s: must be one of %v", h, harnesses)
+		}
+		for _, p := range pats {
+			if _, err := regexp.Compile(p); err != nil {
+				add("quota.%s: bad regex %q: %v", h, p, err)
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "\n"))
+	}
+	return nil
+}
+
+func (c *Config) BeeByName(name string) (BeeSpec, bool) {
+	if name == "queen" {
+		return c.Queen, true
+	}
+	r, ok := c.Bees[name]
+	return r, ok
+}
+
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(h, strings.TrimPrefix(p, "~"))
+		}
+	}
+	return p
+}
+
+func contains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// FindConfig walks up from dir looking for hive.yaml.
+func FindConfig(dir string) (string, error) {
+	for {
+		p := filepath.Join(dir, "hive.yaml")
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", errors.New("no hive.yaml found in this directory or any parent (use --config)")
+		}
+		dir = parent
+	}
+}
+
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
+}
+
+// Default out-of-quota screen patterns. agy's is copied from a real screen
+// ("Individual quota reached. ... Resets in 94h29m7s."). omp has no fixed text:
+// its TUI shows the raw provider message, so the omp patterns mirror the
+// usage-limit phrasings omp's own classifier (pi-ai error/rate-limit.ts) treats
+// as an exhausted account. Plain "rate limit" is left out on purpose: that is
+// transient and omp retries it by itself.
+var defaultQuota = map[string][]string{
+	"agy": {`(?i)quota (reached|exceeded)`},
+	"omp": {
+		`(?i)usage limit`,
+		`(?i)quota (reached|exceeded|will reset)`,
+		`(?i)exceeded your current quota`,
+		`(?i)insufficient[_ ]quota`,
+		`(?i)exhausted your capacity`,
+		`(?i)(run|ran) out of credits|out of credits`,
+		`(?i)spending[- ]limit`,
+	},
+}
+
+var resetsRe = regexp.MustCompile(`(?i)(?:resets? in|reset after|try again in)\s+(~?\w+(?: (?:min(?:ute)?s?|hours?|days?))?)`)
+
+// QuotaHit reports whether screen text shows the harness is out of quota, and
+// how long until the quota resets when the screen says so.
+func (c *Config) QuotaHit(harness, screen string) (hit bool, resets string) {
+	for _, p := range append(append([]string{}, defaultQuota[harness]...), c.Quota[harness]...) {
+		if regexp.MustCompile(p).MatchString(screen) {
+			if m := resetsRe.FindStringSubmatch(screen); m != nil {
+				resets = m[1]
+			}
+			return true, resets
+		}
+	}
+	return false, ""
+}

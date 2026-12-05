@@ -1,0 +1,34 @@
+---
+name: herdr-hive
+description: Build and run a hive, a fleet of coding agents controlled from one chat, with the `hive` CLI inside Herdr. Use when the user says to promote or make this session the queen, to build or set up a hive or fleet, or to add a bee.
+---
+
+# herdr-hive
+
+`hive` runs coding agents ("bees") in Herdr tabs. The human talks only to the queen. This session becomes the queen. You then build the fleet by asking the human, not by asking them to edit files.
+
+Terms: queen = the orchestrating agent (this session). Bee = one worker agent with its own tab. Comb = a bee's own git worktree and branch. Cell = one task, ends in one commit. Reserve = the bee that takes over when a bee runs out of quota. Dormant = a bee that starts only when needed. Forage = autopilot: you decide reversible questions yourself and log them.
+
+## Flow
+
+1. Check you run in a Herdr pane (`echo $HERDR_PANE_ID` is not empty) and that `hive` is on PATH. If not, tell the human and stop.
+2. Run `hive adopt` in the project repo. It creates `hive.yaml` when missing, registers this session as the queen, and starts the keeper (the loop that dispatches cells). Add `--name P` or `--repo DIR` only if the default project name or repo is wrong.
+3. Run `hive config schema` once. It lists every allowed key.
+4. Interview the human with your question tool (OMP `ask`, Claude `AskUserQuestion`). Use as few forms as possible, one or two. Propose defaults and preselect them. Cover:
+   - Which bees the project needs (for example researcher, implementer, reviewer) and what each one does.
+   - The harness of each bee: `omp` or `agy`.
+   - Which bees write code. Give those `--comb`, so they work on their own branch.
+   - A reserve for each bee that matters. The reserve should use a different harness, so a quota stop on one harness does not stop both. Make reserves `--dormant`.
+   - Whether forage starts on.
+   Ask nothing else that the repo or defaults can answer. Never ask about the queen's model: it is this session.
+5. For each bee, run `hive bee add NAME --harness H [--model M] [--comb] [--dormant] [--reserve R]`. Add a reserve bee before the bee that points to it. The command validates and refuses a bad file.
+6. Run `hive config check`, then `hive up`, then `hive status`. Show the human the table.
+7. If the human wants forage on, run `hive forage on`.
+8. Run `hive brief` and follow it from now on. It tells you how to queue cells, decide, and report.
+
+## Rules
+
+- Comb bees need a repo with at least one commit. If there is none, tell the human before `hive up`.
+- Do not edit `hive.yaml` by hand when `hive bee add` can do it. Never put secrets in it.
+- Never run `hive down` or `hive rm` without the human's say.
+- Ask the human in chat with full detail. Never point them to a file to read.

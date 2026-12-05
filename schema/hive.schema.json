@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json",
+  "title": "hive.yaml",
+  "description": "Configuration for one hive project: one repo, one queen, and named bee bees. Put this file at the repo root (or pass --config).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "project", "repo", "queen"],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Schema version. Always 1."
+    },
+    "project": {
+      "$ref": "#/$defs/name",
+      "description": "Short project id. Used for the state directory and agent names (<project>-<bee>)."
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Absolute path (or ~/...) of the git repository the bees operate on."
+    },
+    "workspace": {
+      "type": "string",
+      "description": "Herdr workspace id (for example w31) to open tabs in. Omit to use the workspace of the calling pane ($HERDR_WORKSPACE_ID)."
+    },
+    "combs": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where git worktrees for bees with comb: true are created.",
+      "properties": {
+        "root": {
+          "type": "string",
+          "default": "~/Projects/.combs",
+          "description": "Directory that holds the combs. Absolute or ~/..."
+        },
+        "base": {
+          "type": "string",
+          "default": "HEAD",
+          "description": "Git ref a new comb branch starts from. The repo needs at least one commit."
+        }
+      }
+    },
+    "queen": {
+      "$ref": "#/$defs/bee",
+      "description": "The agent the human chats with. It cannot use comb, dormant or reserve."
+    },
+    "bees": {
+      "type": "object",
+      "description": "Bee bees keyed by bee name. The name queen is reserved.",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/bee" }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "bee": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness"],
+      "properties": {
+        "harness": {
+          "enum": ["agy", "omp"],
+          "description": "Agent program. agy = Antigravity CLI, omp = Oh My Pi."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model passed with --model. omp accepts provider/model (for example anthropic/claude-sonnet-5-5). Omit to use the harness default."
+        },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Extra command-line arguments appended after the generated ones."
+        },
+        "permissions": {
+          "enum": ["yolo", "ask"],
+          "default": "yolo",
+          "description": "yolo: omp gets --approval-mode=yolo, agy gets --dangerously-skip-permissions. ask: no flag, the agent prompts for approval."
+        },
+        "comb": {
+          "type": "boolean",
+          "default": false,
+          "description": "Give this bee its own git worktree and branch hive/<bee>-<utc>. For agy the path is added to trustedWorkspaces."
+        },
+        "dormant": {
+          "type": "boolean",
+          "default": false,
+          "description": "Do not start with the project. Start only when spawned explicitly or as a reserve."
+        },
+        "reserve": {
+          "$ref": "#/$defs/name",
+          "description": "Bee that takes over this bee's cells when this bee runs out of quota. Must exist in bees."
+        }
+      }
+    }
+  }
+}

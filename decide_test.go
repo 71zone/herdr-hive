@@ -1,0 +1,172 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func req(rev bool) DecideReq {
+	r := DecideReq{Question: "Which DB?", Options: []string{"d1", "kv"}, Recommend: "d1", Reason: "relational"}
+	if rev {
+		r.Reversible, r.Undo = true, "migrate back"
+	}
+	return r
+}
+
+func TestDecideForageMatrix(t *testing.T) {
+	cases := []struct {
+		name       string
+		forage     bool
+		reversible bool
+		want       string
+	}{
+		{"off, reversible", false, true, DecisionPending},
+		{"off, irreversible", false, false, DecisionPending},
+		{"on, reversible", true, true, DecisionDecided},
+		{"on, irreversible", true, false, DecisionPending},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			st := newState("p")
+			st.Forage = c.forage
+			d, err := Decide(st, req(c.reversible), t0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Status != c.want {
+				t.Fatalf("status %s, want %s", d.Status, c.want)
+			}
+			if c.want == DecisionDecided && (d.Chosen != "d1" || d.By != "auto") {
+				t.Fatalf("auto decision: %+v", d)
+			}
+		})
+	}
+}
+
+func TestDecideRejectsBadInput(t *testing.T) {
+	bad := map[string]func(*DecideReq){
+		"empty question": func(r *DecideReq) { r.Question = " " },
+		"one option":     func(r *DecideReq) { r.Options = []string{"d1"} },
+		"duplicates":     func(r *DecideReq) { r.Options = []string{"d1", "d1"} },
+		"bad recommend":  func(r *DecideReq) { r.Recommend = "mongo" },
+		"no reason":      func(r *DecideReq) { r.Reason = "" },
+		"no undo":        func(r *DecideReq) { r.Undo = "" },
+	}
+	for name, mut := range bad {
+		t.Run(name, func(t *testing.T) {
+			r := req(true)
+			mut(&r)
+			st := newState("p")
+			if _, err := Decide(st, r, t0); err == nil || len(st.Decisions) != 0 {
+				t.Fatalf("accepted: err=%v decisions=%d", err, len(st.Decisions))
+			}
+		})
+	}
+}
+
+func TestAnswer(t *testing.T) {
+	st := newState("p")
+	d, _ := Decide(st, req(false), t0)
+	if _, err := Answer(st, 99, "x", "", t0); err == nil {
+		t.Fatal("answered a missing decision")
+	}
+	got, err := Answer(st, d.ID, "postgres", "client already has it", t0)
+	if err != nil || got.By != "human" || got.Chosen != "postgres" {
+		t.Fatalf("answer: %+v err=%v", got, err)
+	}
+	if _, err := Answer(st, d.ID, "kv", "", t0); err == nil {
+		t.Fatal("answered twice")
+	}
+}
+
+func TestHarvestGroupsAndWindow(t *testing.T) {
+	st := newState("p")
+	st.Forage = true
+	old := t0.Add(-48 * time.Hour)
+	Decide(st, req(true), old) // auto, before the window
+	st.Decisions[0].Decided = old
+	hi := req(true)
+	hi.Question, hi.HighImpact = "Which CSS?", true
+	Decide(st, hi, t0)
+	lo := req(true)
+	lo.Question = "Tab or space?"
+	Decide(st, lo, t0)
+	irr := req(false)
+	irr.Question = "Drop the table?"
+	Decide(st, irr, t0)
+	st.Cells = []*Cell{
+		{ID: 1, Title: "login", Bee: "dev", Status: CellBlocked, Note: "after 2 reminders"},
+		{ID: 2, Title: "later", Bee: "dev", Status: CellTodo},
+	}
+	evs := []Event{{Time: old, Type: "done", CellID: 7, Bee: "dev", Msg: "ancient"}, {Time: t0, Type: "done", CellID: 3, Bee: "dev", Msg: "abc add x"}}
+	out := Harvest(st, evs, t0.Add(-time.Hour))
+
+	order := []string{"NEEDS YOU (1)", "Drop the table?", "HIGH IMPACT", "Which CSS?", "DECIDED BY FORAGE (1)", "Tab or space?", "CELLS DONE (1)", "abc add x", "CELLS BLOCKED (1)", "after 2 reminders", "1 cell(s) still open"}
+	pos := 0
+	for _, w := range order {
+		i := strings.Index(out[pos:], w)
+		if i < 0 {
+			t.Fatalf("harvest lacks %q in order:\n%s", w, out)
+		}
+		pos += i
+	}
+	for _, w := range []string{"Which DB?", "ancient"} {
+		if strings.Contains(out, w) {
+			t.Fatalf("harvest shows %q from before the window:\n%s", w, out)
+		}
+	}
+	if !strings.Contains(out, "undo: migrate back") {
+		t.Fatalf("undo missing:\n%s", out)
+	}
+}
+
+func TestHarvestEmpty(t *testing.T) {
+	if out := Harvest(newState("p"), nil, t0); !strings.Contains(out, "Nothing happened") {
+		t.Fatal(out)
+	}
+}
+
+func TestRenderDecisions(t *testing.T) {
+	st := newState("p")
+	Decide(st, req(false), t0)
+	if out := RenderDecisions(st); !strings.Contains(out, "PENDING") || !strings.Contains(out, "irreversible") {
+		t.Fatal(out)
+	}
+	Answer(st, 1, "kv", "", t0)
+	if out := RenderDecisions(st); strings.Contains(out, "PENDING") || !strings.Contains(out, "Chosen: kv (by human") {
+		t.Fatal(out)
+	}
+}
+
+func TestBlockedCellNotifiesDesktop(t *testing.T) {
+	f, st, cell := fixture()
+	running(t, f, st, cell)
+	delete(f.status, "p-implementer")
+	Tick(f, nil, st, t0.Add(time.Second))
+	if len(f.notes) != 1 || !strings.Contains(f.notes[0], "cell #1 blocked") {
+		t.Fatalf("notes: %v", f.notes)
+	}
+}
+
+func TestEnsureKeeperStartsOnceAndRecordsTab(t *testing.T) {
+	startRetryDelay = 0
+	cfg := testCfg(t)
+	os.MkdirAll(projectDir("p"), 0o755)
+	f, st := newFake(), newState("p")
+	if err := ensureKeeper(f, cfg, st, "/x/hive.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if st.KeeperTab != "t1" || len(f.ran) != 1 || !strings.Contains(f.ran[0], "keeper -c '/x/hive.yaml'") {
+		t.Fatalf("tab=%q ran=%v", st.KeeperTab, f.ran)
+	}
+	os.WriteFile(filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
+	if err := ensureKeeper(f, cfg, st, "/x/hive.yaml"); err != nil || f.tabs != 1 {
+		t.Fatalf("started a second keeper: tabs=%d err=%v", f.tabs, err)
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

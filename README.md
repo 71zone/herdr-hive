@@ -1,0 +1,78 @@
+# herdr-hive
+
+A small Go queen for coding agents running in [Herdr](https://herdr.dev) tabs. You talk to one queen agent. It adds cells and spawns bees (OMP, AGY). `hive` dispatches cells, checks that each cell ends in exactly one commit, blocks `git push`, and moves work to a backup bee when a harness runs out of quota. With forage on, the queen decides reversible questions itself and logs them in a harvest.
+
+The binary is named `hive`.
+
+## Install
+
+macOS and Linux (arm64 and amd64). The installer picks the latest release, checks its sha256, and puts `hive` in `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh
+```
+
+Options: `HIVE_VERSION=v0.2.0` pins a tag, `HIVE_INSTALL_DIR=DIR` changes the target, `sh -s -- --skill omp` also installs the agent skill. `GITHUB_TOKEN` (or `gh auth login`) is optional: it only lifts GitHub's anonymous API rate limit.
+
+## Update
+
+```sh
+hive update            # replace this binary with the latest release (sha256 checked)
+hive update --check    # only report
+```
+
+`hive up` and `hive status` also print a one-line notice when a newer release exists. They ask GitHub at most once per day and install nothing. Set `HIVE_NO_UPDATE_CHECK=1` to turn the notice off. A binary built from source (`hive version` prints `dev`) refuses `hive update` unless you pass `--force`.
+
+## Build from source
+
+```sh
+go build -o hive .
+```
+
+Dependencies are committed in `vendor/`, so builds need no network. After a dependency change run `go mod tidy && go mod vendor`.
+
+## Release
+
+Releases are automatic and follow [Conventional Commits](https://www.conventionalcommits.org):
+
+1. Merge PRs to `main`. Use a conventional PR title (`feat: ...`, `fix(scope): ...`, `feat!: ...` for a breaking change); CI rejects other titles. With squash merge the title becomes the commit message.
+2. `release-please` keeps one PR open, "chore(main): release X.Y.Z", with the new version and `CHANGELOG.md`. `feat` raises the minor version, `fix` and `perf` the patch version. While the version is below 1.0.0 a breaking change raises the minor version.
+3. Merge that PR. It creates the tag and the GitHub release.
+4. The `assets` job builds offline (`scripts/dist.sh`, only `vendor/` and the local Go toolchain) for darwin and linux on arm64 and amd64, then attaches `hive_<version>_<os>_<arch>.tar.gz`, `checksums.txt` and `install.sh` to the release. `install.sh` and `hive update` read those files.
+
+Repo settings the workflow needs: Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests". CI does not run on the release PR itself, because PRs opened with the default `GITHUB_TOKEN` do not trigger workflows. Use a personal access token in the `release-please` step if you need that check. For a few minutes after a release is created the assets are still uploading; the installer and `hive update` then say the build is missing, and a retry works.
+
+Build the assets locally: `scripts/dist.sh 0.1.0` writes `dist/`.
+
+## Promote a session to queen
+
+Install the skill once, then tell any agent session in Herdr "make this session the queen":
+
+```sh
+hive skill install --to omp      # or --to claude, or a skills directory
+```
+
+The agent runs `hive adopt`, asks you which bees you want (with its question tool), writes `hive.yaml` through `hive bee add`, and runs `hive up`. `hive down` releases the queen but never closes its tab.
+
+## Use by hand
+
+```sh
+cp hive.example.yaml <project>/hive.yaml   # edit bees, queen, reserve
+hive config check
+hive up                                    # queen + keeper tab + bees
+hive status
+hive harvest                                # decisions made while you were away
+```
+
+Config schema: `hive config schema` (also `schema/hive.schema.json`).
+
+## Limits
+
+- Hard guards: `git push` is blocked in every bee's tab (a pre-push hook through git's environment config), and a cell is done only when its comb is clean with exactly one new commit.
+- Soft rules (the brief tells agents, nothing enforces them): stay inside the comb, never touch secrets, never deploy. Agents run with permissions skipped by default, so run hive on projects you trust agents with.
+- Two bees that share one checkout see each other's dirty files. Give bees that commit their own comb (`comb: true`).
+- After a swarm to a reserve bee, the reserve restarts the cell from the failed bee's last commit. Uncommitted work is lost. To go back to the first bee after its quota resets: `hive rm BEE`, then `hive spawn BEE`.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](./LICENSE). Anyone can use, change and share hive; changed versions that are distributed must stay open under the same license.
