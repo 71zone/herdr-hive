@@ -1,8 +1,19 @@
 # herdr-hive
 
-A small Go queen for coding agents running in [Herdr](https://herdr.dev) tabs. You talk to one queen agent. It adds cells and spawns bees (OMP, AGY). `hive` dispatches cells, checks that each cell ends in exactly one commit, blocks `git push`, and moves work to a backup bee when a harness runs out of quota. With forage on, the queen decides reversible questions itself and logs them in a harvest.
+A small Go orchestrator for coding agents running in [Herdr](https://herdr.dev) tabs, with a bee-hive vocabulary. You talk to one agent, the **queen**. She queues work for worker agents, the **bees**. `hive` dispatches the work, checks that each piece ends in exactly one commit, blocks `git push`, and moves work to a backup bee when a harness runs out of quota. With **forage** on, the queen decides reversible questions herself and logs them for you to review when you return. The binary is named `hive`.
 
-The binary is named `hive`.
+- **hive**: one project's whole setup: the queen, the bees, the cells, and the `hive.yaml` that describes them.
+- **queen**: the agent you chat with. She queues cells, answers bee questions and makes decisions; she writes no code. A session you already run can become the queen with `hive adopt`.
+- **bee**: a worker agent in its own Herdr tab. It takes one cell at a time. Defined under `bees:` in `hive.yaml`.
+- **harness**: the agent program a bee runs: `omp` or `agy`.
+- **comb**: a bee's own git worktree and branch (`hive/<bee>-<time>`). A bee with `comb: true` commits without touching other bees' files.
+- **cell**: one small task that ends in exactly one commit. States: `todo`, `running`, `done`, `blocked`.
+- **reserve**: the bee that takes over a bee's cells when that bee runs out of quota (`reserve: <bee>`). Pick a different harness, so one quota stop does not stop both.
+- **dormant**: a bee that does not start with `hive up`; it starts only when needed, for example as a reserve (`dormant: true`).
+- **swarm**: the move of cells from a bee that ran out of quota to its reserve. The reserve starts from the old bee's last commit.
+- **forage**: autopilot (`hive forage on`). The queen decides reversible questions herself; irreversible ones always wait for you.
+- **harvest**: the summary of what happened while you were away: what needs you, what forage decided, finished and blocked cells (`hive harvest`).
+- **keeper**: the background loop (`hive keeper`, started in its own tab by `hive up`). It dispatches cells, checks commits, nudges or blocks bees, and detects quota.
 
 ## Install
 
