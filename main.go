@@ -36,11 +36,11 @@ Setup (from a running agent session):
 
 Bees:
   up                     start the queen and every bee that is not dormant
-  spawn BEE             start one bee (also dormant bees); no-op if it is alive
+  spawn BEE              start one bee (also dormant bees); no-op if it is alive
   status                 bees (agent state, branch, last commit, dirty files) and cells
-  tell BEE TEXT...      send a prompt to a bee
-  read BEE [-n N]       print a bee's recent output
-  rm BEE                close a bee's tab and forget it (--comb also removes its comb)
+  tell BEE TEXT...       send a prompt to a bee
+  read BEE [-n N]        print a bee's recent output
+  rm BEE                 close a bee's tab and forget it (--comb also removes its comb)
   down                   close every bee tab and forget the bees (combs and cells are kept)
 
 Cells:
