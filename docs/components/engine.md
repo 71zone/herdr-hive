@@ -1,0 +1,42 @@
+---
+type: Component
+title: engine.go
+description: The tick that moves every cell one step, and the rules that verify a cell.
+tags: [core, state-machine]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+resource: ../../engine.go
+sources:
+  - id: engine
+    resource: ../../engine.go
+---
+
+# Role
+
+`Tick(host, cfg, state, now)` walks every cell once and returns events. It mutates the state in memory; the caller saves it under the lock ([main](/components/main.md)).
+
+# Constants
+
+| Name | Value | Meaning |
+|---|---|---|
+| `maxNudges` | 2 | reminders before a cell blocks |
+| `startGrace` | 45 s | idle after dispatch without ever working: treat as finished |
+| `screenLines` | 15 | lines of screen scanned for quota text |
+
+# Per-cell step
+
+- `todo` goes to `dispatch`; `running` goes to `check`. The rules are in [cell](/concepts/cell.md).
+- `check` order: agent gone leads to block; `working` sets `saw_working` and returns; then the quota scan ([swarm](/concepts/swarm.md)); then non-idle states return; then the grace period; then `verifyCell`.
+- `verifyCell` checks the main repo and every child in `bee.subs` with `verify` (commit count via `git rev-list --count base..HEAD`, tree via `git status --porcelain`). A repo that had no commit at dispatch uses `HEAD` as the range, and a dirty tree alone counts as a problem. A child missing from `sub_bases` is skipped (the cell began before it was known).
+
+# Events
+
+| Type | When | Queen prompted |
+|---|---|---|
+| `dispatched` | prompt sent | no |
+| `nudged` | problem sent to the bee | no |
+| `done` | one commit, clean | yes |
+| `blocked` | cannot continue | yes, plus a desktop notice |
+| `swarm` | cells moved to a reserve | yes, plus a desktop notice |
+
+Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads them.

@@ -1,0 +1,40 @@
+---
+type: Component
+title: host.go and herdr.go
+description: The Host interface, its real implementation, and the Herdr CLI wrapper.
+tags: [integration, testing]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+resource: ../../host.go
+sources:
+  - id: host
+    resource: ../../host.go
+  - id: herdr
+    resource: ../../herdr.go
+---
+
+# Host
+
+The engine and the commands talk to the world only through `Host`. `realHost` runs the `herdr` binary (`$HERDR_BIN_PATH`, else `herdr` on PATH) and `git`. Tests inject a fake.
+
+| Method | Real implementation |
+|---|---|
+| `TabCreate` | `herdr tab create --workspace W --cwd D --label L --env K=V ...` |
+| `TabClose` | `herdr tab close` |
+| `AgentStart` | `herdr agent start NAME --kind K --pane P -- args` |
+| `AgentStatus` | `herdr agent get`, field `agent_status` |
+| `AgentPrompt` | `herdr agent prompt NAME TEXT` |
+| `AgentRead` | `herdr agent read --source recent-unwrapped --lines 4n`, keeps the last `n` non-blank lines |
+| `AgentInfo`, `AgentRename` | `herdr agent get`, `herdr agent rename` |
+| `Git` | `git -C dir args`, output trimmed |
+| `PaneRun` | `herdr pane run` |
+| `Daemon` | start a detached process with `Setsid`, output to a log file |
+| `Notify` | macOS `osascript` notification; best effort |
+
+# Herdr envelope
+
+`herdr()` decodes `{"result": ...}` or `{"error": {code, message}}` from Herdr's JSON output. `agentInfo.Kind()` returns the harness from `agent_session.agent` first, because `agent` holds the custom name after a rename.
+
+# Platform
+
+Notifications use `osascript`, so they work on macOS only. Windows is not supported.

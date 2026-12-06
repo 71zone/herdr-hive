@@ -1,0 +1,31 @@
+---
+type: Component
+title: spawn.go
+description: Starts bees in Herdr tabs, creates and removes combs, injects the push guard, trusts folders for agy.
+tags: [core, git]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+resource: ../../spawn.go
+sources:
+  - id: spawn
+    resource: ../../spawn.go
+---
+
+# `SpawnFrom` steps
+
+1. Look up the [bee](/concepts/bee.md) spec. If it is in state and its Herdr agent is alive, return it unchanged.
+2. Pick the Herdr workspace: `workspace:` in config, else `$HERDR_WORKSPACE_ID`, else an error.
+3. Choose the working directory:
+   - reuse the old [comb](/concepts/comb.md) when it still exists;
+   - create a new one when `comb: true`;
+   - otherwise use `repo` and read the child repos with `SubRepos`.
+4. For `agy`, add the folder (and its realpath) to `trustedWorkspaces` in agy's settings. agy trusts exact folders only. The settings path is `$AGY_SETTINGS` or `~/.gemini/antigravity-cli/settings.json`.
+5. Build the environment: [push guard](/concepts/push-guard.md) variables plus `HIVE_STATE_DIR`, `HIVE_CONFIG` and a `PATH` that starts with the directory of the `hive` binary.
+6. Create a tab (`<project>/<bee>`), then run `herdr agent start <project>-<bee> --kind <harness> --pane P -- <args>`. It retries up to 8 times at 500 ms, because the new shell may not show a prompt yet.
+7. On failure it closes the tab and removes a comb it created. On success it records the bee in state.
+
+# Other helpers
+
+- `agentArgs`: harness flags from the bee spec ([bee](/concepts/bee.md)).
+- `agyTrust`: atomic write of agy settings; unknown keys are kept, key order is not.
+- `removeComb`: children first, then the main worktree.

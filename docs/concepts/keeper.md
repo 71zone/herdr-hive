@@ -1,0 +1,28 @@
+---
+type: Concept
+title: Keeper
+description: The background process that dispatches cells, checks commits and sends reminders.
+tags: [daemon]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+sources:
+  - id: main
+    resource: ../../main.go
+---
+
+# Definition
+
+The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` changes it). Each pass runs under the state lock, appends new events to `events.jsonl` and prints them to the log. [^main]
+
+# Start and stop
+
+- `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 3 seconds for `keeper.pid` to appear.
+- Only one keeper runs per project. A second `hive keeper` fails with the pid of the first.
+- `hive down` sends SIGTERM to the pid. Ctrl+C stops a foreground run.
+- The keeper does not restart by itself after a reboot. Run `hive up` again.
+
+# What it does each pass
+
+See [engine](/components/engine.md): dispatch, verify, nudge, block and [swarm](/concepts/swarm.md).
+
+[^main]: cmdRun and ensureKeeper

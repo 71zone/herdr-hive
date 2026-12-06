@@ -1,0 +1,47 @@
+---
+type: Concept
+title: Bee
+description: A worker agent in its own Herdr tab, optionally inside its own comb.
+tags: [roles]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+sources:
+  - id: spawn
+    resource: ../../spawn.go
+  - id: state
+    resource: ../../state.go
+---
+
+# Definition
+
+A bee is one coding agent that does [cells](/concepts/cell.md). It has a name (`^[a-z][a-z0-9_-]{0,31}$`), a harness, and optionally a model, extra args, a [comb](/concepts/comb.md), a [reserve](/concepts/swarm.md) and a dormant flag. Config fields are in [hive.yaml](/reference/hive-yaml.md).
+
+# Identity
+
+| Thing | Value |
+|---|---|
+| Herdr agent name | `<project>-<bee>` |
+| Herdr tab label | `<project>/<bee>` |
+| Working directory | the comb, or the project `repo` when the bee has no comb |
+| Branch | `hive/<bee>-<UTC stamp>` when it has a comb |
+
+# Start and stop
+
+`Spawn` ([spawn](/components/spawn.md)) is idempotent: a bee whose Herdr agent is alive is left alone. A bee whose agent is gone starts again and reuses its comb if the directory still exists. [^spawn]
+
+- `hive up` starts the queen and every bee that is not `dormant`.
+- `hive spawn BEE` starts one bee, dormant ones too.
+- A swarm starts a dormant reserve by itself ([swarm](/concepts/swarm.md)).
+- `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb. The branch is always kept.
+- `hive down` closes every bee tab and stops the keeper. Combs and cells are kept.
+
+# Harness flags
+
+`permissions: yolo` (default) adds `--approval-mode=yolo` for `omp` and `--dangerously-skip-permissions` for `agy`. `ask` adds nothing. `model` becomes `--model M`. `args` are appended last.
+
+# State kept per bee
+
+Name, agent, harness, pane, tab, cwd, comb path, branch, child repos (`subs`), start time, `adopted`, `exhausted` and an exhausted note ([state](/components/state.md)). [^state]
+
+[^spawn]: Spawn
+[^state]: Bee state

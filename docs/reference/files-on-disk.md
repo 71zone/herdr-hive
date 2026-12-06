@@ -1,0 +1,35 @@
+---
+type: Reference
+title: Files on disk
+description: Where hive keeps state, logs, hooks and combs.
+tags: [filesystem, reference]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+sources:
+  - id: state
+    resource: ../../state.go
+  - id: spawn
+    resource: ../../spawn.go
+---
+
+# State directory
+
+Root: `$HIVE_STATE_DIR`, else `$XDG_STATE_HOME/hive`, else `~/.local/state/hive`.
+
+| Path | Content |
+|---|---|
+| `<project>/state.json` | [State](/components/state.md). |
+| `<project>/state.lock` | The advisory lock file. |
+| `<project>/keeper.pid` | Pid of the live [keeper](/concepts/keeper.md). |
+| `<project>/keeper.log` | Keeper output; overwritten at each start. |
+| `<project>/events.jsonl` | One JSON event per line: `time, type, cell, bee, msg`. |
+| `<project>/decisions.md` | Generated list of [decisions](/concepts/forage.md). |
+| `hooks/pre-push` | The [push guard](/concepts/push-guard.md) script. |
+| `update-check.json` | Time and tag of the last update check. |
+
+# Elsewhere
+
+- [Combs](/concepts/comb.md): `<combs.root>/<repo>--<bee>-<stamp>`.
+- agy trust list: `~/.gemini/antigravity-cli/settings.json` (`trustedWorkspaces`), or `$AGY_SETTINGS`.
+- The binary: `~/.local/bin/hive` by default (`install.sh`).
+- Skill: `~/.omp/agent/skills/herdr-hive/SKILL.md` or `~/.claude/skills/herdr-hive/SKILL.md`.

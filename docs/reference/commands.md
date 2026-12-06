@@ -1,0 +1,61 @@
+---
+type: CLI Reference
+title: hive commands
+description: Every hive subcommand with its flags.
+tags: [cli, reference]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+sources:
+  - id: main
+    resource: ../../main.go
+---
+
+Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/components/main.md) for lookup order).
+
+# Setup
+
+| Command | Effect |
+|---|---|
+| `adopt [--name P] [--repo DIR]` | Make this session the [queen](/concepts/queen.md). Creates hive.yaml if missing. |
+| `bee add NAME --harness omp\|agy [--model M] [--permissions yolo\|ask] [--comb] [--dormant] [--reserve BEE]` | Add or replace a [bee](/concepts/bee.md) in hive.yaml. |
+| `skill install [--to omp\|claude\|DIR]` / `skill print` | Install or print the agent skill. |
+| `config check` / `config schema` | Validate hive.yaml / print its JSON schema. |
+
+# Bees
+
+| Command | Effect |
+|---|---|
+| `up` | Start the queen and every non-dormant bee, and the [keeper](/concepts/keeper.md). |
+| `spawn BEE` | Start one bee, also a dormant one. |
+| `status` | Bees and cells. |
+| `tell BEE TEXT...` | Send a prompt to a bee. |
+| `read BEE [-n N]` | Print the bee's recent output. |
+| `rm BEE [--comb]` | Close its tab and forget it; `--comb` removes the [comb](/concepts/comb.md). |
+| `down` | Close every bee tab, forget the bees, stop the keeper. |
+
+# Cells
+
+| Command | Effect |
+|---|---|
+| `cell add TITLE --to BEE [--after ID]... [--spec FILE]` | Queue a [cell](/concepts/cell.md). |
+| `cell list` | List cells. |
+| `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
+
+# Decisions
+
+| Command | Effect |
+|---|---|
+| `decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW \| --irreversible) [--high-impact]` | Prints `decided: X` or `ask_human #N`. See [forage](/concepts/forage.md). |
+| `answer ID CHOICE [--note TEXT]` | Record the human's choice. |
+| `forage on\|off\|status` | Switch autopilot. |
+| `harvest [--since last\|all\|DURATION] [--peek]` | See [harvest](/concepts/harvest.md). |
+| `brief` | Print the queen briefing. |
+
+# Maintenance
+
+| Command | Effect |
+|---|---|
+| `update [--check] [--force]` | Replace the binary with the latest release. |
+| `version` | Print the version. |
+
+Exit codes: 0 success, 1 error, 2 usage error.

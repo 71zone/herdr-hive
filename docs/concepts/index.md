@@ -1,0 +1,12 @@
+# Concepts
+
+* [Queen](queen.md) - The one agent the human chats with.
+* [Bee](bee.md) - A worker agent in its own Herdr tab.
+* [Comb](comb.md) - A bee's private git worktree.
+* [Cell](cell.md) - One unit of work that ends in one commit.
+* [Reserve and swarm](swarm.md) - What happens when a bee runs out of quota.
+* [Keeper](keeper.md) - The background loop that drives cells.
+* [Forage and decisions](forage.md) - Autopilot for choices.
+* [Harvest](harvest.md) - The summary for a human who was away.
+* [Push guard](push-guard.md) - How bees are kept from pushing.
+* [Meta-workspace](meta-workspace.md) - A parent directory with child git repos.

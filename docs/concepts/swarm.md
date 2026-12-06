@@ -1,0 +1,46 @@
+---
+type: Concept
+title: Reserve and swarm
+description: When a bee runs out of quota, its open cells move to a named reserve bee.
+tags: [quota, failover]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+sources:
+  - id: engine
+    resource: ../../engine.go
+  - id: config
+    resource: ../../config.go
+---
+
+# Terms
+
+- **Reserve:** the `reserve: <bee>` field of a bee. It names the bee that takes over.
+- **Swarm:** the move itself.
+- **Dormant:** a bee with `dormant: true` starts only when needed, such as a reserve.
+
+# Detection
+
+While a cell runs, the keeper reads the last 15 lines of the bee's screen. If a pattern for the bee's harness matches, the bee is marked `exhausted`. A "resets in 94h" style text is kept as a note. [^config]
+
+| Harness | Default patterns (case-insensitive) |
+|---|---|
+| agy | `quota (reached\|exceeded)` |
+| omp | `usage limit`, `quota (reached\|exceeded\|will reset)`, `exceeded your current quota`, `insufficient[_ ]quota`, `exhausted your capacity`, `out of credits`, `spending[- ]limit` |
+
+Add patterns per harness with the `quota:` map in [hive.yaml](/reference/hive-yaml.md). Plain "rate limit" is excluded on purpose: it is transient and omp retries it. The omp patterns are not yet verified against a real omp screen.
+
+# The swarm
+
+For every `todo` or `running` cell of the exhausted bee the keeper:
+1. starts the reserve through `SpawnFrom`, with the failed bee's branch as comb base, so the reserve continues from its commits;
+2. sets the cell back to `todo`, resets nudges, sets `from` and a note;
+3. emits a `swarm` event: the queen gets a prompt and the desktop gets a notice.
+
+With no reserve, a reserve that is also exhausted, or a start error, the cells become `blocked` with the reason. [^engine]
+
+# Limits
+
+An exhausted flag is never cleared by hive. Run `hive rm BEE` and `hive spawn BEE` when the quota is back.
+
+[^config]: defaultQuota and QuotaHit
+[^engine]: swarm and reserveFor

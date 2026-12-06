@@ -1,0 +1,12 @@
+# Components
+
+All code is one Go package (`main`) in the repo root. Dependencies: `gopkg.in/yaml.v3`, vendored. Tests replace `Host` with a fake.
+
+* [main](main.md) - Command dispatch and the keeper loop.
+* [engine](engine.md) - The tick: dispatch, verify, nudge, block.
+* [spawn](spawn.md) - Starting bees, combs, push guard, agy trust.
+* [decide](decide.md) - Decisions, forage and harvest.
+* [state](state.md) - The JSON state file and its lock.
+* [config](config.md) - Loading and validating hive.yaml, quota patterns.
+* [host](host.md) - The Host interface: Herdr, git, daemon, notices.
+* [adopt, skill, update](adopt-skill-update.md) - Setup helpers and self-update.

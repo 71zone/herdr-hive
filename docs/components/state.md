@@ -1,0 +1,46 @@
+---
+type: Data Model
+title: state.json
+description: The per-project JSON state: bees, cells, decisions and the forage flag.
+tags: [state, data-model]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+resource: ../../state.go
+sources:
+  - id: state
+    resource: ../../state.go
+---
+
+# Storage
+
+One file per project: `<state root>/<project>/state.json` ([files on disk](/reference/files-on-disk.md)). The root is `$HIVE_STATE_DIR`, else `$XDG_STATE_HOME/hive`, else `~/.local/state/hive`.
+
+# Concurrency
+
+`Mutate` takes an exclusive `flock` on `state.lock`, loads the file, runs the change, and writes it back through a temp file plus rename. `View` loads under the same lock without saving. The CLI and the [keeper](/concepts/keeper.md) therefore never write at the same time. A missing state is an error ("not up", run `hive up`) except for `up` and `adopt`, which create it.
+
+# Top level
+
+| Field | Type | Meaning |
+|---|---|---|
+| `project` | string | project name |
+| `config_path` | string | absolute path of the hive.yaml in use |
+| `bees` | map | name to [bee](/concepts/bee.md) record |
+| `cells` | list | all [cells](/concepts/cell.md) |
+| `next_cell_id` | int | next cell id |
+| `forage` | bool | [forage](/concepts/forage.md) switch |
+| `decisions` | list | all decisions |
+| `next_decision_id` | int | next decision id |
+| `harvest_seen` | time | cut-off for `harvest --since last` |
+
+# Bee record
+
+`bee, agent, harness, pane, tab, cwd, comb, branch, subs, started, adopted, exhausted, exhausted_note`.
+
+# Cell record
+
+`id, title, spec, bee, after, status, base, sub_bases, commit, note, from, nudges, saw_working, created, dispatched`. Status is `todo`, `running`, `done` or `blocked`.
+
+# Decision record
+
+`id, time, question, options, recommend, reason, undo, reversible, high_impact, status, chosen, by, note, decided`. Status is `pending` or `decided`; `by` is `auto` or `human`.

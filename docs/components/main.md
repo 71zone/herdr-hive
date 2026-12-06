@@ -1,0 +1,34 @@
+---
+type: Component
+title: main.go
+description: Command table, flag handling and the keeper loop.
+tags: [cli]
+generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
+status: stable
+resource: ../../main.go
+sources:
+  - id: main
+    resource: ../../main.go
+---
+
+# Role
+
+`main.go` maps each subcommand to a `cmdX` function. Commands are listed in [commands](/reference/commands.md). It also embeds `schema/hive.schema.json` (`hive config schema`) and `brief.md` (`hive brief`, and the text sent to a new [queen](/concepts/queen.md)).
+
+# Shared flag handling
+
+Every command builds a `common` with `-c/--config` and `-p/--project`. Config lookup order:
+1. `--config FILE`
+2. `$HIVE_CONFIG`
+3. `--project NAME`: the config path saved in that project's [state](/components/state.md) by `hive up`
+4. the nearest `hive.yaml` in the current directory or a parent
+
+Bees get `HIVE_CONFIG` and `HIVE_STATE_DIR` in their environment ([spawn](/components/spawn.md)), so `hive` works inside any bee tab.
+
+# Keeper loop
+
+`cmdRun` writes `keeper.pid`, then loops: lock and load state, run [`Tick`](/components/engine.md), save, append events to `events.jsonl`, print them. It stops on SIGINT or SIGTERM and removes the pid file. `ensureKeeper` starts it detached ([keeper](/concepts/keeper.md)).
+
+# Status
+
+`hive status` shows for each bee: harness, Herdr state (`gone` when the agent is missing, `exhausted` when flagged), branch, dirty file count (children included) and the last commit. Cells follow in a second table.
