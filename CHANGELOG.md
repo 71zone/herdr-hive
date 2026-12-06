@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/71zone/herdr-hive/compare/v0.2.0...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* let bees work in gitignored child repos ([5d935b8](https://github.com/71zone/herdr-hive/commit/5d935b8e1c671b01ee0caf3a950101b165a2b97e))
+
 ## [0.2.0](https://github.com/71zone/herdr-hive/compare/v0.1.1...v0.2.0) (2026-12-06)
 
 
