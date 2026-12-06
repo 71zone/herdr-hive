@@ -38,6 +38,7 @@ Setup (from a running agent session):
 Bees:
   up                     start the queen and every bee that is not dormant
   spawn BEE              start one bee (also dormant bees); no-op if it is alive
+  revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked)
   status                 bees (agent state, branch, last commit, dirty files) and cells
   tell BEE TEXT...       send a prompt to a bee
   read BEE [-n N]        print a bee's recent output
@@ -92,6 +93,8 @@ func main() {
 		err = cmdUp(args)
 	case "spawn":
 		err = cmdSpawn(args)
+	case "revive":
+		err = cmdRevive(args)
 	case "status":
 		err = cmdStatus(args)
 	case "tell":
@@ -373,6 +376,41 @@ func (c *common) bee(bee string) (*Bee, error) {
 		return nil, err
 	}
 	return beeOf(st, bee)
+}
+
+func cmdRevive(args []string) error {
+	c := newCommon("revive")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive revive BEE")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		return reviveBee(st, pos[0])
+	}); err != nil {
+		return err
+	}
+	fmt.Printf("revived %s (cleared exhausted flag; any blocked cells stay blocked until re-queued)\n", pos[0])
+	return nil
+}
+
+func reviveBee(st *State, name string) error {
+	w, err := beeOf(st, name)
+	if err != nil {
+		return err
+	}
+	if !w.Exhausted {
+		return fmt.Errorf("bee %q is not exhausted", name)
+	}
+	w.Exhausted = false
+	w.ExhaustedNote = ""
+	return nil
 }
 
 func cmdRm(args []string) error {

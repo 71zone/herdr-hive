@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -227,5 +230,77 @@ func TestTickIgnoresQuotaWordsInBeeReply(t *testing.T) {
 	}
 	if cell.Status != CellDone {
 		t.Fatalf("cell should finish normally, got %+v", cell)
+	}
+}
+
+func TestReviveClearsExhaustedAndKeepsComb(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
+	repo := filepath.Join(root, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(repo, "hive.yaml")
+	const yamlText = "version: 1\nproject: p\nrepo: %s\nqueen: {harness: omp}\nbees:\n  dev: {harness: agy, permissions: yolo, comb: true}\n"
+	if err := os.WriteFile(cfgPath, []byte(fmt.Sprintf(yamlText, repo)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Mutate(cfg.Project, cfgPath, true, func(st *State) error {
+		st.Bees["dev"] = &Bee{
+			Bee:           "dev",
+			Agent:         "p-dev",
+			Harness:       "agy",
+			CWD:           "/wt/dev",
+			Comb:          "/wt/dev",
+			Branch:        "hive/dev-1",
+			Exhausted:     true,
+			ExhaustedNote: "out of quota, resets in 94h29m7s",
+		}
+		st.Cells = []*Cell{
+			{ID: 1, Title: "blocked task", Bee: "dev", Status: CellBlocked, Note: "out of quota; no reserve configured for dev"},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cmdRevive([]string{"-c", cfgPath, "unknown"}); err == nil {
+		t.Fatal("expected error for unknown bee")
+	}
+	if err := cmdRevive([]string{"-c", cfgPath, "dev"}); err != nil {
+		t.Fatalf("cmdRevive: %v", err)
+	}
+	if err := cmdRevive([]string{"-c", cfgPath, "dev"}); err == nil || !strings.Contains(err.Error(), "not exhausted") {
+		t.Fatalf("expected not-exhausted error on second revive, got %v", err)
+	}
+
+	st, err := View(cfg.Project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := st.Bees["dev"]
+	if dev.Exhausted || dev.ExhaustedNote != "" {
+		t.Fatalf("exhausted not cleared: %+v", dev)
+	}
+	if dev.Comb != "/wt/dev" || dev.Branch != "hive/dev-1" {
+		t.Fatalf("comb lost: %+v", dev)
+	}
+	if st.Cells[0].Status != CellBlocked {
+		t.Fatalf("blocked cell should stay blocked: %+v", st.Cells[0])
+	}
+
+	// A new todo cell dispatches to the revived bee.
+	f := newFake()
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-parse HEAD"] = "base222"
+	next := &Cell{ID: 2, Title: "next task", Bee: "dev", Status: CellTodo}
+	st.Cells = append(st.Cells, next)
+	Tick(f, cfg, st, t0)
+	if next.Status != CellRunning {
+		t.Fatalf("revived bee did not dispatch new cell: %+v", next)
 	}
 }

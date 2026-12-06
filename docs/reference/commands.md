@@ -27,6 +27,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 |---|---|
 | `up` | Start the queen and every non-dormant bee, and the [keeper](/concepts/keeper.md). |
 | `spawn BEE` | Start one bee, also a dormant one. |
+| `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked). |
 | `status` | Bees and cells. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
 | `read BEE [-n N]` | Print the bee's recent output. |
