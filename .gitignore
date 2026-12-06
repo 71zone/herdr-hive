@@ -1,3 +1,7 @@
 /hive
 /herdr-hive
 /dist/
+
+# local-only slides generator
+/deck/gslides.mjs
+/deck/gslides-url.txt
