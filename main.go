@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -544,25 +545,22 @@ func cmdRun(args []string) error {
 	}
 	defer os.Remove(pidPath(cfg.Project))
 	events := filepath.Join(projectDir(cfg.Project), "events.jsonl")
+	k := &keeper{
+		h:      realHost{},
+		path:   path,
+		cfg:    cfg,
+		events: events,
+		log:    os.Stderr,
+		out:    os.Stdout,
+	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	fmt.Printf("hive keeper: project %s, every %s (ctrl+c to stop)\n", cfg.Project, *every)
 	tick := time.NewTicker(*every)
 	defer tick.Stop()
 	for {
-		var evs []Event
-		err := Mutate(cfg.Project, path, false, func(st *State) error {
-			evs = Tick(realHost{}, cfg, st, time.Now().UTC())
-			return nil
-		})
-		if err != nil {
+		if err := k.pass(time.Now().UTC()); err != nil {
 			return err
-		}
-		if err := appendEvents(events, evs); err != nil {
-			return err
-		}
-		for _, e := range evs {
-			fmt.Printf("%s #%d %s: %s\n", e.Type, e.CellID, e.Bee, e.Msg)
 		}
 		select {
 		case <-sig:
@@ -570,6 +568,47 @@ func cmdRun(args []string) error {
 		case <-tick.C:
 		}
 	}
+}
+
+type keeper struct {
+	h       Host
+	path    string
+	cfg     *Config
+	events  string
+	log     io.Writer
+	out     io.Writer
+	lastErr string
+}
+
+// pass reloads the config, runs one Tick under the state lock, and records
+// any events. Invalid config reloads keep the last good config and log once
+// per distinct error message.
+func (k *keeper) pass(now time.Time) error {
+	if next, err := LoadConfig(k.path); err != nil {
+		msg := strings.ReplaceAll(err.Error(), "\n", "; ")
+		if msg != k.lastErr {
+			k.lastErr = msg
+			fmt.Fprintf(k.log, "hive keeper: config reload failed: %s (keeping last good config)\n", msg)
+		}
+	} else {
+		k.cfg = next
+		k.lastErr = ""
+	}
+	var evs []Event
+	err := Mutate(k.cfg.Project, k.path, false, func(st *State) error {
+		evs = Tick(k.h, k.cfg, st, now)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := appendEvents(k.events, evs); err != nil {
+		return err
+	}
+	for _, e := range evs {
+		fmt.Fprintf(k.out, "%s #%d %s: %s\n", e.Type, e.CellID, e.Bee, e.Msg)
+	}
+	return nil
 }
 
 func appendEvents(path string, evs []Event) error {
