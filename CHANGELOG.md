@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/71zone/herdr-hive/compare/v0.3.0...v0.4.0) (2026-12-06)
+
+
+### Features
+
+* add context gate and compact reset keep commands ([251af48](https://github.com/71zone/herdr-hive/commit/251af48f78569d2441441542dbd4d86083dda59f))
+* add hive revive for exhausted bees ([8ca8062](https://github.com/71zone/herdr-hive/commit/8ca806224cb20e96c1977d567ff5dd21f10546fb))
+
+
+### Bug Fixes
+
+* ignore quota words in bee output ([48f9e03](https://github.com/71zone/herdr-hive/commit/48f9e0393c08f6c6d1425d285d9dae1856e53c0e))
+* reload hive.yaml on every keeper pass ([3a6f42e](https://github.com/71zone/herdr-hive/commit/3a6f42e7ce52e69c0db85a0fa3b6af42af09452c))
+
 ## [0.3.0](https://github.com/71zone/herdr-hive/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
