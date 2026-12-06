@@ -12,6 +12,7 @@ func adoptFixture(t *testing.T) (*fakeHost, string, adoptOpts) {
 	root := t.TempDir()
 	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
 	startRetryDelay = 0
+	keeperStartWait = 0
 	repo := filepath.Join(root, "My Repo")
 	os.MkdirAll(repo, 0o755)
 	f := newFake()
@@ -38,8 +39,8 @@ func TestAdoptMakesThisSessionTheQueen(t *testing.T) {
 	if len(f.renames) != 1 || f.renames[0] != "w9:p2=my-repo-queen" {
 		t.Fatalf("renames %v", f.renames)
 	}
-	if f.tabs != 1 || len(f.ran) != 1 || !strings.Contains(f.ran[0], "keeper") {
-		t.Fatalf("keeper not started: tabs=%d ran=%v", f.tabs, f.ran)
+	if f.tabs != 0 || len(f.daemons) != 1 || !strings.Contains(f.daemons[0], "keeper") {
+		t.Fatalf("keeper not started: tabs=%d daemons=%v", f.tabs, f.daemons)
 	}
 	st, _ := View("my-repo")
 	q := st.Bees["queen"]

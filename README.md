@@ -13,7 +13,7 @@ A small Go orchestrator for coding agents running in [Herdr](https://herdr.dev) 
 - **swarm**: the move of cells from a bee that ran out of quota to its reserve. The reserve starts from the old bee's last commit.
 - **forage**: autopilot (`hive forage on`). The queen decides reversible questions herself; irreversible ones always wait for you.
 - **harvest**: the summary of what happened while you were away: what needs you, what forage decided, finished and blocked cells (`hive harvest`).
-- **keeper**: the background loop (`hive keeper`, started in its own tab by `hive up`). It dispatches cells, checks commits, nudges or blocks bees, and detects quota.
+- **keeper**: the background loop (`hive keeper`, started as a background process by `hive up`; its log is `keeper.log` in the state directory). It dispatches cells, checks commits, nudges or blocks bees, and detects quota.
 
 ## Install
 
@@ -70,7 +70,7 @@ The agent runs `hive adopt`, asks you which bees you want (with its question too
 ```sh
 cp hive.example.yaml <project>/hive.yaml   # edit bees, queen, reserve
 hive config check
-hive up                                    # queen + keeper tab + bees
+hive up                                    # queen + keeper (background) + bees
 hive status
 hive harvest                                # decisions made while you were away
 ```

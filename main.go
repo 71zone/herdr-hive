@@ -224,7 +224,7 @@ func cmdUp(args []string) error {
 			}
 			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
 		}
-		return ensureKeeper(realHost{}, cfg, st, path)
+		return ensureKeeper(realHost{}, cfg, path)
 	})
 }
 
@@ -407,11 +407,9 @@ func cmdDown(args []string) error {
 				return err
 			}
 		}
-		if st.KeeperTab != "" {
-			realHost{}.TabClose(st.KeeperTab)
-			st.KeeperTab = ""
-			os.Remove(pidPath(cfg.Project))
-			fmt.Println("closed keeper")
+		if pid := keeperPID(cfg.Project); pid != 0 {
+			syscall.Kill(pid, syscall.SIGTERM)
+			fmt.Println("stopped keeper")
 		}
 		return nil
 	})
@@ -846,38 +844,41 @@ func keeperPID(project string) int {
 	return pid
 }
 
-// ensureKeeper starts `hive keeper` in its own tab unless one is alive.
-func ensureKeeper(h Host, cfg *Config, st *State, configPath string) error {
+// keeperStartWait is how long ensureKeeper waits for the new keeper to appear.
+// Tests set it to 0 to skip the wait.
+var keeperStartWait = 3 * time.Second
+
+func keeperLogPath(project string) string {
+	return filepath.Join(projectDir(project), "keeper.log")
+}
+
+// ensureKeeper starts `hive keeper` as a background process unless one is alive.
+func ensureKeeper(h Host, cfg *Config, configPath string) error {
 	if keeperPID(cfg.Project) != 0 {
 		fmt.Printf("%-16s already running\n", "keeper")
 		return nil
-	}
-	ws, err := workspaceID(cfg)
-	if err != nil {
-		return err
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	tab, pane, err := h.TabCreate(ws, cfg.Repo, cfg.Project+"/keeper", nil)
-	if err != nil {
+	if err := os.MkdirAll(projectDir(cfg.Project), 0o755); err != nil {
 		return err
 	}
-	cmd := fmt.Sprintf("HIVE_STATE_DIR=%s %s keeper -c %s", shellQuote(stateRoot()), shellQuote(exe), shellQuote(configPath))
-	var runErr error
-	for range 8 { // the new pane's shell may not be ready
-		if runErr = h.PaneRun(pane, cmd); runErr == nil {
-			break
+	logPath := keeperLogPath(cfg.Project)
+	if err := h.Daemon([]string{exe, "keeper", "-c", configPath}, []string{"HIVE_STATE_DIR=" + stateRoot()}, logPath); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(keeperStartWait); keeperStartWait > 0; time.Sleep(50 * time.Millisecond) {
+		if pid := keeperPID(cfg.Project); pid != 0 {
+			fmt.Printf("%-16s started (pid %d, log %s)\n", "keeper", pid, logPath)
+			return nil
 		}
-		time.Sleep(startRetryDelay)
+		if time.Now().After(deadline) {
+			return fmt.Errorf("keeper did not start; see %s", logPath)
+		}
 	}
-	if runErr != nil {
-		h.TabClose(tab)
-		return runErr
-	}
-	st.KeeperTab = tab
-	fmt.Printf("%-16s started (tab %s)\n", "keeper", tab)
+	fmt.Printf("%-16s started (log %s)\n", "keeper", logPath)
 	return nil
 }
 

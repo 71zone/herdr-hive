@@ -2,7 +2,7 @@
 
 Commands:
 - `hive status` shows bees and cells.
-- `hive cell add "title" --to BEE [--after ID]... [--spec FILE]` queues work. The keeper (`hive up` starts it in its own tab) dispatches it, checks that each cell ends in exactly one commit, and tells you when a cell is done or blocked.
+- `hive cell add "title" --to BEE [--after ID]... [--spec FILE]` queues work. The keeper (`hive up` starts it in the background) dispatches it, checks that each cell ends in exactly one commit, and tells you when a cell is done or blocked.
 - `hive tell BEE "text"` prompts a bee. `hive read BEE` shows its recent output.
 - `hive spawn BEE` starts a bee that is not running.
 - `hive harvest` summarizes what happened while the human was away.

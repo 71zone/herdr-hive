@@ -78,7 +78,6 @@ type State struct {
 	Decisions      []*Decision `json:"decisions"`
 	NextDecisionID int         `json:"next_decision_id"`
 	HarvestSeen    time.Time   `json:"harvest_seen,omitempty"`
-	KeeperTab      string      `json:"keeper_tab,omitempty"`
 }
 
 func stateRoot() string {

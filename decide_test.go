@@ -152,20 +152,19 @@ func TestBlockedCellNotifiesDesktop(t *testing.T) {
 	}
 }
 
-func TestEnsureKeeperStartsOnceAndRecordsTab(t *testing.T) {
-	startRetryDelay = 0
+func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
+	keeperStartWait = 0
 	cfg := testCfg(t)
-	os.MkdirAll(projectDir("p"), 0o755)
-	f, st := newFake(), newState("p")
-	if err := ensureKeeper(f, cfg, st, "/x/hive.yaml"); err != nil {
+	f := newFake()
+	if err := ensureKeeper(f, cfg, "/x/hive.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	if st.KeeperTab != "t1" || len(f.ran) != 1 || !strings.Contains(f.ran[0], "keeper -c '/x/hive.yaml'") {
-		t.Fatalf("tab=%q ran=%v", st.KeeperTab, f.ran)
+	if f.tabs != 0 || len(f.daemons) != 1 || !strings.HasSuffix(f.daemons[0], "keeper -c /x/hive.yaml") {
+		t.Fatalf("tabs=%d daemons=%v", f.tabs, f.daemons)
 	}
 	os.WriteFile(filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
-	if err := ensureKeeper(f, cfg, st, "/x/hive.yaml"); err != nil || f.tabs != 1 {
-		t.Fatalf("started a second keeper: tabs=%d err=%v", f.tabs, err)
+	if err := ensureKeeper(f, cfg, "/x/hive.yaml"); err != nil || len(f.daemons) != 1 {
+		t.Fatalf("started a second keeper: daemons=%v err=%v", f.daemons, err)
 	}
 }
 

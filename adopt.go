@@ -84,7 +84,7 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 			Bee: "queen", Agent: agent, Harness: kind,
 			Pane: info.PaneID, Tab: info.TabID, CWD: info.CWD, Started: time.Now().UTC(), Adopted: true,
 		}
-		return ensureKeeper(h, cfg, st, path)
+		return ensureKeeper(h, cfg, path)
 	})
 	if err != nil {
 		return "", err

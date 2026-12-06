@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Host is everything hive needs from the outside world: Herdr and git.
@@ -27,6 +28,9 @@ type Host interface {
 	Git(dir string, args ...string) (string, error)
 	// PaneRun types a shell command into a pane and presses enter.
 	PaneRun(pane, command string) error
+	// Daemon starts argv as a detached background process (no terminal, own
+	// session) that writes its output to logPath.
+	Daemon(argv, env []string, logPath string) error
 	// Notify shows a desktop notification. Best effort.
 	Notify(title, msg string)
 }
@@ -80,6 +84,22 @@ func (realHost) Git(dir string, args ...string) (string, error) {
 func (realHost) Notify(title, msg string) {
 	script := "display notification " + strconv.Quote(msg) + " with title " + strconv.Quote(title)
 	exec.Command("osascript", "-e", script).Run()
+}
+
+func (realHost) Daemon(argv, env []string, logPath string) error {
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), env...)
+	cmd.Stdout, cmd.Stderr = log, log
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 func (realHost) PaneRun(pane, command string) error {

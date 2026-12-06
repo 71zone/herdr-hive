@@ -20,6 +20,7 @@ type fakeHost struct {
 	promptErr error
 	notes     []string
 	ran       []string
+	daemons   []string
 	screens   map[string]string     // agent -> visible screen text
 	infos     map[string]*agentInfo // pane id or name -> info
 	renames   []string
@@ -98,6 +99,11 @@ func (f *fakeHost) called(prefix string) bool {
 }
 
 func (f *fakeHost) Notify(title, msg string) { f.notes = append(f.notes, title+": "+msg) }
+
+func (f *fakeHost) Daemon(argv, env []string, logPath string) error {
+	f.daemons = append(f.daemons, strings.Join(argv, " "))
+	return nil
+}
 
 func (f *fakeHost) PaneRun(pane, command string) error {
 	f.ran = append(f.ran, pane+": "+command)
