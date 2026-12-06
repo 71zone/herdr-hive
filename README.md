@@ -77,6 +77,20 @@ hive harvest                                # decisions made while you were away
 
 Config schema: `hive config schema` (also `schema/hive.schema.json`).
 
+## Meta-workspaces (child repos that the parent ignores)
+
+If `repo` is a workspace that only holds child git repos and lists them in `.gitignore`, a plain git worktree would not contain them. Set `repos` in `hive.yaml`:
+
+```yaml
+repo: ~/Projects/my-workspace
+repos: [auto]          # every direct subdirectory with its own .git; or list them: [web, api]
+```
+
+- Every comb then gets a worktree of each child repo at the same relative path, on the same branch name, so a bee sees and edits all of them. `hive adopt` sets `repos: [auto]` for you when it finds child repos.
+- A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit".
+- Bees without a comb already work in the real directories; `repos` makes hive check the children too.
+- A child with no commit yet is left out of new combs (it prints a note). Child repos added later appear in combs created afterwards.
+
 ## Limits
 
 - Hard guards: `git push` is blocked in every bee's tab (a pre-push hook through git's environment config), and a cell is done only when its comb is clean with exactly one new commit.

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json",
   "title": "hive.yaml",
-  "description": "Configuration for one hive project: one repo, one queen, and named bee bees. Put this file at the repo root (or pass --config).",
+  "description": "Configuration for one hive project: one repo, one queen, and named bees. Put this file at the repo root (or pass --config).",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "project", "repo", "queen"],
@@ -19,6 +19,12 @@
       "type": "string",
       "minLength": 1,
       "description": "Absolute path (or ~/...) of the git repository the bees operate on."
+    },
+    "repos": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true,
+      "description": "Child git repositories under repo that bees also work in, even when repo gitignores them (a meta-workspace). Use relative paths, or auto for every direct subdirectory that has its own .git. A comb gets a worktree of each child at the same relative path, and a cell must end in exactly one commit in every repo it touches."
     },
     "workspace": {
       "type": "string",
@@ -47,7 +53,7 @@
     },
     "bees": {
       "type": "object",
-      "description": "Bee bees keyed by bee name. The name queen is reserved.",
+      "description": "Bees keyed by name. The name queen is reserved.",
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/bee" }
     }

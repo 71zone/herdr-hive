@@ -290,7 +290,13 @@ func cmdStatus(args []string) error {
 		}
 		dirty := "?"
 		if out, err := h.Git(w.CWD, "status", "--porcelain"); err == nil {
-			dirty = strconv.Itoa(len(nonEmptyLines(out)))
+			n := len(nonEmptyLines(out))
+			for _, r := range w.Subs {
+				if so, err := h.Git(filepath.Join(w.CWD, r), "status", "--porcelain"); err == nil {
+					n += len(nonEmptyLines(so))
+				}
+			}
+			dirty = strconv.Itoa(n)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, w.Harness, state, branch, dirty, last)
 	}
@@ -418,7 +424,7 @@ func cmdDown(args []string) error {
 func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 	if wt && w.Comb != "" {
 		real, _ := filepath.EvalSymlinks(w.Comb) // resolve before the directory disappears
-		if err := removeComb(h, cfg.Repo, w.Comb, force); err != nil {
+		if err := removeComb(h, cfg.Repo, w.Comb, w.Subs, force); err != nil {
 			return err
 		}
 		if w.Harness == "agy" {

@@ -80,31 +80,61 @@ func agyTrust(add bool, paths ...string) error {
 
 // createComb makes <root>/<repo>--<bee>-<utc> on branch hive/<bee>-<utc>.
 // Prefers `git coworktree add` (APFS clone), falls back to `git worktree add`.
-func createComb(h Host, c *Config, bee, base string) (path, branch string, err error) {
+// Every child repo of c.SubRepos() gets a worktree of its own at the same
+// relative path inside the comb, on the same branch name, because the parent
+// repo cannot hold them (it ignores them). Children without a commit are skipped.
+func createComb(h Host, c *Config, bee, base string) (path, branch string, subs []string, err error) {
 	if base == "" {
 		base = c.Combs.Base
 	}
 	if _, err := h.Git(c.Repo, "rev-parse", "--verify", "HEAD"); err != nil {
-		return "", "", fmt.Errorf("repo %s has no commit yet; combs need one", c.Repo)
+		return "", "", nil, fmt.Errorf("repo %s has no commit yet; combs need one", c.Repo)
+	}
+	children, err := c.SubRepos()
+	if err != nil {
+		return "", "", nil, err
 	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	branch = fmt.Sprintf("hive/%s-%s", bee, stamp)
 	path = filepath.Join(c.Combs.Root, fmt.Sprintf("%s--%s-%s", filepath.Base(c.Repo), bee, stamp))
 	if err := os.MkdirAll(c.Combs.Root, 0o755); err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	if _, err := h.Git(c.Repo, "coworktree", "add", "-b", branch, path, base); err != nil {
-		if _, err2 := h.Git(c.Repo, "worktree", "add", "-b", branch, path, base); err2 != nil {
-			return "", "", err2
+	add := func(repo, dir string) error {
+		if _, err := h.Git(repo, "coworktree", "add", "-b", branch, dir, base); err != nil {
+			_, err2 := h.Git(repo, "worktree", "add", "-b", branch, dir, base)
+			return err2
 		}
+		return nil
 	}
-	return path, branch, nil
+	if err := add(c.Repo, path); err != nil {
+		return "", "", nil, err
+	}
+	for _, r := range children {
+		repo := filepath.Join(c.Repo, r)
+		if _, err := h.Git(repo, "rev-parse", "--verify", "HEAD"); err != nil {
+			fmt.Fprintf(os.Stderr, "hive: %s has no commit yet; the comb does not include it\n", r)
+			continue
+		}
+		if err := add(repo, filepath.Join(path, r)); err != nil {
+			removeComb(h, c.Repo, path, subs, true)
+			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
+		}
+		subs = append(subs, r)
+	}
+	return path, branch, subs, nil
 }
 
-func removeComb(h Host, repo, path string, force bool) error {
+// removeComb removes the child worktrees first, then the main one.
+func removeComb(h Host, repo, path string, subs []string, force bool) error {
 	args := []string{"worktree", "remove"}
 	if force {
 		args = append(args, "--force")
+	}
+	for _, r := range subs {
+		if _, err := h.Git(filepath.Join(repo, r), append(args, filepath.Join(path, r))...); err != nil {
+			return err
+		}
 	}
 	_, err := h.Git(repo, append(args, path)...)
 	return err
@@ -197,21 +227,28 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	}
 	cwd := c.Repo
 	var wtPath, branch string
+	var subs []string
+	reuse := false
 	if prev, ok := s.Bees[bee]; ok && prev.Comb != "" {
 		if _, err := os.Stat(prev.Comb); err == nil {
-			wtPath, branch, cwd = prev.Comb, prev.Branch, prev.Comb
+			wtPath, branch, cwd, subs, reuse = prev.Comb, prev.Branch, prev.Comb, prev.Subs, true
 		}
 	}
 	createdWT := false
-	if r.Comb && wtPath == "" {
-		if wtPath, branch, err = createComb(h, c, bee, base); err != nil {
+	if r.Comb && !reuse {
+		if wtPath, branch, subs, err = createComb(h, c, bee, base); err != nil {
 			return nil, false, err
 		}
 		cwd, createdWT = wtPath, true
+	} else if !reuse {
+		// no comb: the bee works in the repo itself, children included
+		if subs, err = c.SubRepos(); err != nil {
+			return nil, false, err
+		}
 	}
 	undoWT := func() {
 		if createdWT {
-			removeComb(h, c.Repo, wtPath, true)
+			removeComb(h, c.Repo, wtPath, subs, true)
 		}
 	}
 	if r.Harness == "agy" {
@@ -246,7 +283,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	w = &Bee{
 		Bee: bee, Agent: name, Harness: r.Harness,
 		Pane: pane, Tab: tab, CWD: cwd,
-		Comb: wtPath, Branch: branch, Started: time.Now().UTC(),
+		Comb: wtPath, Branch: branch, Subs: subs, Started: time.Now().UTC(),
 	}
 	s.Bees[bee] = w
 	return w, true, nil

@@ -12,7 +12,9 @@ type fakeHost struct {
 	prompts   []prompt
 	gitOut    map[string]string // joined args -> output
 	gitCalls  []string
-	startFail int // AgentStart fails this many times first
+	dirOut    map[string]string // "dir|git args" -> output, wins over gitOut
+	dirCalls  []string          // "dir: git args"
+	startFail int               // AgentStart fails this many times first
 	startArgs []string
 	tabEnv    []string
 	tabs      int
@@ -27,7 +29,7 @@ type fakeHost struct {
 }
 
 func newFake() *fakeHost {
-	return &fakeHost{status: map[string]string{}, gitOut: map[string]string{}}
+	return &fakeHost{status: map[string]string{}, gitOut: map[string]string{}, dirOut: map[string]string{}}
 }
 
 func (f *fakeHost) TabCreate(ws, cwd, label string, env []string) (string, string, error) {
@@ -67,6 +69,10 @@ func (f *fakeHost) AgentPrompt(name, text string) error {
 func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 	k := strings.Join(args, " ")
 	f.gitCalls = append(f.gitCalls, k)
+	f.dirCalls = append(f.dirCalls, dir+": "+k)
+	if out, ok := f.dirOut[dir+"|"+k]; ok {
+		return out, nil
+	}
 	if out, ok := f.gitOut[k]; ok {
 		return out, nil
 	}

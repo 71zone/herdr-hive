@@ -58,6 +58,9 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 			name = defaultProjectName(repo)
 		}
 		raw := &Config{Version: 1, Project: name, Repo: repo, Workspace: info.WorkspaceID, Queen: BeeSpec{Harness: kind}}
+		if kids, _ := (&Config{Repo: repo, Repos: []string{"auto"}}).SubRepos(); len(kids) > 0 {
+			raw.Repos = []string{"auto"} // a meta-workspace: its child repos are gitignored
+		}
 		if err := writeConfig(path, raw); err != nil {
 			return "", err
 		}

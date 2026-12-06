@@ -19,6 +19,7 @@ type Bee struct {
 	CWD     string    `json:"cwd"`
 	Comb    string    `json:"comb,omitempty"` // path, when the bee owns one
 	Branch  string    `json:"branch,omitempty"`
+	Subs    []string  `json:"subs,omitempty"` // child repos (relative to CWD) the bee also works in
 	Started time.Time `json:"started"`
 	Adopted bool      `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
 
@@ -34,20 +35,21 @@ const (
 )
 
 type Cell struct {
-	ID         int       `json:"id"`
-	Title      string    `json:"title"`
-	Spec       string    `json:"spec,omitempty"`
-	Bee        string    `json:"bee"`
-	After      []int     `json:"after,omitempty"`
-	Status     string    `json:"status"`
-	Base       string    `json:"base,omitempty"`   // HEAD of the bee when the cell was dispatched
-	Commit     string    `json:"commit,omitempty"` // the one commit the cell produced
-	Note       string    `json:"note,omitempty"`   // why blocked, or last nudge
-	From       string    `json:"from,omitempty"`   // bee it was moved from after a quota swarm
-	Nudges     int       `json:"nudges,omitempty"`
-	SawWorking bool      `json:"saw_working,omitempty"`
-	Created    time.Time `json:"created"`
-	Dispatched time.Time `json:"dispatched,omitempty"`
+	ID         int               `json:"id"`
+	Title      string            `json:"title"`
+	Spec       string            `json:"spec,omitempty"`
+	Bee        string            `json:"bee"`
+	After      []int             `json:"after,omitempty"`
+	Status     string            `json:"status"`
+	Base       string            `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
+	SubBases   map[string]string `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
+	Commit     string            `json:"commit,omitempty"`    // the one commit the cell produced
+	Note       string            `json:"note,omitempty"`      // why blocked, or last nudge
+	From       string            `json:"from,omitempty"`      // bee it was moved from after a quota swarm
+	Nudges     int               `json:"nudges,omitempty"`
+	SawWorking bool              `json:"saw_working,omitempty"`
+	Created    time.Time         `json:"created"`
+	Dispatched time.Time         `json:"dispatched,omitempty"`
 }
 
 type Decision struct {

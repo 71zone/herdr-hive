@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +120,14 @@ func (k *tick) dispatch(t *Cell) {
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t)); err != nil {
 		return // retry next tick
 	}
+	t.SubBases = nil
+	for _, r := range w.Subs {
+		sb, _ := k.h.Git(filepath.Join(w.CWD, r), "rev-parse", "HEAD") // no commit yet: ""
+		if t.SubBases == nil {
+			t.SubBases = map[string]string{}
+		}
+		t.SubBases[r] = sb
+	}
 	t.Status, t.Base, t.SawWorking, t.Dispatched, t.Note = CellRunning, base, false, k.now, ""
 	k.emit(t, "dispatched", "to "+w.Agent)
 }
@@ -147,17 +156,16 @@ func (k *tick) check(t *Cell) {
 	if !t.SawWorking && k.now.Sub(t.Dispatched) < startGrace {
 		return // the prompt may not have started a turn yet
 	}
-	commits, sha, dirty, err := verify(k.h, w.CWD, t.Base)
+	problem, sha, err := k.verifyCell(w, t)
 	if err != nil {
 		k.block(t, err.Error())
 		return
 	}
-	if commits == 1 && !dirty {
+	if problem == "" {
 		t.Status, t.Commit, t.Note = CellDone, sha, ""
 		k.emit(t, "done", sha+" "+t.Title)
 		return
 	}
-	problem := describe(commits, dirty, t.Base)
 	if t.Nudges >= maxNudges {
 		k.block(t, fmt.Sprintf("after %d reminders: %s", maxNudges, problem))
 		return
@@ -239,23 +247,74 @@ func (k *tick) reserveFor(bee string) (string, error) {
 	return to, nil
 }
 
-func describe(commits int, dirty bool, base string) string {
+// verifyCell checks the bee's repo and every child repo it works in. A repo
+// the cell touched (a commit or uncommitted changes) must hold exactly one
+// commit and a clean tree; at least one repo must be touched. It returns the
+// problem text ("" when fine) and the commit ids.
+func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, err error) {
+	var problems, ids []string
+	for _, rel := range append([]string{""}, w.Subs...) {
+		dir, base := w.CWD, t.Base
+		if rel != "" {
+			var ok bool
+			if base, ok = t.SubBases[rel]; !ok {
+				continue // the cell started before this child repo was known
+			}
+			dir = filepath.Join(w.CWD, rel)
+		}
+		commits, head, dirty, err := verify(k.h, dir, base)
+		if err != nil {
+			return "", "", err
+		}
+		switch {
+		case commits == 0 && !dirty:
+		case commits == 1 && !dirty:
+			if rel != "" {
+				head = rel + ":" + head
+			}
+			ids = append(ids, head)
+		default:
+			problems = append(problems, describe(rel, commits, dirty, base))
+		}
+	}
+	if len(problems) == 0 && len(ids) == 0 {
+		problems = append(problems, describe("", 0, false, t.Base))
+	}
+	return strings.Join(problems, " "), strings.Join(ids, " "), nil
+}
+
+// describe tells the bee what is wrong in one repo (rel "" is the main one).
+func describe(rel string, commits int, dirty bool, base string) string {
+	where := ""
+	if rel != "" {
+		where = "In `" + rel + "`: "
+	}
 	var p []string
 	switch {
 	case commits == 0:
 		p = append(p, "No commit was made.")
+	case commits > 1 && base == "":
+		p = append(p, "There are "+strconv.Itoa(commits)+" commits; the cell needs exactly one. Squash them into one.")
 	case commits > 1:
 		p = append(p, "There are "+strconv.Itoa(commits)+" commits; the cell needs exactly one. Squash them: `git reset --soft "+base+" && git commit`.")
 	}
 	if dirty {
 		p = append(p, "The working tree has uncommitted changes; commit them (or delete them).")
 	}
-	return strings.Join(p, " ")
+	return where + strings.Join(p, " ")
 }
 
 // verify counts commits since base and reports a dirty tree.
 func verify(h Host, dir, base string) (commits int, head string, dirty bool, err error) {
-	n, err := h.Git(dir, "rev-list", "--count", base+"..HEAD")
+	rng := base + "..HEAD"
+	if base == "" { // the repo had no commit when the cell started
+		rng = "HEAD"
+		if _, err := h.Git(dir, "rev-parse", "--verify", "HEAD"); err != nil {
+			out, err := h.Git(dir, "status", "--porcelain")
+			return 0, "", out != "", err
+		}
+	}
+	n, err := h.Git(dir, "rev-list", "--count", rng)
 	if err != nil {
 		return 0, "", false, err
 	}

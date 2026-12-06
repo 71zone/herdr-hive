@@ -2,6 +2,7 @@
 version: 1
 project: my-app
 repo: ~/Projects/my-app
+# repos: [auto]   # meta-workspace: also work in child git repos that the parent gitignores
 
 queen:
   harness: omp

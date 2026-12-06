@@ -8,7 +8,7 @@ Commands:
 - `hive harvest` summarizes what happened while the human was away.
 
 Rules for cells:
-- One cell = one small, reversible change that ends in one commit. Split bigger work.
+- One cell = one small, reversible change that ends in one commit. Split bigger work. In a workspace with child repos (`repos:` in hive.yaml), a cell ends in one commit in each repo it touches.
 - Put the detail a bee needs in the cell spec. Bees do not see this chat.
 - Never git push. Never touch files outside the bee's comb. Never read or write secrets.
 

@@ -20,6 +20,7 @@ type Config struct {
 	Project   string              `yaml:"project"`
 	Repo      string              `yaml:"repo"`
 	Workspace string              `yaml:"workspace,omitempty"`
+	Repos     []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored
 	Combs     Combs               `yaml:"combs,omitempty"`
 	Queen     BeeSpec             `yaml:"queen"`
 	Bees      map[string]BeeSpec  `yaml:"bees,omitempty"`
@@ -101,6 +102,11 @@ func (c *Config) Validate() error {
 		add("repo: required")
 	} else if !filepath.IsAbs(c.Repo) {
 		add("repo: must be an absolute path (or start with ~/)")
+	}
+	for _, r := range c.Repos {
+		if r != "auto" && (r == "" || filepath.IsAbs(r) || strings.HasPrefix(filepath.Clean(r), "..")) {
+			add("repos: %q must be \"auto\" or a path inside repo", r)
+		}
 	}
 	if !filepath.IsAbs(c.Combs.Root) {
 		add("combs.root: must be an absolute path (or start with ~/)")
@@ -237,4 +243,44 @@ func (c *Config) QuotaHit(harness, screen string) (hit bool, resets string) {
 		}
 	}
 	return false, ""
+}
+
+// SubRepos returns the child repositories under Repo that bees also work in,
+// as sorted relative paths. "auto" means every direct subdirectory that has
+// its own .git, even when the parent repo gitignores it.
+func (c *Config) SubRepos() ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	add := func(r string) {
+		if !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	for _, e := range c.Repos {
+		if e != "auto" {
+			e = filepath.Clean(e)
+			if !hasGit(filepath.Join(c.Repo, e)) {
+				return nil, fmt.Errorf("repos: %s is not a git repository", filepath.Join(c.Repo, e))
+			}
+			add(e)
+			continue
+		}
+		ents, err := os.ReadDir(c.Repo)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range ents {
+			if d.IsDir() && !strings.HasPrefix(d.Name(), ".") && hasGit(filepath.Join(c.Repo, d.Name())) {
+				add(d.Name())
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func hasGit(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }
