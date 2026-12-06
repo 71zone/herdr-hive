@@ -229,20 +229,55 @@ var defaultQuota = map[string][]string{
 	},
 }
 
-var resetsRe = regexp.MustCompile(`(?i)(?:resets? in|reset after|try again in)\s+(~?\w+(?: (?:min(?:ute)?s?|hours?|days?))?)`)
+var (
+	resetsRe       = regexp.MustCompile(`(?i)(?:resets? in|reset after|try again in)\s+(~?\w+(?: (?:min(?:ute)?s?|hours?|days?))?)`)
+	numberedLineRe = regexp.MustCompile(`^\d+\s+[+|:-]\s`)
+)
 
 // QuotaHit reports whether screen text shows the harness is out of quota, and
 // how long until the quota resets when the screen says so.
 func (c *Config) QuotaHit(harness, screen string) (hit bool, resets string) {
+	filtered := filterQuotaLines(screen)
+	if filtered == "" {
+		return false, ""
+	}
 	for _, p := range append(append([]string{}, defaultQuota[harness]...), c.Quota[harness]...) {
-		if regexp.MustCompile(p).MatchString(screen) {
-			if m := resetsRe.FindStringSubmatch(screen); m != nil {
+		if regexp.MustCompile(p).MatchString(filtered) {
+			if m := resetsRe.FindStringSubmatch(filtered); m != nil {
 				resets = m[1]
 			}
 			return true, resets
 		}
 	}
 	return false, ""
+}
+
+// filterQuotaLines drops code fences, diffs, quoted tool output, and bee
+// reply/list lines so quota words in normal output do not trigger a false swarm.
+func filterQuotaLines(screen string) string {
+	var out []string
+	inFence := false
+	for _, line := range strings.Split(screen, "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || trim == "" || isNonErrorLine(trim) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+func isNonErrorLine(trim string) bool {
+	for _, p := range []string{"+", "-", ">", "●", "⎿", "│", "├", "└", "┌", "diff --git ", "@@ "} {
+		if strings.HasPrefix(trim, p) {
+			return true
+		}
+	}
+	return numberedLineRe.MatchString(trim)
 }
 
 // SubRepos returns the child repositories under Repo that bees also work in,

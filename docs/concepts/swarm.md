@@ -20,7 +20,7 @@ sources:
 
 # Detection
 
-While a cell runs, the keeper reads the last 15 lines of the bee's screen. If a pattern for the bee's harness matches, the bee is marked `exhausted`. A "resets in 94h" style text is kept as a note. [^config]
+While a cell runs and the bee is not `working`, the keeper reads the last 15 lines of the bee's screen. To avoid false hits from the bee's own replies or tool output, `QuotaHit` ignores lines inside code fences (` ``` ` or `~~~`), diffs (`diff --git`, `@@`, numbered diff lines), quoted tool output (`●`, `⎿`, box-drawing borders), and lines starting with `+`, `-`, or `>` (with optional indentation). If a pattern for the bee's harness matches the remaining error lines, the bee is marked `exhausted`. A "resets in 94h" style text is kept as a note. [^config]
 
 | Harness | Default patterns (case-insensitive) |
 |---|---|

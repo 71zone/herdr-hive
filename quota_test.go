@@ -184,3 +184,48 @@ func TestLastLinesSkipsBlankPadding(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestQuotaIgnoresBeeOutputAndDiffs(t *testing.T) {
+	cfg := &Config{}
+	cases := []struct {
+		name, harness, screen string
+	}{
+		{"agy bullet reply", "agy", "● Added handling for \"quota exceeded\" on the status page."},
+		{"omp bullet reply", "omp", "● Updated docs to explain usage limit and quota exceeded errors."},
+		{"code fence", "omp", "```\nYou have hit your ChatGPT usage limit.\nIndividual quota reached.\n```"},
+		{"tilde fence", "agy", "~~~\nquota exceeded\n~~~"},
+		{"diff lines", "omp", "diff --git a/a.go b/a.go\n@@ -1,2 +1,2 @@\n  + return errors.New(\"quota exceeded\")\n  - return errors.New(\"usage limit\")"},
+		{"numbered tool diff", "agy", "● Update(err.go)\n  ⎿  Updated err.go\n      12 + return errors.New(\"quota exceeded\")"},
+		{"blockquote", "omp", "  > You exceeded your current quota"},
+		{"boxed tool output", "omp", "┌─ output ─┐\n│ usage limit │\n└──────────┘"},
+	}
+	for _, c := range cases {
+		if hit, resets := cfg.QuotaHit(c.harness, c.screen); hit {
+			t.Errorf("%s: unexpected hit (resets=%q) for:\n%s", c.name, resets, c.screen)
+		}
+	}
+}
+
+func TestTickIgnoresQuotaWordsInBeeReply(t *testing.T) {
+	f, cfg, st, cell := swarmFixture(t)
+	f.screens["p-dev"] = strings.Join([]string{
+		"● Update(docs/errors.md)",
+		"  ⎿  Updated docs/errors.md with 2 additions",
+		"      10 + Show \"quota exceeded\" or \"usage limit\" when the provider rejects a request.",
+		"● I updated docs/errors.md to document quota exceeded and usage limit handling.",
+	}, "\n")
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-list --count base111..HEAD"] = "1"
+	f.gitOut["status --porcelain"] = ""
+	f.gitOut["rev-parse --short HEAD"] = "abc1234"
+	cell.SawWorking = true
+
+	Tick(f, cfg, st, t0.Add(time.Second))
+
+	if st.Bees["dev"].Exhausted {
+		t.Fatalf("bee falsely marked exhausted: %+v", st.Bees["dev"])
+	}
+	if cell.Status != CellDone {
+		t.Fatalf("cell should finish normally, got %+v", cell)
+	}
+}
