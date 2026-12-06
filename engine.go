@@ -108,6 +108,9 @@ func (k *tick) dispatch(t *Cell) {
 		k.swarm(t.Bee, w.ExhaustedNote)
 		return // cells of this bee were moved or blocked; the next tick dispatches them
 	}
+	if w.ContextGate == "pending" && k.cfg.ContextGateEnabled() {
+		return // wait for hive compact|reset|keep
+	}
 	status, err := k.h.AgentStatus(w.Agent)
 	if err != nil || (status != "idle" && status != "done") {
 		return
@@ -164,6 +167,10 @@ func (k *tick) check(t *Cell) {
 	if problem == "" {
 		t.Status, t.Commit, t.Note = CellDone, sha, ""
 		k.emit(t, "done", sha+" "+t.Title)
+		if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
+			w.ContextGate = "pending"
+			k.promptQueenContextGate(w, t)
+		}
 		return
 	}
 	if t.Nudges >= maxNudges {
@@ -176,6 +183,39 @@ func (k *tick) check(t *Cell) {
 	t.Nudges++
 	t.SawWorking, t.Dispatched, t.Note = false, k.now, problem
 	k.emit(t, "nudged", problem)
+}
+
+func (k *tick) promptQueenContextGate(w *Bee, done *Cell) {
+	q, ok := k.st.Bees["queen"]
+	if !ok {
+		return
+	}
+	var next *Cell
+	for _, c := range k.st.Cells {
+		if c.Bee == w.Bee && c.Status == CellTodo {
+			next = c
+			break
+		}
+	}
+	var msg string
+	switch {
+	case next == nil:
+		msg = fmt.Sprintf(
+			"[hive] bee %s finished cell #%d. Decide before its next cell: hive compact %s (related next cell), hive reset %s (new topic), or hive keep %s (leave context)",
+			w.Bee, done.ID, w.Bee, w.Bee, w.Bee,
+		)
+	case len(next.After) > 0:
+		msg = fmt.Sprintf(
+			"[hive] bee %s finished cell #%d. Next cell #%d is a related chain (suggest: hive compact %s). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s",
+			w.Bee, done.ID, next.ID, w.Bee, w.Bee, w.Bee, w.Bee,
+		)
+	default:
+		msg = fmt.Sprintf(
+			"[hive] bee %s finished cell #%d. Next cell #%d is a new topic (suggest: hive reset %s). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s",
+			w.Bee, done.ID, next.ID, w.Bee, w.Bee, w.Bee, w.Bee,
+		)
+	}
+	k.h.AgentPrompt(q.Agent, msg)
 }
 
 // outOfQuota reads the bee's screen. On a hit it marks the bee exhausted

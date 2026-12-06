@@ -97,6 +97,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - Soft rules (the brief tells agents, nothing enforces them): stay inside the comb, never touch secrets, never deploy. Agents run with permissions skipped by default, so run hive on projects you trust agents with.
 - Two bees that share one checkout see each other's dirty files. Give bees that commit their own comb (`comb: true`).
 - After a swarm to a reserve bee, the reserve restarts the cell from the failed bee's last commit. Uncommitted work is lost. To go back to the first bee after its quota resets, run `hive revive BEE` (keeps its comb; any blocked cells stay blocked).
+- After each finished cell, the keeper gates the bee until the queen runs `hive compact BEE`, `hive reset BEE`, or `hive keep BEE` (disable with `context_gate: false` in `hive.yaml`).
 
 ## License
 

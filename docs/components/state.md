@@ -35,7 +35,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Bee record
 
-`bee, agent, harness, pane, tab, cwd, comb, branch, subs, started, adopted, exhausted, exhausted_note`.
+`bee, agent, harness, pane, tab, cwd, comb, branch, subs, started, adopted, exhausted, exhausted_note, context_gate`.
 
 # Cell record
 

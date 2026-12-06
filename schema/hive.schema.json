@@ -56,6 +56,11 @@
       "description": "Bees keyed by name. The name queen is reserved.",
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/bee" }
+    },
+    "context_gate": {
+      "type": "boolean",
+      "default": true,
+      "description": "Pause a bee after each finished cell until the queen runs hive compact, hive reset, or hive keep."
     }
   },
   "$defs": {

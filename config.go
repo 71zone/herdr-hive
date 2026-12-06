@@ -23,8 +23,15 @@ type Config struct {
 	Repos     []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored
 	Combs     Combs               `yaml:"combs,omitempty"`
 	Queen     BeeSpec             `yaml:"queen"`
-	Bees      map[string]BeeSpec  `yaml:"bees,omitempty"`
-	Quota     map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
+	Bees        map[string]BeeSpec  `yaml:"bees,omitempty"`
+	Quota       map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
+	ContextGate *bool               `yaml:"context_gate,omitempty"`
+}
+
+// ContextGateEnabled reports whether the post-cell context gate is active
+// (default true when context_gate is omitted in hive.yaml).
+func (c *Config) ContextGateEnabled() bool {
+	return c == nil || c.ContextGate == nil || *c.ContextGate
 }
 
 type Combs struct {

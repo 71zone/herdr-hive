@@ -25,6 +25,7 @@ type Bee struct {
 
 	Exhausted     bool   `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
 	ExhaustedNote string `json:"exhausted_note,omitempty"`
+	ContextGate   string `json:"context_gate,omitempty"` // "" or "pending" after a cell finishes
 }
 
 const (

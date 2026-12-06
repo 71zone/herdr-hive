@@ -31,4 +31,4 @@ Bees get `HIVE_CONFIG` and `HIVE_STATE_DIR` in their environment ([spawn](/compo
 
 # Status
 
-`hive status` shows for each bee: harness, Herdr state (`gone` when the agent is missing, `exhausted` when flagged), branch, dirty file count (children included) and the last commit. Cells follow in a second table.
+`hive status` shows for each bee: harness, Herdr state (`gone` when the agent is missing, `exhausted` when flagged, `gated` when waiting for `compact`/`reset`/`keep`), branch, dirty file count (children included) and the last commit. Cells follow in a second table.

@@ -27,6 +27,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`. |
 | `bees` | no | Map of name to bee spec. |
 | `quota` | no | Map of harness to extra out-of-quota regexes ([swarm](/concepts/swarm.md)). |
+| `context_gate` | no | Pause a bee after each finished cell until `compact`, `reset`, or `keep` (default `true`). |
 
 # Bee spec
 

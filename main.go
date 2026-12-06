@@ -39,6 +39,9 @@ Bees:
   up                     start the queen and every bee that is not dormant
   spawn BEE              start one bee (also dormant bees); no-op if it is alive
   revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked)
+  compact BEE            compact an idle bee's context and clear its context gate
+  reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate
+  keep BEE               leave an idle bee's context as-is and clear its context gate
   status                 bees (agent state, branch, last commit, dirty files) and cells
   tell BEE TEXT...       send a prompt to a bee
   read BEE [-n N]        print a bee's recent output
@@ -95,6 +98,8 @@ func main() {
 		err = cmdSpawn(args)
 	case "revive":
 		err = cmdRevive(args)
+	case "compact", "reset", "keep":
+		err = cmdContextGate(cmd, args)
 	case "status":
 		err = cmdStatus(args)
 	case "tell":
@@ -278,13 +283,7 @@ func cmdStatus(args []string) error {
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
-		state := "gone"
-		if s, err := h.AgentStatus(w.Agent); err == nil {
-			state = s
-		}
-		if w.Exhausted {
-			state = "exhausted"
-		}
+		state := beeState(h, cfg, w)
 		branch, last := "-", "-" // a repo without commits has neither
 		if b, err := h.Git(w.CWD, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 			branch = b
@@ -376,6 +375,81 @@ func (c *common) bee(bee string) (*Bee, error) {
 		return nil, err
 	}
 	return beeOf(st, bee)
+}
+
+// Per-harness interactive commands for context hygiene.
+// Verified in omp's builtin-lifecycle.ts (/compact, /new) and agy's CLI (/compact, /clear).
+var contextCommands = map[string]struct{ compact, reset string }{
+	"omp": {compact: "/compact", reset: "/new"},
+	"agy": {compact: "/compact", reset: "/clear"},
+}
+
+func cmdContextGate(mode string, args []string) error {
+	c := newCommon(mode)
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive %s BEE", mode)
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		return contextGateAct(realHost{}, st, pos[0], mode)
+	}); err != nil {
+		return err
+	}
+	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
+	return nil
+}
+
+func contextGateAct(h Host, st *State, name, mode string) error {
+	w, err := beeOf(st, name)
+	if err != nil {
+		return err
+	}
+	if beeBusy(st, name) {
+		return fmt.Errorf("bee %q has a running cell", name)
+	}
+	status, err := h.AgentStatus(w.Agent)
+	if err != nil {
+		return fmt.Errorf("bee %q is gone: %v", name, err)
+	}
+	if status != "idle" && status != "done" {
+		return fmt.Errorf("bee %q is %s (must be idle or done)", name, status)
+	}
+	if mode == "compact" || mode == "reset" {
+		cmds, ok := contextCommands[w.Harness]
+		if !ok {
+			return fmt.Errorf("unknown harness %q for %s", w.Harness, name)
+		}
+		cmd := cmds.compact
+		if mode == "reset" {
+			cmd = cmds.reset
+		}
+		if err := h.AgentPrompt(w.Agent, cmd); err != nil {
+			return err
+		}
+	}
+	w.ContextGate = ""
+	return nil
+}
+
+func beeState(h Host, cfg *Config, w *Bee) string {
+	state := "gone"
+	if s, err := h.AgentStatus(w.Agent); err == nil {
+		state = s
+	}
+	if w.Exhausted {
+		return "exhausted"
+	}
+	if w.ContextGate == "pending" && cfg.ContextGateEnabled() {
+		return "gated"
+	}
+	return state
 }
 
 func cmdRevive(args []string) error {

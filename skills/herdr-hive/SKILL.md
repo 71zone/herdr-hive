@@ -31,4 +31,5 @@ Terms: queen = the orchestrating agent (this session). Bee = one worker agent wi
 - Comb bees need a repo with at least one commit. If there is none, tell the human before `hive up`.
 - Do not edit `hive.yaml` by hand when `hive bee add` can do it. Never put secrets in it.
 - Never run `hive down` or `hive rm` without the human's say.
+- After a cell finishes, the keeper gates the bee (`gated` in `hive status`) and asks you to choose `hive compact BEE` (related next cell), `hive reset BEE` (new topic, keeps comb), or `hive keep BEE` (leave context) before the next cell dispatches.
 - Ask the human in chat with full detail. Never point them to a file to read.

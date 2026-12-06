@@ -87,7 +87,7 @@ func TestDoneNotifiesQueen(t *testing.T) {
 		t.Fatalf("events: %+v", evs)
 	}
 	got := f.promptsTo("p-queen")
-	if len(got) != 1 || !strings.Contains(got[0], "cell #1 done") || !strings.Contains(got[0], "abc1234") {
+	if len(got) != 2 || !strings.Contains(got[0], "cell #1 done") || !strings.Contains(got[0], "abc1234") || !strings.Contains(got[1], "hive compact implementer") {
 		t.Fatalf("queen prompts: %q", got)
 	}
 }

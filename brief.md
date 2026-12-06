@@ -6,6 +6,7 @@ Commands:
 - `hive tell BEE "text"` prompts a bee. `hive read BEE` shows its recent output.
 - `hive spawn BEE` starts a bee that is not running.
 - `hive revive BEE` clears an exhausted bee's quota flag so it can take cells again (blocked cells stay blocked).
+- `hive compact BEE` / `hive reset BEE` / `hive keep BEE` clear a bee's post-cell context gate: `compact` shrinks context for a related follow-up cell, `reset` starts a fresh session (keeping the comb) for a new topic, and `keep` leaves context as-is.
 - `hive harvest` summarizes what happened while the human was away.
 
 Rules for cells:
