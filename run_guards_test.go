@@ -126,6 +126,39 @@ func TestCancelLockDoesNotTriggerWithoutMove(t *testing.T) {
 	}
 }
 
+func TestCancelLockSkipsNonCombBee(t *testing.T) {
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-parse HEAD"] = "base111"
+
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+	cfg.applyDefaults()
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+			"dev":   {Bee: "dev", Agent: "p-dev", Harness: "omp", CWD: "/repo", Comb: "", IdleHEAD: "base111"},
+		},
+		Cells: []*Cell{
+			{ID: 1, Title: "running", Bee: "dev", Status: CellRunning},
+		},
+	}
+	if _, err := cancelCell(f, st, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.gitOut["rev-parse HEAD"] = "queen222"
+	evs := Tick(f, cfg, st, time.Now().UTC())
+	for _, ev := range evs {
+		if ev.Type == "rogue_commit" {
+			t.Fatalf("unexpected rogue_commit for non-comb bee: %+v", evs)
+		}
+	}
+	if st.Bees["dev"].ContextGate != "" {
+		t.Fatalf("expected empty context gate for non-comb bee, got %q", st.Bees["dev"].ContextGate)
+	}
+}
+
 func TestCellTimeoutAndOff(t *testing.T) {
 	t.Run("warns_at_80_blocks_at_100", func(t *testing.T) {
 		f := newFake()

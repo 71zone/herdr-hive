@@ -1,0 +1,32 @@
+name: guard_cancel_lock_comb_cancel
+description: Cancelling a running cell on a comb bee records HEAD so a later idle HEAD move triggers rogue_commit and pending gate.
+tags: [guards, cancel_lock, fault]
+fault_tick: 4
+fault_cell: 1
+cells:
+  - id: 1
+    title: first cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    cancel_cells: [1]
+    status: {dev: idle}
+  - tick: 4
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        full_head: aftercancel999
+expect:
+  cells:
+    1: {status: cancelled}
+  context_gate:
+    dev: pending
+  events: [dispatched, cancelled, rogue_commit]
+  prompts:
+    - bee: queen
+      contains: [rogue_commit]

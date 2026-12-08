@@ -45,7 +45,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | Command | Effect |
 |---|---|
 | `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]` | Queue a [cell](/concepts/cell.md). |
-| `cell cancel ID [--note TEXT]` | Cancel a queued, running, or blocked cell (records `HEAD` on running cells for the cancel lock). |
+| `cell cancel ID [--note TEXT]` | Cancel a queued, running, or blocked cell (records `HEAD` on running cells for the comb-only cancel lock). |
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |

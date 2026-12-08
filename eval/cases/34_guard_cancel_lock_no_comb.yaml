@@ -1,0 +1,42 @@
+name: guard_cancel_lock_no_comb
+description: Non-comb bee sharing a repo checkout does not trigger rogue_commit or context gate when HEAD moves while idle.
+tags: [guards, cancel_lock]
+config:
+  bees:
+    dev:
+      harness: omp
+      comb: false
+bees:
+  dev:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+cells:
+  - id: 1
+    title: first cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    cancel_cells: [1]
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        full_head: queen999
+  - tick: 4
+    add_cells:
+      - id: 2
+        title: second cell
+        bee: dev
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: cancelled}
+    2: {status: running}
+  context_gate:
+    dev: ""
+  events: [shared_tree, dispatched, cancelled, dispatched]

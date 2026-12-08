@@ -82,8 +82,9 @@ func (k *tick) tellQueen(msg string) {
 	}
 }
 
-// checkCancelLock verifies that idle bees (no running cell) have not moved
-// HEAD since their last-done or cancelled commit.
+// checkCancelLock verifies that idle comb bees (no running cell) have not
+// moved HEAD since their last-done or cancelled commit. Bees without a comb
+// share a checkout with the queen/human, so HEAD moves there are skipped.
 func (k *tick) checkCancelLock() {
 	names := make([]string, 0, len(k.st.Bees))
 	for n := range k.st.Bees {
@@ -94,7 +95,7 @@ func (k *tick) checkCancelLock() {
 	sort.Strings(names)
 	for _, name := range names {
 		w := k.st.Bees[name]
-		if w == nil || beeBusy(k.st, name) || w.RogueWarned {
+		if w == nil || w.Comb == "" || beeBusy(k.st, name) || w.RogueWarned {
 			continue
 		}
 		if w.IdleHEAD == "" && len(w.IdleSubHEADs) == 0 {

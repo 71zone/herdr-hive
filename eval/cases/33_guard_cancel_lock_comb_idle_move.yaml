@@ -1,0 +1,41 @@
+name: guard_cancel_lock_comb_idle_move
+description: Comb bee moving HEAD while idle after done+keep emits rogue_commit and sets context gate to pending.
+tags: [guards, cancel_lock, fault]
+fault_tick: 5
+fault_cell: 1
+cells:
+  - id: 1
+    title: first cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: abc1234
+        full_head: abc1234full
+  - tick: 4
+    context_gate:
+      - bee: dev
+        mode: keep
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        full_head: rogue111
+expect:
+  cells:
+    1: {status: done}
+  context_gate:
+    dev: pending
+  events: [dispatched, done, gate_pending, rogue_commit]
+  prompts:
+    - bee: queen
+      contains: [rogue_commit]
