@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/71zone/herdr-hive/compare/v0.6.2...v0.7.0) (2026-12-08)
+
+
+### Features
+
+* add auto-answers, raw key answers, and ask inspection ([cfa99ed](https://github.com/71zone/herdr-hive/commit/cfa99ed2c78e3a355a7c1b05226f6d7d7293a950))
+* add model flag and runnable gate policy eval ([2a2eef3](https://github.com/71zone/herdr-hive/commit/2a2eef3ce30c84536d114ca8de3cf9acd662101a))
+
+
+### Bug Fixes
+
+* clarify csv spec, exclude aborted cells, and answer bee asks ([ed5ebc5](https://github.com/71zone/herdr-hive/commit/ed5ebc5f318a65783827ce03c80c666f1448c88d))
+
 ## [0.6.2](https://github.com/71zone/herdr-hive/compare/v0.6.1...v0.6.2) (2026-12-08)
 
 
