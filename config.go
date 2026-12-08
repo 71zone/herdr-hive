@@ -37,6 +37,8 @@ const (
 	defaultCellTimeoutMin = 30
 	defaultStallMin       = 10
 	defaultQuietS         = 30
+	defaultAskAfterS      = 10
+	defaultAskRemindMin   = 10
 )
 
 var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
@@ -54,6 +56,8 @@ type Guards struct {
 	StallMin       *int                `yaml:"stall_min,omitempty"`
 	Busy           map[string][]string `yaml:"busy,omitempty"`
 	QuietS         *int                `yaml:"quiet_s,omitempty"`
+	AskAfterS      *int                `yaml:"ask_after_s,omitempty"`
+	AskRemindMin   *int                `yaml:"ask_remind_min,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -87,6 +91,28 @@ func (c *Config) QuietTimeout() time.Duration {
 		return 0
 	}
 	return time.Duration(s) * time.Second
+}
+
+func (c *Config) AskAfter() time.Duration {
+	s := defaultAskAfterS
+	if c != nil && c.Guards.AskAfterS != nil {
+		s = *c.Guards.AskAfterS
+	}
+	if s <= 0 {
+		return 0
+	}
+	return time.Duration(s) * time.Second
+}
+
+func (c *Config) AskRemind() time.Duration {
+	m := defaultAskRemindMin
+	if c != nil && c.Guards.AskRemindMin != nil {
+		m = *c.Guards.AskRemindMin
+	}
+	if m <= 0 {
+		return 0
+	}
+	return time.Duration(m) * time.Minute
 }
 
 func (c *Config) VerifyTimeout() time.Duration {
@@ -307,6 +333,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.QuietS != nil && *c.Guards.QuietS < 0 {
 		add("guards.quiet_s: must be >= 0, got %d", *c.Guards.QuietS)
+	}
+	if c.Guards.AskAfterS != nil && *c.Guards.AskAfterS < 0 {
+		add("guards.ask_after_s: must be >= 0, got %d", *c.Guards.AskAfterS)
+	}
+	if c.Guards.AskRemindMin != nil && *c.Guards.AskRemindMin < 0 {
+		add("guards.ask_remind_min: must be >= 0, got %d", *c.Guards.AskRemindMin)
 	}
 	for h, pats := range c.Guards.Busy {
 		if !contains(harnesses, h) {

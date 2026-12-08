@@ -69,8 +69,24 @@ type Cell struct {
 	RemoteRefsCaptured bool                         `json:"remote_refs_captured,omitempty"`
 	HookWarned         bool                         `json:"hook_warned,omitempty"`
 	Created            time.Time                    `json:"created"`
-	Dispatched time.Time         `json:"dispatched,omitempty"`
-	GraceSince time.Time         `json:"grace_since,omitempty"`
+	Dispatched         time.Time                    `json:"dispatched,omitempty"`
+	GraceSince         time.Time                    `json:"grace_since,omitempty"`
+	BlockedSince       time.Time                    `json:"blocked_since,omitempty"`
+	AskLastTick        time.Time                    `json:"ask_last_tick,omitempty"`
+}
+
+type BeeQuestion struct {
+	ID         int       `json:"id"`
+	Bee        string    `json:"bee"`
+	CellID     int       `json:"cell_id"`
+	Asked      time.Time `json:"asked"`
+	Question   string    `json:"question,omitempty"`
+	Options    []string  `json:"options,omitempty"`
+	Screen     string    `json:"screen"`
+	Reminded   bool      `json:"reminded,omitempty"`
+	Answered   bool      `json:"answered,omitempty"`
+	Answer     string    `json:"answer,omitempty"`
+	AnsweredAt time.Time `json:"answered_at,omitempty"`
 }
 
 type Decision struct {
@@ -97,11 +113,13 @@ type State struct {
 	Cells      []*Cell         `json:"cells"`
 	NextCellID int             `json:"next_cell_id"`
 
-	Forage         bool        `json:"forage"`
-	Decisions      []*Decision `json:"decisions"`
-	NextDecisionID   int         `json:"next_decision_id"`
-	HarvestSeen      time.Time   `json:"harvest_seen,omitempty"`
-	SharedTreeWarned string      `json:"shared_tree_warned,omitempty"`
+	Forage           bool           `json:"forage"`
+	Decisions        []*Decision    `json:"decisions"`
+	NextDecisionID   int            `json:"next_decision_id"`
+	Questions        []*BeeQuestion `json:"questions,omitempty"`
+	NextQuestionID   int            `json:"next_question_id,omitempty"`
+	HarvestSeen      time.Time      `json:"harvest_seen,omitempty"`
+	SharedTreeWarned string         `json:"shared_tree_warned,omitempty"`
 }
 
 func stateRoot() string {
@@ -119,7 +137,7 @@ func projectDir(project string) string { return filepath.Join(stateRoot(), proje
 func statePath(project string) string  { return filepath.Join(projectDir(project), "state.json") }
 
 func newState(project string) *State {
-	return &State{Project: project, Bees: map[string]*Bee{}, NextCellID: 1, NextDecisionID: 1}
+	return &State{Project: project, Bees: map[string]*Bee{}, NextCellID: 1, NextDecisionID: 1, NextQuestionID: 1}
 }
 
 var errNotUp = errors.New("not up")
@@ -145,7 +163,19 @@ func loadState(project string) (*State, error) {
 	if s.NextDecisionID == 0 {
 		s.NextDecisionID = 1
 	}
+	if s.NextQuestionID == 0 {
+		s.NextQuestionID = 1
+	}
 	return &s, nil
+}
+
+func (s *State) questionForBee(bee string) *BeeQuestion {
+	for _, q := range s.Questions {
+		if q != nil && q.Bee == bee && !q.Answered {
+			return q
+		}
+	}
+	return nil
 }
 
 // lockProject takes an exclusive advisory lock so the CLI and `hive run`

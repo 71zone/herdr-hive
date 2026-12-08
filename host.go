@@ -23,6 +23,7 @@ type Host interface {
 	// AgentStatus returns the Herdr agent_status, or an error when the agent is gone.
 	AgentStatus(name string) (string, error)
 	AgentPrompt(name, text string) error
+	AgentSendKeys(name string, keys ...string) error
 	// AgentRead returns the agent's last n non-blank output lines.
 	AgentRead(name string, lines int) (string, error)
 	// AgentInfo looks an agent up by name or pane id.
@@ -79,6 +80,10 @@ func (realHost) AgentStatus(name string) (string, error) {
 
 func (realHost) AgentPrompt(name, text string) error {
 	return herdr(nil, "agent", "prompt", name, text)
+}
+
+func (realHost) AgentSendKeys(name string, keys ...string) error {
+	return herdr(nil, append([]string{"agent", "send-keys", name}, keys...)...)
 }
 
 func (realHost) Git(dir string, args ...string) (string, error) {

@@ -104,7 +104,7 @@ func TestContextGateLateCellStillWaitsAndCommandsClear(t *testing.T) {
 			f, st, _ := contextGateFixture(t, m.harness)
 			Tick(f, nil, st, t0.Add(time.Second))
 
-			if got := beeState(f, nil, st.Bees["dev"]); got != "gated" {
+			if got := beeState(f, nil, st, st.Bees["dev"]); got != "gated" {
 				t.Fatalf("beeState=%q, want gated", got)
 			}
 

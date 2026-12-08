@@ -143,6 +143,18 @@
           "minimum": 0,
           "default": 30,
           "description": "Seconds of unchanged screen text required before sending a nudge. Set to 0 to disable."
+        },
+        "ask_after_s": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 10,
+          "description": "Seconds a bee must stay in agent_status=blocked before emitting ask_pending and notifying the queen. Set to 0 to trigger immediately."
+        },
+        "ask_remind_min": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 10,
+          "description": "Minutes before sending one desktop reminder if a bee question remains unanswered. Set to 0 to disable."
         }
       }
     }

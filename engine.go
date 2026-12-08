@@ -182,6 +182,11 @@ func (k *tick) check(t *Cell) {
 		k.block(t, "agent "+w.Agent+" is gone")
 		return
 	}
+	if status == "blocked" {
+		k.checkAskProxy(w, t)
+		return
+	}
+	clearAskState(k.st, w.Bee, t, k.now)
 	if k.checkCellTimeout(w, t) {
 		return
 	}
@@ -398,6 +403,8 @@ func (k *tick) swarm(bee, why string) {
 		t.From, t.Bee, t.Status, t.Nudges, t.SawWorking = bee, to, CellTodo, 0, false
 		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
 		t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
+		t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
+		clearAskState(k.st, bee, t, k.now)
 		t.RemoteRefs, t.SubRemoteRefs, t.RemoteRefsCaptured = nil, nil, false
 		t.Note = "moved from " + bee + ": " + why
 	}

@@ -1,0 +1,34 @@
+name: guard_ask_timeout_paused
+description: Cell timeout clock is paused while a bee is blocked in ask_pending so long waits do not time out.
+tags: [guards, ask, timeout]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    cell_timeout_min: 10
+cells:
+  - id: 1
+    title: long ask wait
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screen_files: {dev: omp/ask.txt}
+  - tick: 4
+    advance: 15s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 20m
+    status: {dev: blocked}
+expect:
+  cells:
+    1: {status: running, nudges: 0}
+  bee_state:
+    dev: asking
+  events: [dispatched, ask_pending]

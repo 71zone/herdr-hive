@@ -12,6 +12,8 @@ type prompt struct{ agent, text string }
 type fakeHost struct {
 	status    map[string]string // agent -> herdr status; absent = gone
 	prompts   []prompt
+	sentKeys  []string
+	sendKeyFn func(name string, keys ...string) error
 	gitOut    map[string]string // joined args -> output
 	gitCalls  []string
 	dirOut    map[string]string // "dir|git args" -> output, wins over gitOut
@@ -80,6 +82,17 @@ func (f *fakeHost) AgentPrompt(name, text string) error {
 		return f.promptErr
 	}
 	f.prompts = append(f.prompts, prompt{name, text})
+	return nil
+}
+
+func (f *fakeHost) AgentSendKeys(name string, keys ...string) error {
+	f.sentKeys = append(f.sentKeys, name+":"+strings.Join(keys, ","))
+	if f.sendKeyFn != nil {
+		return f.sendKeyFn(name, keys...)
+	}
+	if f.status[name] == "blocked" {
+		f.status[name] = "idle"
+	}
 	return nil
 }
 

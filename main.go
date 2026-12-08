@@ -44,6 +44,8 @@ Bees:
   keep BEE               leave an idle bee's context as-is and clear its context gate
   status                 bees (agent state, branch, last commit, dirty files) and cells
   tell BEE TEXT...       send a prompt to a bee
+  answer BEE (TEXT | --decision ID)
+                         answer a bee's pending question (status asking)
   read BEE [-n N]        print a bee's recent output
   rm BEE                 close a bee's tab and forget it (--comb also removes its comb)
   down                   close every bee tab and forget the bees (combs and cells are kept)
@@ -333,7 +335,7 @@ func cmdStatus(args []string) error {
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
-		state := beeState(h, cfg, w)
+		state := beeState(h, cfg, st, w)
 		branch, last := "-", "-" // a repo without commits has neither
 		if b, err := h.Git(w.CWD, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 			branch = b
@@ -506,13 +508,16 @@ func contextGateAct(h Host, st *State, name, mode string) error {
 	return nil
 }
 
-func beeState(h Host, cfg *Config, w *Bee) string {
+func beeState(h Host, cfg *Config, st *State, w *Bee) string {
 	state := "gone"
 	if s, err := h.AgentStatus(w.Agent); err == nil {
 		state = s
 	}
 	if w.Exhausted {
 		return "exhausted"
+	}
+	if st != nil && st.questionForBee(w.Bee) != nil {
+		return "asking"
 	}
 	if w.ContextGate == "pending" && (cfg.ContextGateEnabled() || w.ContextGateNote != "") {
 		return "gated"
@@ -1058,33 +1063,55 @@ func cmdDecide(args []string) error {
 func cmdAnswer(args []string) error {
 	c := newCommon("answer")
 	note := c.fs.String("note", "", "")
+	decisionID := c.fs.Int("decision", 0, "answer a pending bee question with the chosen option of decision ID")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
-	if len(pos) != 2 {
-		return fmt.Errorf("usage: hive answer ID CHOICE [--note TEXT]")
+	if len(pos) == 0 {
+		return fmt.Errorf("usage: hive answer (ID CHOICE [--note TEXT] | BEE (TEXT | --decision ID))")
 	}
-	id, err := strconv.Atoi(strings.TrimPrefix(pos[0], "#"))
-	if err != nil {
-		return fmt.Errorf("bad decision id %q", pos[0])
+	if id, convErr := strconv.Atoi(strings.TrimPrefix(pos[0], "#")); convErr == nil && *decisionID == 0 {
+		if len(pos) != 2 {
+			return fmt.Errorf("usage: hive answer ID CHOICE [--note TEXT]")
+		}
+		cfg, path, err := c.load()
+		if err != nil {
+			return err
+		}
+		if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+			for _, w := range warns {
+				fmt.Fprintln(os.Stderr, w)
+			}
+		}
+		return Mutate(cfg.Project, path, false, func(st *State) error {
+			d, err := Answer(st, id, pos[1], *note, time.Now().UTC())
+			if err != nil {
+				return err
+			}
+			fmt.Printf("decision #%d: %s\n", d.ID, d.Chosen)
+			return writeDecisions(st)
+		})
+	}
+	bee := pos[0]
+	var text string
+	switch {
+	case *decisionID > 0 && len(pos) == 1:
+	case *decisionID == 0 && len(pos) == 2:
+		text = pos[1]
+	default:
+		return fmt.Errorf("usage: hive answer BEE (TEXT | --decision ID)")
 	}
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
-	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
-		for _, w := range warns {
-			fmt.Fprintln(os.Stderr, w)
-		}
-	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
-		d, err := Answer(st, id, pos[1], *note, time.Now().UTC())
-		if err != nil {
+		if err := answerBee(realHost{}, st, bee, text, *decisionID, time.Now().UTC()); err != nil {
 			return err
 		}
-		fmt.Printf("decision #%d: %s\n", d.ID, d.Chosen)
-		return writeDecisions(st)
+		fmt.Printf("answered %s\n", bee)
+		return nil
 	})
 }
 

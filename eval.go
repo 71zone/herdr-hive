@@ -79,8 +79,9 @@ type EvalStep struct {
 	ScreenFiles   map[string]string  `yaml:"screen_files,omitempty"`
 	Git           map[string]EvalGit `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
-	ContextGate   []EvalGateAction   `yaml:"context_gate,omitempty"`
-	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
+	ContextGate   []EvalGateAction    `yaml:"context_gate,omitempty"`
+	Answer        []EvalAnswerAction  `yaml:"answer,omitempty"`
+	RestartKeeper bool                `yaml:"restart_keeper,omitempty"`
 	AddCells      []EvalCell            `yaml:"add_cells,omitempty"`
 	CancelCells   []int                 `yaml:"cancel_cells,omitempty"`
 	DropGuard     []string              `yaml:"drop_guard,omitempty"`
@@ -112,11 +113,18 @@ type EvalGateAction struct {
 	Mode string `yaml:"mode"`
 }
 
+type EvalAnswerAction struct {
+	Bee        string `yaml:"bee"`
+	Text       string `yaml:"text,omitempty"`
+	DecisionID int    `yaml:"decision_id,omitempty"`
+}
+
 type EvalExpect struct {
 	Cells       map[int]EvalCellExpect `yaml:"cells,omitempty"`
 	Events      []string               `yaml:"events,omitempty"`
 	Exhausted   map[string]bool        `yaml:"exhausted,omitempty"`
 	ContextGate map[string]string      `yaml:"context_gate,omitempty"`
+	BeeState    map[string]string      `yaml:"bee_state,omitempty"`
 	Prompts     []EvalPromptExpect     `yaml:"prompts,omitempty"`
 }
 
@@ -536,6 +544,19 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 		}
 
+		if len(step.Answer) > 0 {
+			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
+				for _, act := range step.Answer {
+					if err := answerBee(h, st, act.Bee, act.Text, act.DecisionID, now); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return fail("tick %d: answer: %v", tickNum, err)
+			}
+		}
+
 		stSnap, err := View(cfg.Project)
 		if err != nil {
 			return fail("tick %d: view state: %v", tickNum, err)
@@ -721,6 +742,17 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		}
 		if w.ContextGate != want {
 			res.Errors = append(res.Errors, fmt.Sprintf("bee %q context_gate=%q, want %q", bee, w.ContextGate, want))
+		}
+	}
+
+	for bee, want := range c.Expect.BeeState {
+		w, ok := st.Bees[bee]
+		if !ok {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q missing for bee_state check", bee))
+			continue
+		}
+		if got := beeState(f, cfg, st, w); got != want {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q state=%q, want %q", bee, got, want))
 		}
 	}
 

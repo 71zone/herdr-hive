@@ -1,0 +1,44 @@
+name: guard_ask_pending_and_answer
+description: Bee blocked >=10s emits ask_pending once, prompts queen once, ignores repeated ticks, and clears on hive answer.
+tags: [guards, ask]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: ask question and continue
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screen_files: {dev: omp/ask.txt}
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 6
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 7
+    advance: 5s
+    answer:
+      - bee: dev
+        text: "use a"
+    screen_files: {dev: omp/idle.txt}
+    git:
+      dev: {commits: 1, head: askans1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: askans1}
+  events: [dispatched, ask_pending, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: ["ping?", "Options: a, b", "hive answer dev"]

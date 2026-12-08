@@ -4,6 +4,8 @@ Commands:
 - `hive status` shows bees and cells.
 - `hive cell add "title" --to BEE [--after ID]... [--spec FILE]` queues work. The keeper (`hive up` starts it in the background) dispatches it, checks that each cell ends in exactly one commit, and tells you when a cell is done or blocked.
 - `hive tell BEE "text"` prompts a bee. `hive read BEE` shows its recent output.
+- `hive answer BEE ("text" | --decision ID)` answers a bee waiting in its ask tool (`asking` in `hive status`).
+- On `ask_pending`: first try to answer from project context with `hive answer BEE "text"`. Never answer a question about permissions or security on your own. If it needs human judgment (spec ambiguity, secrets, scope, permissions/security, or anything irreversible), call `hive decide`, ask the human (or use the auto-decided choice when forage is on for reversible choices), and then run `hive answer BEE --decision ID`. Never leave a bee question unanswered.
 - `hive spawn BEE` starts a bee that is not running.
 - `hive revive BEE` clears an exhausted bee's quota flag so it can take cells again (blocked cells stay blocked).
 - `hive compact BEE` / `hive reset BEE` / `hive keep BEE` clear a bee's post-cell context gate: `compact` shrinks context for a related follow-up cell, `reset` starts a fresh session (keeping the comb) for a new topic, and `keep` leaves context as-is.

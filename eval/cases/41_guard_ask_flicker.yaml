@@ -1,0 +1,33 @@
+name: guard_ask_flicker
+description: Bee blocked for only 3s (under ask_after_s=10) does not emit ask_pending or prompt the queen.
+tags: [guards, ask]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: brief blocked flicker
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screen_files: {dev: omp/ask.txt}
+  - tick: 4
+    advance: 3s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 2s
+    status: {dev: idle}
+    screen_files: {dev: omp/idle.txt}
+    git:
+      dev: {commits: 1, head: flicker1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: flicker1}
+  events: [dispatched, done, gate_pending]
