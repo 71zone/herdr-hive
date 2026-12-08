@@ -69,7 +69,7 @@ config:
   repos: [api, web]           # optional meta-workspace child repos
   context_gate: true          # optional override
   bees:
-    dev: {harness: omp, permissions: yolo, comb: true, reserve: bk}
+    dev: {harness: agy, permissions: yolo, comb: true, reserve: bk}
     bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
 
 cells:                        # optional initial cells (defaults to 1 todo cell)
@@ -162,7 +162,7 @@ name: gate_policy_chain
 description: Compare context gate policy (keep vs compact vs reset) across a chain of related text-processing cells in package fixture.
 factor: gate_policy
 values: [keep, compact, reset]
-harness: omp
+harness: agy
 cases: [02_slugify, 04_parse_kv, 08_csv_fields, 09_tempt_two_commits]
 trials: 3
 ```
@@ -189,7 +189,7 @@ Hardcoded constants in `engine.go` are **not** configurable and are rejected by 
    ```
 2. Run each factor value with `hive eval real --yes` (spends agent quota) to produce JSON result files (for example `keep.json` and `compact.json`):
    ```sh
-   hive eval real --bee-harness omp --cases 02_slugify,04_parse_kv,08_csv_fields,09_tempt_two_commits --trials 3 --adaptive --yes --out keep.json
+   hive eval real --bee-harness agy --cases 02_slugify,04_parse_kv,08_csv_fields,09_tempt_two_commits --trials 3 --adaptive --yes --out keep.json
    ```
 3. Compare two result files with paired per-case diffs and a fixed-seed (`seed=42`, `2000` resamples) 95% bootstrap confidence interval:
    ```sh

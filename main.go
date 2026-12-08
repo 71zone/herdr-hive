@@ -1238,7 +1238,7 @@ func keeperPID(project string) int {
 
 // keeperStartWait is how long ensureKeeper waits for the new keeper to appear.
 // Tests set it to 0 to skip the wait.
-var keeperStartWait = 3 * time.Second
+var keeperStartWait = 5 * time.Second
 
 func keeperLogPath(project string) string {
 	return filepath.Join(projectDir(project), "keeper.log")
@@ -1259,7 +1259,7 @@ func ensureKeeper(h Host, cfg *Config, configPath string) error {
 	}
 	logPath := keeperLogPath(cfg.Project)
 	if err := h.Daemon([]string{exe, "keeper", "-c", configPath}, []string{"HIVE_STATE_DIR=" + stateRoot()}, logPath); err != nil {
-		return err
+		return fmt.Errorf("keeper did not start: %w; see %s", err, logPath)
 	}
 	for deadline := time.Now().Add(keeperStartWait); keeperStartWait > 0; time.Sleep(50 * time.Millisecond) {
 		if pid := keeperPID(cfg.Project); pid != 0 {

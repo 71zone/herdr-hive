@@ -171,7 +171,7 @@ func TestEvalPlanShippedExperiment(t *testing.T) {
 		if err != nil {
 			t.Fatalf("loadExperiment(%q): %v", ref, err)
 		}
-		if exp.Factor != "gate_policy" || len(exp.Values) != 3 || len(exp.Cases) != 4 || exp.Trials != 3 {
+		if exp.Factor != "gate_policy" || exp.Harness != "agy" || len(exp.Values) != 3 || len(exp.Cases) != 4 || exp.Trials != 3 {
 			t.Fatalf("unexpected experiment %q: %+v", ref, exp)
 		}
 		median := 2.5
@@ -181,6 +181,9 @@ func TestEvalPlanShippedExperiment(t *testing.T) {
 		}
 		if len(plan.Matrix) != 12 {
 			t.Fatalf("matrix rows=%d, want 12", len(plan.Matrix))
+		}
+		if plan.Matrix[0].Harness != "agy" {
+			t.Fatalf("matrix[0].Harness=%q, want agy", plan.Matrix[0].Harness)
 		}
 		if plan.TotalRuns != 36 {
 			t.Fatalf("TotalRuns=%d, want 36", plan.TotalRuns)
@@ -252,7 +255,7 @@ func TestCmdEvalCompareAndPlanCLI(t *testing.T) {
 			t.Fatalf("eval plan: %v", err)
 		}
 	})
-	for _, want := range []string{"this uses agent quota", "factor=gate_policy", "total_runs=36", "Run matrix:", "02_slugify"} {
+	for _, want := range []string{"this uses agent quota", "factor=gate_policy", "agy", "total_runs=36", "Run matrix:", "02_slugify"} {
 		if !strings.Contains(humanPlan, want) {
 			t.Fatalf("expected %q in plan output:\n%s", want, humanPlan)
 		}
@@ -267,7 +270,7 @@ func TestCmdEvalCompareAndPlanCLI(t *testing.T) {
 	if err := json.Unmarshal([]byte(jsonPlan), &parsed); err != nil {
 		t.Fatalf("parse plan JSON: %v\n%s", err, jsonPlan)
 	}
-	if parsed.TotalRuns != 36 || len(parsed.Matrix) != 12 {
-		t.Fatalf("unexpected parsed plan: total_runs=%d matrix=%d", parsed.TotalRuns, len(parsed.Matrix))
+	if parsed.TotalRuns != 36 || len(parsed.Matrix) != 12 || parsed.Experiment.Harness != "agy" {
+		t.Fatalf("unexpected parsed plan: total_runs=%d matrix=%d harness=%q", parsed.TotalRuns, len(parsed.Matrix), parsed.Experiment.Harness)
 	}
 }

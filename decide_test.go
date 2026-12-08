@@ -168,4 +168,57 @@ func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
 	}
 }
 
+type delayedDaemonHost struct {
+	*fakeHost
+	delay   time.Duration
+	pidFile string
+}
+
+func (d *delayedDaemonHost) Daemon(argv, env []string, logPath string) error {
+	if err := d.fakeHost.Daemon(argv, env, logPath); err != nil {
+		return err
+	}
+	go func() {
+		time.Sleep(d.delay)
+		_ = os.WriteFile(d.pidFile, []byte(itoa(os.Getpid())), 0o644)
+	}()
+	return nil
+}
+
+func TestEnsureKeeperWaitsForDelayedPID(t *testing.T) {
+	prev := keeperStartWait
+	defer func() { keeperStartWait = prev }()
+	keeperStartWait = 500 * time.Millisecond
+
+	cfg := testCfg(t)
+	h := &delayedDaemonHost{
+		fakeHost: newFake(),
+		delay:    80 * time.Millisecond,
+		pidFile:  pidPath(cfg.Project),
+	}
+	if err := ensureKeeper(h, cfg, "/x/hive.yaml"); err != nil {
+		t.Fatalf("ensureKeeper failed on delayed pid: %v", err)
+	}
+	if len(h.daemons) != 1 {
+		t.Fatalf("daemons=%v, want 1", h.daemons)
+	}
+}
+
+func TestEnsureKeeperFailsWhenKeeperNeverStarts(t *testing.T) {
+	prev := keeperStartWait
+	defer func() { keeperStartWait = prev }()
+	keeperStartWait = 120 * time.Millisecond
+
+	cfg := testCfg(t)
+	f := newFake()
+	err := ensureKeeper(f, cfg, "/x/hive.yaml")
+	if err == nil {
+		t.Fatal("expected error when keeper never writes pid")
+	}
+	wantLog := keeperLogPath(cfg.Project)
+	if !strings.Contains(err.Error(), "keeper did not start") || !strings.Contains(err.Error(), wantLog) {
+		t.Fatalf("unexpected error: %v (want 'keeper did not start' and %q)", err, wantLog)
+	}
+}
+
 func itoa(n int) string { return strconv.Itoa(n) }

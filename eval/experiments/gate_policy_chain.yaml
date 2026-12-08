@@ -5,7 +5,7 @@ values:
   - keep
   - compact
   - reset
-harness: omp
+harness: agy
 cases:
   - 02_slugify
   - 04_parse_kv
