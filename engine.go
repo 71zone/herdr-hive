@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,11 +16,15 @@ const (
 )
 
 type Event struct {
-	Time   time.Time `json:"time"`
-	Type   string    `json:"type"` // dispatched | done | nudged | blocked | swarm
-	CellID int       `json:"cell,omitempty"`
-	Bee    string    `json:"bee,omitempty"`
-	Msg    string    `json:"msg"`
+	Time      time.Time `json:"time"`
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep
+	CellID    int       `json:"cell,omitempty"`
+	Bee       string    `json:"bee,omitempty"`
+	From      string    `json:"from,omitempty"`
+	To        string    `json:"to,omitempty"`
+	DurationS *float64  `json:"duration_s,omitempty"`
+	Nudges    *int      `json:"nudges,omitempty"`
+	Msg       string    `json:"msg"`
 }
 
 func cellPrompt(t *Cell) string {
@@ -90,6 +95,30 @@ func (k *tick) emit(t *Cell, typ, msg string) {
 	}
 }
 
+func (k *tick) emitDone(t *Cell, sha string) {
+	nudges := t.Nudges
+	e := Event{
+		Time:   k.now,
+		Type:   "done",
+		CellID: t.ID,
+		Bee:    t.Bee,
+		Nudges: &nudges,
+		Msg:    sha + " " + t.Title,
+	}
+	if !t.Dispatched.IsZero() {
+		d := math.Round(k.now.Sub(t.Dispatched).Seconds()*1000) / 1000
+		if d < 0 {
+			d = 0
+		}
+		e.DurationS = &d
+	}
+	k.evs = append(k.evs, e)
+	if o, ok := k.st.Bees["queen"]; ok {
+		label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
+		k.h.AgentPrompt(o.Agent, label+": "+e.Msg)
+	}
+}
+
 func (k *tick) block(t *Cell, why string) {
 	t.Status, t.Note = CellBlocked, why
 	k.emit(t, "blocked", why)
@@ -131,7 +160,7 @@ func (k *tick) dispatch(t *Cell) {
 		}
 		t.SubBases[r] = sb
 	}
-	t.Status, t.Base, t.SawWorking, t.Dispatched, t.Note = CellRunning, base, false, k.now, ""
+	t.Status, t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = CellRunning, base, false, k.now, k.now, ""
 	k.emit(t, "dispatched", "to "+w.Agent)
 }
 
@@ -156,7 +185,11 @@ func (k *tick) check(t *Cell) {
 	if status != "idle" && status != "done" {
 		return // blocked on a prompt, or unknown: leave it, the human sees it in the tab
 	}
-	if !t.SawWorking && k.now.Sub(t.Dispatched) < startGrace {
+	graceFrom := t.GraceSince
+	if graceFrom.IsZero() {
+		graceFrom = t.Dispatched
+	}
+	if !t.SawWorking && k.now.Sub(graceFrom) < startGrace {
 		return // the prompt may not have started a turn yet
 	}
 	problem, sha, err := k.verifyCell(w, t)
@@ -166,9 +199,10 @@ func (k *tick) check(t *Cell) {
 	}
 	if problem == "" {
 		t.Status, t.Commit, t.Note = CellDone, sha, ""
-		k.emit(t, "done", sha+" "+t.Title)
+		k.emitDone(t, sha)
 		if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
 			w.ContextGate = "pending"
+			k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", "context gate pending after cell #"+strconv.Itoa(t.ID))
 			k.promptQueenContextGate(w, t)
 		}
 		return
@@ -181,7 +215,7 @@ func (k *tick) check(t *Cell) {
 		return // retry next tick
 	}
 	t.Nudges++
-	t.SawWorking, t.Dispatched, t.Note = false, k.now, problem
+	t.SawWorking, t.GraceSince, t.Note = false, k.now, problem
 	k.emit(t, "nudged", problem)
 }
 
@@ -237,6 +271,7 @@ func (k *tick) outOfQuota(w *Bee) bool {
 		note += ", resets in " + resets
 	}
 	w.Exhausted, w.ExhaustedNote = true, note
+	k.emit(&Cell{Bee: w.Bee}, "quota_hit", note)
 	k.swarm(w.Bee, note)
 	return true
 }
@@ -262,7 +297,11 @@ func (k *tick) swarm(bee, why string) {
 		return
 	}
 	msg := fmt.Sprintf("%s is %s; its cells go to %s", bee, why, to)
-	k.emit(nil, "swarm", msg)
+	e := Event{Time: k.now, Type: "swarm", From: bee, To: to, Msg: msg}
+	k.evs = append(k.evs, e)
+	if o, ok := k.st.Bees["queen"]; ok {
+		k.h.AgentPrompt(o.Agent, "[hive] swarm: "+msg)
+	}
 	k.h.Notify("hive: swarm to "+to, msg)
 }
 

@@ -21,4 +21,4 @@ expect:
   cells:
     1: {status: done, commit: rl12345}
   exhausted: {dev: false}
-  events: [dispatched, done]
+  events: [dispatched, done, gate_pending]

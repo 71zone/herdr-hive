@@ -51,6 +51,7 @@ type Cell struct {
 	SawWorking bool              `json:"saw_working,omitempty"`
 	Created    time.Time         `json:"created"`
 	Dispatched time.Time         `json:"dispatched,omitempty"`
+	GraceSince time.Time         `json:"grace_since,omitempty"`
 }
 
 type Decision struct {

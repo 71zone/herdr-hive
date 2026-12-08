@@ -61,6 +61,7 @@ Decisions:
   answer ID CHOICE [--note TEXT]
   forage on|off|status
   harvest [--since last|all|DURATION] [--peek]
+  stats [--json] [--since DURATION] [--bee B]
   brief                  print the queen briefing
 
 Maintenance:
@@ -122,6 +123,8 @@ func main() {
 		err = cmdForage(args)
 	case "harvest":
 		err = cmdHarvest(args)
+	case "stats":
+		err = cmdStats(args)
 	case "brief":
 		fmt.Print(briefText)
 	case "keeper":
@@ -406,6 +409,14 @@ func cmdContextGate(mode string, args []string) error {
 	}); err != nil {
 		return err
 	}
+	if err := appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+		Time: time.Now().UTC(),
+		Type: "gate_" + mode,
+		Bee:  pos[0],
+		Msg:  mode + " " + pos[0],
+	}}); err != nil {
+		return err
+	}
 	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
 	return nil
 }
@@ -472,6 +483,14 @@ func cmdRevive(args []string) error {
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		return reviveBee(st, pos[0])
 	}); err != nil {
+		return err
+	}
+	if err := appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+		Time: time.Now().UTC(),
+		Type: "revive",
+		Bee:  pos[0],
+		Msg:  "cleared exhausted flag",
+	}}); err != nil {
 		return err
 	}
 	fmt.Printf("revived %s (cleared exhausted flag; any blocked cells stay blocked until re-queued)\n", pos[0])

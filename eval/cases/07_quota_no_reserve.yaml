@@ -17,4 +17,4 @@ expect:
   cells:
     1: {status: blocked, note_contains: "no reserve configured"}
   exhausted: {dev: true}
-  events: [dispatched, blocked]
+  events: [dispatched, quota_hit, blocked]

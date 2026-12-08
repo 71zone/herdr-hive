@@ -83,7 +83,7 @@ func TestDoneNotifiesQueen(t *testing.T) {
 	if cell.Status != CellDone || cell.Commit != "abc1234" {
 		t.Fatalf("cell: %+v", cell)
 	}
-	if len(evs) != 1 || evs[0].Type != "done" {
+	if len(evs) != 2 || evs[0].Type != "done" || evs[1].Type != "gate_pending" {
 		t.Fatalf("events: %+v", evs)
 	}
 	got := f.promptsTo("p-queen")

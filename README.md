@@ -73,6 +73,8 @@ hive config check
 hive up                                    # queen + keeper (background) + bees
 hive status
 hive harvest                                # decisions made while you were away
+hive stats                                  # cycle time, nudges, quota hits, gate decisions
+hive stats --since 24h --bee dev --json     # filtered telemetry as JSON
 ```
 
 Config schema: `hive config schema` (also `schema/hive.schema.json`).

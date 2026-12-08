@@ -54,6 +54,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `answer ID CHOICE [--note TEXT]` | Record the human's choice. |
 | `forage on\|off\|status` | Switch autopilot. |
 | `harvest [--since last\|all\|DURATION] [--peek]` | See [harvest](/concepts/harvest.md). |
+| `stats [--json] [--since DURATION] [--bee B]` | Per-bee and overall telemetry: cells done, median/p90 cycle minutes, nudges/cell, blocked, quota hits, and gate decisions. |
 | `brief` | Print the queen briefing. |
 
 # Maintenance

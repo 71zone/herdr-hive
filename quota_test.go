@@ -107,7 +107,7 @@ func TestQuotaFailsOverToReserveOnTheSameBranch(t *testing.T) {
 			t.Fatalf("cell %d not moved: %+v", tk.ID, tk)
 		}
 	}
-	if len(evs) != 1 || evs[0].Type != "swarm" {
+	if len(evs) != 2 || evs[0].Type != "quota_hit" || evs[0].Bee != "dev" || evs[1].Type != "swarm" || evs[1].From != "dev" || evs[1].To != "bk" {
 		t.Fatalf("events: %+v", evs)
 	}
 	if got := f.promptsTo("p-queen"); len(got) != 1 || !strings.Contains(got[0], "swarm") {

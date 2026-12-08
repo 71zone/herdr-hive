@@ -23,4 +23,4 @@ expect:
     1: {status: done, commit: cg11111}
     2: {status: todo}
   context_gate: {dev: pending}
-  events: [dispatched, done]
+  events: [dispatched, done, gate_pending]

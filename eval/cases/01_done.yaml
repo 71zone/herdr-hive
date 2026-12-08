@@ -14,5 +14,5 @@ script:
 expect:
   cells:
     1: {status: done, commit: abc1234, nudges: 0}
-  events: [dispatched, done]
+  events: [dispatched, done, gate_pending]
   context_gate: {dev: pending}

@@ -22,4 +22,4 @@ expect:
   cells:
     1: {status: done, commit: dep1111}
     2: {status: running, bee: b2}
-  events: [dispatched, done, dispatched]
+  events: [dispatched, done, gate_pending, dispatched]

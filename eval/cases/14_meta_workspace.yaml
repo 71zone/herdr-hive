@@ -21,4 +21,4 @@ script:
 expect:
   cells:
     1: {status: done, commit: "api:api1111 web:web2222"}
-  events: [dispatched, done]
+  events: [dispatched, done, gate_pending]

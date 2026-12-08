@@ -21,4 +21,4 @@ expect:
   cells:
     1: {status: todo, bee: bk, from: dev}
   exhausted: {dev: true}
-  events: [dispatched, swarm]
+  events: [dispatched, quota_hit, swarm]
