@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/71zone/herdr-hive/compare/v0.7.0...v0.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* handle adopted queen and child-repo, gate, shared_tree ([454f92c](https://github.com/71zone/herdr-hive/commit/454f92ca58a192d421f9b7e1158a5ca94928d06d))
+* skip keeper wait in eval harness and prevent test leak ([e7d242e](https://github.com/71zone/herdr-hive/commit/e7d242ea33034634feddc8db5ccf6b7e30a22c66))
+
 ## [0.7.0](https://github.com/71zone/herdr-hive/compare/v0.6.2...v0.7.0) (2026-12-08)
 
 
