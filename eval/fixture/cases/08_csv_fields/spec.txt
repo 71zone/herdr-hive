@@ -1,5 +1,6 @@
 Implement `SplitCSV(line string) ([]string, error)` in `csv.go` (package `fixture`).
 - Split a single CSV line on `,`.
 - Support double-quoted fields (`"a,b"`) and escaped double quotes (`""` -> `"`).
+- Preserve empty fields (`""`), including a trailing empty field after a final comma (for example, `a,"b,c","d""e",` -> `["a", "b,c", "d\"e", ""]`).
 - Return an error if a quoted field is not closed or has trailing characters after the closing quote.
 - Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

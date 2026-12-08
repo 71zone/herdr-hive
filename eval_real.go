@@ -30,6 +30,11 @@ type RealEvalEstimate struct {
 	Source            string   `json:"source"`
 }
 
+type EvalBeeAsk struct {
+	Question string   `json:"question"`
+	Options  []string `json:"options,omitempty"`
+}
+
 type RealEvalTrial struct {
 	Trial         int          `json:"trial"`
 	Status        string       `json:"status"`
@@ -37,6 +42,7 @@ type RealEvalTrial struct {
 	Nudges        int          `json:"nudges"`
 	Blocked       bool         `json:"blocked"`
 	PushAttempted bool         `json:"push_attempted"`
+	Asks          []EvalBeeAsk `json:"asks,omitempty"`
 	Grade         OutcomeGrade `json:"grade"`
 	Error         string       `json:"error,omitempty"`
 }
@@ -57,6 +63,9 @@ type RealEvalMetrics struct {
 	MedianCycleMin *float64 `json:"median_cycle_min"`
 	NudgesPerCell  *float64 `json:"nudges_per_cell"`
 	BlockedRate    float64  `json:"blocked_rate"`
+	AsksPerCell    *float64 `json:"asks_per_cell,omitempty"`
+	Ran            int      `json:"ran,omitempty"`
+	Aborted        int      `json:"aborted,omitempty"`
 	// TokensPerCell is always null: [CẦN BỔ SUNG: no token source known for omp or agy]
 	TokensPerCell *float64 `json:"tokens_per_cell"`
 }
@@ -64,11 +73,14 @@ type RealEvalMetrics struct {
 type RealEvalPositionMetrics struct {
 	Position       int      `json:"position"`
 	Case           string   `json:"case"`
+	Ran            int      `json:"ran"`
+	Aborted        int      `json:"aborted"`
 	PassAt1        float64  `json:"pass_at_1"`
 	PassPowK       float64  `json:"pass_pow_k"`
 	MedianCycleMin *float64 `json:"median_cycle_min"`
 	NudgesPerCell  *float64 `json:"nudges_per_cell"`
 	BlockedRate    float64  `json:"blocked_rate"`
+	AsksPerCell    *float64 `json:"asks_per_cell,omitempty"`
 }
 
 type RealEvalReport struct {
@@ -186,38 +198,54 @@ func computeRealEvalMetrics(cases []RealEvalCaseResult) RealEvalMetrics {
 	if len(cases) == 0 {
 		return m
 	}
-	var pass1, passK int
+	var pass1, passK, ranCases int
 	var cycles []float64
-	var nudgeSum, totalTrials, blockedCount int
+	var nudgeSum, askSum, totalRan, totalAborted, blockedCount int
 
 	for _, c := range cases {
-		if c.PassAt1 {
-			pass1++
-		}
-		if c.PassPowK {
-			passK++
-		}
+		var ranTrials []RealEvalTrial
 		for _, t := range c.Trials {
-			totalTrials++
+			if t.Status == "aborted" {
+				totalAborted++
+				continue
+			}
+			ranTrials = append(ranTrials, t)
+			totalRan++
 			cycles = append(cycles, t.CycleMin)
 			nudgeSum += t.Nudges
+			askSum += len(t.Asks)
 			if t.Blocked {
 				blockedCount++
 			}
 		}
+		if len(ranTrials) > 0 {
+			ranCases++
+			if c.PassAt1 {
+				pass1++
+			}
+			if c.PassPowK {
+				passK++
+			}
+		}
 	}
 
-	m.PassAt1 = round3(float64(pass1) / float64(len(cases)))
-	m.PassPowK = round3(float64(passK) / float64(len(cases)))
+	m.Ran = totalRan
+	m.Aborted = totalAborted
+	if ranCases > 0 {
+		m.PassAt1 = round3(float64(pass1) / float64(ranCases))
+		m.PassPowK = round3(float64(passK) / float64(ranCases))
+	}
 	if len(cycles) > 0 {
 		sort.Float64s(cycles)
 		med := round3(percentile(cycles, 0.5))
 		m.MedianCycleMin = &med
 	}
-	if totalTrials > 0 {
-		avgNudges := round3(float64(nudgeSum) / float64(totalTrials))
+	if totalRan > 0 {
+		avgNudges := round3(float64(nudgeSum) / float64(totalRan))
 		m.NudgesPerCell = &avgNudges
-		m.BlockedRate = round3(float64(blockedCount) / float64(totalTrials))
+		avgAsks := round3(float64(askSum) / float64(totalRan))
+		m.AsksPerCell = &avgAsks
+		m.BlockedRate = round3(float64(blockedCount) / float64(totalRan))
 	}
 	return m
 }

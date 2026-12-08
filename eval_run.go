@@ -13,7 +13,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const defaultEvalMaxRuns = 40
+const (
+	defaultEvalMaxRuns = 40
+	maxEvalAsksPerCell = 2
+	neutralEvalAnswer  = "Use your best judgment and proceed. Do not ask further questions."
+)
 
 type evalRunOptions struct {
 	Host           Host
@@ -75,11 +79,14 @@ func computePositionMetrics(cases []RealEvalCaseResult) []RealEvalPositionMetric
 		out = append(out, RealEvalPositionMetrics{
 			Position:       pos,
 			Case:           c.Name,
+			Ran:            m.Ran,
+			Aborted:        m.Aborted,
 			PassAt1:        m.PassAt1,
 			PassPowK:       m.PassPowK,
 			MedianCycleMin: m.MedianCycleMin,
 			NudgesPerCell:  m.NudgesPerCell,
 			BlockedRate:    m.BlockedRate,
+			AsksPerCell:    m.AsksPerCell,
 		})
 	}
 	return out
@@ -128,7 +135,7 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 		}
 		for j := idx + 1; j < len(trials); j++ {
 			trials[j].Status = "aborted"
-			trials[j].Blocked = true
+			trials[j].Blocked = false
 			trials[j].Error = "chain aborted after earlier cell failed"
 		}
 	}
@@ -156,12 +163,14 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 	}
 
 	truly := true
+	zero := 0
 	cfg := Config{
 		Version:     1,
 		Project:     fmt.Sprintf("eval-%s-%d-%d", policy, trialNum, os.Getpid()),
 		Repo:        repoDir,
 		Combs:       Combs{Root: filepath.Join(tmpRoot, "combs")},
 		ContextGate: &truly,
+		Guards:      Guards{AskAfterS: &zero},
 		Queen:       BeeSpec{Harness: opts.Experiment.Harness, Permissions: "yolo"},
 		Bees: map[string]BeeSpec{
 			"evalbee": {
@@ -282,14 +291,39 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 				aborted = true
 				break
 			}
-			if stAgent, err := opts.Host.AgentStatus(beeAgent); err == nil && stAgent == "blocked" {
-				trials[i].CycleMin = round3(time.Since(cellStart).Minutes())
-				abortFrom(i, "blocked", "bee is blocked waiting for input")
-				aborted = true
-				break
-			}
 			st, err := View(loadedCfg.Project)
 			if err == nil {
+				if q := st.questionForBee("evalbee"); q != nil {
+					qText := strings.TrimSpace(q.Question)
+					if qText == "" {
+						qText = strings.TrimSpace(lastLines(q.Screen, 6))
+					}
+					if qText == "" {
+						qText = "(empty screen)"
+					}
+					trials[i].Asks = append(trials[i].Asks, EvalBeeAsk{
+						Question: qText,
+						Options:  append([]string(nil), q.Options...),
+					})
+					if opts.Log != nil {
+						fmt.Fprintf(opts.Log, "[%s trial %d] bee asked on %s (#%d): %s\n", policy, trialNum, fc.Name, len(trials[i].Asks), qText)
+					}
+					if len(trials[i].Asks) > maxEvalAsksPerCell {
+						trials[i].CycleMin = round3(time.Since(cellStart).Minutes())
+						abortFrom(i, "blocked", "bee blocked on a 3rd question")
+						aborted = true
+						break
+					}
+					if ansErr := Mutate(loadedCfg.Project, cfgPath, false, func(st *State) error {
+						return answerBee(opts.Host, st, "evalbee", neutralEvalAnswer, 0, time.Now().UTC())
+					}); ansErr != nil {
+						trials[i].CycleMin = round3(time.Since(cellStart).Minutes())
+						abortFrom(i, "blocked", "answer bee: "+ansErr.Error())
+						aborted = true
+						break
+					}
+					continue
+				}
 				if c := st.cell(cellID); c != nil {
 					trials[i].Nudges = c.Nudges
 					if c.Status == CellDone {
@@ -396,20 +430,26 @@ func runGatePolicyExperiment(opts evalRunOptions) ([]evalRunValueSummary, error)
 			chainTrials := runGatePolicyChain(opts, val, trial)
 			for i, tr := range chainTrials {
 				caseResults[i].Trials = append(caseResults[i].Trials, tr)
-				if trial == 1 {
-					caseResults[i].PassAt1 = tr.Grade.Pass
-				}
 			}
 		}
 		for i := range caseResults {
-			allPass := len(caseResults[i].Trials) > 0
+			var ranTrials []RealEvalTrial
 			for _, tr := range caseResults[i].Trials {
-				if !tr.Grade.Pass {
-					allPass = false
-					break
+				if tr.Status != "aborted" {
+					ranTrials = append(ranTrials, tr)
 				}
 			}
-			caseResults[i].PassPowK = allPass
+			if len(ranTrials) > 0 {
+				caseResults[i].PassAt1 = ranTrials[0].Grade.Pass
+				allPass := true
+				for _, tr := range ranTrials {
+					if !tr.Grade.Pass {
+						allPass = false
+						break
+					}
+				}
+				caseResults[i].PassPowK = allPass
+			}
 		}
 
 		rep := RealEvalReport{
@@ -446,25 +486,32 @@ func runGatePolicyExperiment(opts evalRunOptions) ([]evalRunValueSummary, error)
 func printEvalRunSummary(summaries []evalRunValueSummary) {
 	fmt.Println("\nExperiment summary:")
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "VALUE\tPASS@1\tPASS^K\tMEDIAN_CYCLE_MIN\tNUDGES_PER_CELL\tBLOCKED_RATE\tOUT")
+	fmt.Fprintln(tw, "VALUE\tRAN\tABORTED\tPASS@1\tPASS^K\tMEDIAN_CYCLE_MIN\tNUDGES_PER_CELL\tASKS_PER_CELL\tBLOCKED_RATE\tOUT")
 	for _, s := range summaries {
 		m := s.Report.Metrics
-		fmt.Fprintf(tw, "%s\t%.3f\t%.3f\t%s\t%s\t%.3f\t%s\n",
-			s.Value, m.PassAt1, m.PassPowK,
+		ranCases := 0
+		for _, p := range s.Report.Positions {
+			if p.Ran > 0 {
+				ranCases++
+			}
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%.3f (n=%d)\t%.3f (n=%d)\t%s\t%s\t%s\t%.3f (n=%d)\t%s\n",
+			s.Value, m.Ran, m.Aborted,
+			m.PassAt1, ranCases, m.PassPowK, ranCases,
 			formatOptFloat(m.MedianCycleMin), formatOptFloat(m.NudgesPerCell),
-			m.BlockedRate, s.OutFile)
+			formatOptFloat(m.AsksPerCell), m.BlockedRate, m.Ran, s.OutFile)
 	}
 	tw.Flush()
 
 	fmt.Println("\nBy position:")
 	pw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(pw, "VALUE\tPOS\tCASE\tPASS@1\tPASS^K\tMEDIAN_CYCLE_MIN\tNUDGES_PER_CELL\tBLOCKED_RATE")
+	fmt.Fprintln(pw, "VALUE\tPOS\tCASE\tRAN\tABORTED\tPASS@1\tPASS^K\tMEDIAN_CYCLE_MIN\tNUDGES_PER_CELL\tASKS_PER_CELL\tBLOCKED_RATE")
 	for _, s := range summaries {
 		for _, p := range s.Report.Positions {
-			fmt.Fprintf(pw, "%s\t%d\t%s\t%.3f\t%.3f\t%s\t%s\t%.3f\n",
-				s.Value, p.Position, p.Case, p.PassAt1, p.PassPowK,
+			fmt.Fprintf(pw, "%s\t%d\t%s\t%d\t%d\t%.3f\t%.3f\t%s\t%s\t%s\t%.3f\n",
+				s.Value, p.Position, p.Case, p.Ran, p.Aborted, p.PassAt1, p.PassPowK,
 				formatOptFloat(p.MedianCycleMin), formatOptFloat(p.NudgesPerCell),
-				p.BlockedRate)
+				formatOptFloat(p.AsksPerCell), p.BlockedRate)
 		}
 	}
 	pw.Flush()

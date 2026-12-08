@@ -92,20 +92,25 @@ func boolToInt(v bool) int {
 }
 
 func summarizeCaseTrials(c RealEvalCaseResult) (cycleMin, nudges *float64, blockedRate float64) {
-	if len(c.Trials) == 0 {
-		return nil, nil, 0
-	}
 	var sumCycle float64
 	var sumNudges int
 	var blocked int
+	var ran int
 	for _, tr := range c.Trials {
+		if tr.Status == "aborted" {
+			continue
+		}
+		ran++
 		sumCycle += tr.CycleMin
 		sumNudges += tr.Nudges
 		if tr.Blocked {
 			blocked++
 		}
 	}
-	n := float64(len(c.Trials))
+	if ran == 0 {
+		return nil, nil, 0
+	}
+	n := float64(ran)
 	mc := round3(sumCycle / n)
 	mn := round3(float64(sumNudges) / n)
 	return &mc, &mn, round3(float64(blocked) / n)

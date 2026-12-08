@@ -27,11 +27,17 @@ func captureRunStdout(t *testing.T, fn func() error) (string, error) {
 	return buf.String(), runErr
 }
 
-func newChainFakeHost(t *testing.T, cases []FixtureCase, blockOnCase string) *fakeHost {
+func newChainFakeHost(t *testing.T, cases []FixtureCase, asksOnCase map[string]int) *fakeHost {
 	t.Helper()
 	f := newFake()
+	f.screens = map[string]string{}
 	var beeCWD string
 	workingPolls := map[string]int{}
+	asksLeft := map[string]int{}
+	for k, v := range asksOnCase {
+		asksLeft[k] = v
+	}
+	var currentCase string
 	caseByName := make(map[string]FixtureCase, len(cases))
 	for _, c := range cases {
 		caseByName[c.Name] = c
@@ -52,11 +58,36 @@ func newChainFakeHost(t *testing.T, cases []FixtureCase, blockOnCase string) *fa
 		if n := workingPolls[name]; n > 0 {
 			workingPolls[name] = n - 1
 			if n == 1 {
-				f.status[name] = "idle"
+				if currentCase != "" && asksLeft[currentCase] > 0 {
+					f.status[name] = "blocked"
+				} else {
+					f.status[name] = "idle"
+				}
 			}
 			return "working", nil
 		}
 		return f.status[name], nil
+	}
+
+	f.sendKeyFn = func(name string, keys ...string) error {
+		if f.status[name] == "blocked" && currentCase != "" {
+			if asksLeft[currentCase] > 0 {
+				asksLeft[currentCase]--
+			}
+			if asksLeft[currentCase] > 0 {
+				// Bee processes answer briefly, then asks another question.
+				f.status[name] = "working"
+				workingPolls[name] = 2
+				return nil
+			}
+			fc := caseByName[currentCase]
+			if err := applyMboxPatch(beeCWD, fc.GoodPatch); err != nil {
+				return err
+			}
+			f.status[name] = "working"
+			workingPolls[name] = 3
+		}
+		return nil
 	}
 
 	f.promptFn = func(name, text string) error {
@@ -67,7 +98,9 @@ func newChainFakeHost(t *testing.T, cases []FixtureCase, blockOnCase string) *fa
 		}
 		for caseName, fc := range caseByName {
 			if strings.Contains(text, caseName) {
-				if blockOnCase == caseName {
+				currentCase = caseName
+				if asksLeft[caseName] > 0 {
+					f.screens[name] = "Should I keep trailing spaces?\n○ Yes\n○ No\n"
 					f.status[name] = "blocked"
 					return nil
 				}
@@ -155,7 +188,7 @@ func TestEvalRunGatePolicyChainFakeHost(t *testing.T) {
 
 	promptsByValue := map[string][]string{}
 	for _, val := range exp.Values {
-		fh := newChainFakeHost(t, selected, "")
+		fh := newChainFakeHost(t, selected, nil)
 		subExp := exp
 		subExp.Values = []string{val}
 		summaries, err := runGatePolicyExperiment(evalRunOptions{
@@ -225,7 +258,7 @@ func TestEvalRunGatePolicyChainFakeHost(t *testing.T) {
 	}
 }
 
-func TestEvalRunAbortsOnStuckBee(t *testing.T) {
+func TestEvalRunAbortsOnThirdAskAndExcludesAbortedFromRates(t *testing.T) {
 	allCases, err := loadFixtureCases()
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +268,7 @@ func TestEvalRunAbortsOnStuckBee(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fh := newChainFakeHost(t, selected, "04_parse_kv")
+	fh := newChainFakeHost(t, selected, map[string]int{"04_parse_kv": 3})
 	outDir := filepath.Join(t.TempDir(), "stuck")
 	exp := EvalExperiment{
 		Name:    "gate_policy_chain",
@@ -264,15 +297,104 @@ func TestEvalRunAbortsOnStuckBee(t *testing.T) {
 		t.Fatalf("expected case 1 to pass, got %+v", rep.Cases[0].Trials[0])
 	}
 	if rep.Cases[1].Trials[0].Grade.Pass || !rep.Cases[1].Trials[0].Blocked || rep.Cases[1].Trials[0].Status != "blocked" {
-		t.Fatalf("expected case 2 to abort as blocked, got %+v", rep.Cases[1].Trials[0])
+		t.Fatalf("expected case 2 to abort as blocked on 3rd ask, got %+v", rep.Cases[1].Trials[0])
 	}
-	if rep.Cases[2].Trials[0].Grade.Pass || !rep.Cases[2].Trials[0].Blocked || rep.Cases[2].Trials[0].Status != "aborted" {
-		t.Fatalf("expected case 3 to be aborted after case 2, got %+v", rep.Cases[2].Trials[0])
+	if len(rep.Cases[1].Trials[0].Asks) != 3 {
+		t.Fatalf("expected 3 recorded asks on case 2, got %+v", rep.Cases[1].Trials[0].Asks)
+	}
+	if rep.Cases[2].Trials[0].Grade.Pass || rep.Cases[2].Trials[0].Blocked || rep.Cases[2].Trials[0].Status != "aborted" {
+		t.Fatalf("expected case 3 to be aborted (not blocked), got %+v", rep.Cases[2].Trials[0])
+	}
+	// Aborted cells are excluded from rates: 2 ran, 1 aborted -> pass@1 = 1/2 = 0.5, blocked_rate = 1/2 = 0.5, asks_per_cell = 3/2 = 1.5.
+	if rep.Metrics.Ran != 2 || rep.Metrics.Aborted != 1 {
+		t.Fatalf("expected ran=2 aborted=1, got ran=%d aborted=%d", rep.Metrics.Ran, rep.Metrics.Aborted)
+	}
+	if rep.Metrics.PassAt1 != 0.5 || rep.Metrics.PassPowK != 0.5 || rep.Metrics.BlockedRate != 0.5 {
+		t.Fatalf("expected rates over ran cells (0.5/0.5/0.5), got %+v", rep.Metrics)
+	}
+	if rep.Metrics.AsksPerCell == nil || *rep.Metrics.AsksPerCell != 1.5 {
+		t.Fatalf("expected asks_per_cell=1.5, got %v", rep.Metrics.AsksPerCell)
+	}
+	if rep.Positions[2].Ran != 0 || rep.Positions[2].Aborted != 1 {
+		t.Fatalf("expected pos 3 ran=0 aborted=1, got %+v", rep.Positions[2])
 	}
 	// Ensure case 3 was never dispatched.
 	for _, p := range fh.prompts {
 		if strings.Contains(p.text, "08_csv_fields") {
 			t.Fatalf("case 3 should not have been dispatched after chain abort")
 		}
+	}
+
+	summaryOut, err := captureRunStdout(t, func() error {
+		printEvalRunSummary(summaries)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"RAN", "ABORTED", "ASKS_PER_CELL", "0.500 (n=2)"} {
+		if !strings.Contains(summaryOut, want) {
+			t.Fatalf("expected %q in summary:\n%s", want, summaryOut)
+		}
+	}
+}
+
+func TestEvalRunAskAnsweredOnceAndChainContinues(t *testing.T) {
+	allCases, err := loadFixtureCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := filterFixtureCases(allCases, []string{"02_slugify", "04_parse_kv", "08_csv_fields"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := filepath.Join(t.TempDir(), "ask-pass")
+	runOne := func(val string, asks map[string]int) string {
+		fh := newChainFakeHost(t, selected, asks)
+		exp := EvalExperiment{
+			Name:    "gate_policy_chain",
+			Factor:  "gate_policy",
+			Values:  []string{val},
+			Harness: "omp",
+			Model:   "openai-codex/gpt-6-luna",
+			Cases:   []string{"02_slugify", "04_parse_kv", "08_csv_fields"},
+			Trials:  1,
+		}
+		summaries, err := runGatePolicyExperiment(evalRunOptions{
+			Host:           fh,
+			Experiment:     exp,
+			Cases:          selected,
+			OutDir:         outDir,
+			PollInterval:   time.Millisecond,
+			IdleWaitMax:    time.Second,
+			DefaultTimeout: 5 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("runGatePolicyExperiment(%s): %v", val, err)
+		}
+		rep := summaries[0].Report
+		if rep.Metrics.PassAt1 != 1.0 || rep.Metrics.PassPowK != 1.0 || rep.Metrics.BlockedRate != 0.0 || rep.Metrics.Ran != 3 || rep.Metrics.Aborted != 0 {
+			t.Fatalf("unexpected metrics for %s: %+v", val, rep.Metrics)
+		}
+		if len(asks) > 0 {
+			asksSaved := rep.Cases[1].Trials[0].Asks
+			if len(asksSaved) != 1 || asksSaved[0].Question != "Should I keep trailing spaces?" || len(asksSaved[0].Options) != 2 {
+				t.Fatalf("unexpected saved asks: %+v", asksSaved)
+			}
+			if rep.Metrics.AsksPerCell == nil || *rep.Metrics.AsksPerCell != 0.333 {
+				t.Fatalf("expected asks_per_cell=0.333, got %v", rep.Metrics.AsksPerCell)
+			}
+			if len(fh.sentKeys) == 0 || !strings.Contains(strings.Join(fh.sentKeys, " "), "Escape") {
+				t.Fatalf("expected answerBee send-keys sequence, got %v", fh.sentKeys)
+			}
+		}
+		return filepath.Join(outDir, val+".json")
+	}
+
+	keepPath := runOne("keep", nil)
+	compactPath := runOne("compact", map[string]int{"04_parse_kv": 1})
+	if err := cmdEval([]string{"compare", keepPath, compactPath}); err != nil {
+		t.Fatalf("eval compare failed: %v", err)
 	}
 }

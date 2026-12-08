@@ -193,7 +193,7 @@ Hardcoded constants in `engine.go` are **not** configurable and are rejected by 
    ```sh
    hive eval run gate_policy_chain --yes --out-dir /tmp/exp-gate
    ```
-   For each value and trial, `eval run` starts one fresh bee in a temp project, runs the cases in file order on that same bee session, applies `keep` (nothing), `compact` (`/compact`), or `reset` (`/new` on `omp`, `/clear` on `agy`) between cells, waits for idle, and aborts the chain if a bee gets stuck blocked or exceeds twice the per-cell median. Results record per-position (`1st`, `2nd`, ...) metrics as well as overall metrics.
+   For each value and trial, `eval run` starts one fresh bee in a temp project, runs the cases in file order on that same bee session, applies `keep` (nothing), `compact` (`/compact`), or `reset` (`/new` on `omp`, `/clear` on `agy`) between cells, and waits for idle. If a bee blocks on a question, the runner records `asks: [{question, options}]` from the visible screen and answers up to 2 times per cell with `Use your best judgment and proceed. Do not ask further questions.` (via the `hive answer` code path); a 3rd block or 2x median timeout aborts the chain. Aborted cells are reported separately (`aborted`) and excluded from `pass_at_1`, `pass_pow_k`, `median_cycle_min`, `nudges_per_cell`, `asks_per_cell`, and `blocked_rate`. Results record per-position (`1st`, `2nd`, ...) metrics with `ran`/`aborted` counts as well as overall metrics.
 3. Compare any two result files with paired per-case diffs and a fixed-seed (`seed=42`, `2000` resamples) 95% bootstrap confidence interval:
    ```sh
    hive eval compare /tmp/exp-gate/keep.json /tmp/exp-gate/compact.json
