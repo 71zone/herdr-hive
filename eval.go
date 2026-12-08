@@ -1030,6 +1030,8 @@ func cmdEval(args []string) error {
 			return cmdEvalCompare(args[1:])
 		case "plan":
 			return cmdEvalPlan(args[1:])
+		case "run":
+			return cmdEvalRun(args[1:])
 		}
 	}
 	c := newCommon("eval")

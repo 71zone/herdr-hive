@@ -90,12 +90,13 @@ hive eval --tag quota         # filter by tag
 hive eval --json              # JSON summary with metrics
 hive eval --capture BEE       # save a sanitized screen fixture under eval/screens/
 hive eval grade --self-check  # zero-token check: good.patch passes, bad.patch fails
-hive eval real --bee-harness omp --cases 01_clamp --trials 1 --dry-run  # preview real-bee eval plan
+hive eval real --bee-harness omp --model M --cases 01_clamp --trials 1 --dry-run  # preview real-bee eval plan
 hive eval plan gate_policy_chain  # print experiment run matrix and cost estimate without running bees
+hive eval run gate_policy_chain --dry-run  # preview gate_policy chain experiment without running bees
 hive eval compare A.json B.json   # paired comparison with fixed-seed 95% bootstrap CI
 ```
 
-> **Cost warning:** `hive eval real` starts real `omp` or `agy` bees and **uses agent quota**. It refuses to run without `--yes` and prints an estimate (`cases x trials x median cycle minutes from hive stats`) plus `this uses agent quota` before starting. Always preview experiments with `hive eval plan` first.
+> **Cost warning:** `hive eval real` and `hive eval run` start real `omp` or `agy` bees and **use agent quota**. Both refuse to run without `--yes` and print an estimate (`cases x trials x median cycle minutes from hive stats`) plus `this uses agent quota` before starting (`eval run` also enforces `--max-runs 40` by default). Always preview experiments with `hive eval plan` or `--dry-run` first.
 
 Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/eval-design.md](docs/eval-design.md) for the full eval design and [docs/reference/eval.md](docs/reference/eval.md) for the case format, outcome eval fixture (`eval/fixture/`), and experiment workflow.
 

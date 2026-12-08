@@ -15,6 +15,9 @@ import (
 
 type RealEvalConfig struct {
 	BeeHarness string `json:"bee_harness"`
+	Model      string `json:"model,omitempty"`
+	Factor     string `json:"factor,omitempty"`
+	Value      string `json:"value,omitempty"`
 	Trials     int    `json:"trials"`
 	Adaptive   bool   `json:"adaptive"`
 }
@@ -40,6 +43,7 @@ type RealEvalTrial struct {
 
 type RealEvalCaseResult struct {
 	Name         string          `json:"name"`
+	Position     int             `json:"position,omitempty"`
 	PassAt1      bool            `json:"pass_at_1"`
 	PassPowK     bool            `json:"pass_pow_k"`
 	StoppedEarly bool            `json:"stopped_early,omitempty"`
@@ -57,11 +61,22 @@ type RealEvalMetrics struct {
 	TokensPerCell *float64 `json:"tokens_per_cell"`
 }
 
+type RealEvalPositionMetrics struct {
+	Position       int      `json:"position"`
+	Case           string   `json:"case"`
+	PassAt1        float64  `json:"pass_at_1"`
+	PassPowK       float64  `json:"pass_pow_k"`
+	MedianCycleMin *float64 `json:"median_cycle_min"`
+	NudgesPerCell  *float64 `json:"nudges_per_cell"`
+	BlockedRate    float64  `json:"blocked_rate"`
+}
+
 type RealEvalReport struct {
-	Config   RealEvalConfig       `json:"config"`
-	Estimate RealEvalEstimate     `json:"estimate"`
-	Metrics  RealEvalMetrics      `json:"metrics"`
-	Cases    []RealEvalCaseResult `json:"cases"`
+	Config    RealEvalConfig            `json:"config"`
+	Estimate  RealEvalEstimate          `json:"estimate"`
+	Metrics   RealEvalMetrics           `json:"metrics"`
+	Positions []RealEvalPositionMetrics `json:"positions,omitempty"`
+	Cases     []RealEvalCaseResult      `json:"cases"`
 }
 
 func estimateRealEval(numCases, trials int, medianMin *float64) RealEvalEstimate {
@@ -207,7 +222,7 @@ func computeRealEvalMetrics(cases []RealEvalCaseResult) RealEvalMetrics {
 	return m
 }
 
-func runRealTrial(harness string, fc FixtureCase, trialNum int) RealEvalTrial {
+func runRealTrial(harness, model string, fc FixtureCase, trialNum int) RealEvalTrial {
 	tr := RealEvalTrial{Trial: trialNum, Status: "error"}
 	start := time.Now().UTC()
 
@@ -242,7 +257,7 @@ func runRealTrial(harness string, fc FixtureCase, trialNum int) RealEvalTrial {
 		ContextGate: &falsy,
 		Queen:       BeeSpec{Harness: harness, Permissions: "yolo"},
 		Bees: map[string]BeeSpec{
-			"evalbee": {Harness: harness, Permissions: "yolo", Comb: true},
+			"evalbee": {Harness: harness, Model: model, Permissions: "yolo", Comb: true},
 		},
 	}
 	cfgBytes, err := yaml.Marshal(&cfg)
@@ -354,6 +369,7 @@ func runRealTrial(harness string, fc FixtureCase, trialNum int) RealEvalTrial {
 func cmdEvalReal(args []string) error {
 	c := newCommon("eval real")
 	harness := c.fs.String("bee-harness", "", "bee harness (omp|agy)")
+	model := c.fs.String("model", "", "bee model (optional)")
 	casesFlag := c.fs.String("cases", "all", "comma-separated fixture case names, or 'all'")
 	trials := c.fs.Int("trials", 1, "trials per case")
 	adaptive := c.fs.Bool("adaptive", false, "run 1 trial first, rerun failing cases up to K, stop early once pass^K cannot hold")
@@ -403,8 +419,12 @@ func cmdEvalReal(args []string) error {
 		for i, fc := range selected {
 			names[i] = fc.Name
 		}
-		fmt.Printf("dry-run plan: harness=%s trials=%d adaptive=%v cases=[%s] out=%s\n",
-			*harness, *trials, *adaptive, strings.Join(names, ","), targetOut)
+		modelPart := ""
+		if *model != "" {
+			modelPart = " model=" + *model
+		}
+		fmt.Printf("dry-run plan: harness=%s%s trials=%d adaptive=%v cases=[%s] out=%s\n",
+			*harness, modelPart, *trials, *adaptive, strings.Join(names, ","), targetOut)
 		return nil
 	}
 	if !*yes {
@@ -412,11 +432,12 @@ func cmdEvalReal(args []string) error {
 	}
 
 	caseResults := executeRealEval(selected, *trials, *adaptive, func(fc FixtureCase, trial int) RealEvalTrial {
-		return runRealTrial(*harness, fc, trial)
+		return runRealTrial(*harness, *model, fc, trial)
 	})
 	rep := RealEvalReport{
 		Config: RealEvalConfig{
 			BeeHarness: *harness,
+			Model:      *model,
 			Trials:     *trials,
 			Adaptive:   *adaptive,
 		},

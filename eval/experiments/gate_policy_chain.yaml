@@ -5,7 +5,8 @@ values:
   - keep
   - compact
   - reset
-harness: agy
+harness: omp
+model: openai-codex/gpt-6-luna
 cases:
   - 02_slugify
   - 04_parse_kv

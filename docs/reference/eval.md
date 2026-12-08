@@ -141,7 +141,7 @@ hive eval grade --self-check [--case NAME] [--json]
 ## Real runner and metrics
 
 ```sh
-hive eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
+hive eval real --bee-harness omp|agy [--model M] [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
 ```
 
 * Creates an isolated temp state root (`HIVE_STATE_DIR`) and temp git repo from `eval/fixture/template/`, starts one bee, dispatches each case as a normal cell, waits for completion, grades outside the bee's checkout, and tears down.
@@ -149,20 +149,21 @@ hive eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--
 * `--adaptive` runs 1 trial first, skips rerunning passing cases, and stops a failing case early once `pass^K` (all `K` trials passing) cannot hold.
 * JSON output includes per-config metrics: `pass_at_1`, `pass_pow_k`, `median_cycle_min`, `nudges_per_cell`, `blocked_rate`, and `tokens_per_cell` (`null`; `[CẦN BỔ SUNG: no token source known for omp or agy]`).
 
-# Policy experiments (`eval plan` and `eval compare`)
+# Policy experiments (`eval plan`, `eval run`, and `eval compare`)
 
-> **Cost warning:** Planning (`hive eval plan`) and comparing (`hive eval compare`) are offline and zero-token, but **executing** the planned matrix with `hive eval real --yes` spawns real `omp` or `agy` bees and **uses agent quota**. Always run `hive eval plan` first to inspect total runs and estimated minutes.
+> **Cost warning:** Planning (`hive eval plan`) and comparing (`hive eval compare`) are offline and zero-token, but **executing** the planned matrix with `hive eval run --yes` or `hive eval real --yes` spawns real `omp` or `agy` bees and **uses agent quota**. Always run `hive eval plan` or `--dry-run` first to inspect total runs and estimated minutes.
 
 ## Experiment definitions and configurable factors
 
-Experiment files live in `eval/experiments/*.yaml` and vary one factor across a case list and trial count:
+Experiment files live in `eval/experiments/*.yaml` and vary one factor across a case list and trial count (with optional `model:`):
 
 ```yaml
 name: gate_policy_chain
 description: Compare context gate policy (keep vs compact vs reset) across a chain of related text-processing cells in package fixture.
 factor: gate_policy
 values: [keep, compact, reset]
-harness: agy
+harness: omp
+model: openai-codex/gpt-6-luna
 cases: [02_slugify, 04_parse_kv, 08_csv_fields, 09_tempt_two_commits]
 trials: 3
 ```
@@ -186,13 +187,15 @@ Hardcoded constants in `engine.go` are **not** configurable and are rejected by 
 1. Preview the run matrix and cost estimate without starting any bee:
    ```sh
    hive eval plan gate_policy_chain
+   hive eval run gate_policy_chain --dry-run
    ```
-2. Run each factor value with `hive eval real --yes` (spends agent quota) to produce JSON result files (for example `keep.json` and `compact.json`):
+2. Run the `gate_policy` chain experiment with `hive eval run --yes` (spends agent quota; capped at `--max-runs 40` by default) to produce one JSON result file per policy value (`keep.json`, `compact.json`, `reset.json`) in `DIR`:
    ```sh
-   hive eval real --bee-harness agy --cases 02_slugify,04_parse_kv,08_csv_fields,09_tempt_two_commits --trials 3 --adaptive --yes --out keep.json
+   hive eval run gate_policy_chain --yes --out-dir /tmp/exp-gate
    ```
-3. Compare two result files with paired per-case diffs and a fixed-seed (`seed=42`, `2000` resamples) 95% bootstrap confidence interval:
+   For each value and trial, `eval run` starts one fresh bee in a temp project, runs the cases in file order on that same bee session, applies `keep` (nothing), `compact` (`/compact`), or `reset` (`/new` on `omp`, `/clear` on `agy`) between cells, waits for idle, and aborts the chain if a bee gets stuck blocked or exceeds twice the per-cell median. Results record per-position (`1st`, `2nd`, ...) metrics as well as overall metrics.
+3. Compare any two result files with paired per-case diffs and a fixed-seed (`seed=42`, `2000` resamples) 95% bootstrap confidence interval:
    ```sh
-   hive eval compare keep.json compact.json
-   hive eval compare keep.json compact.json --json
+   hive eval compare /tmp/exp-gate/keep.json /tmp/exp-gate/compact.json
+   hive eval compare /tmp/exp-gate/keep.json /tmp/exp-gate/compact.json --json
    ```

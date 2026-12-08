@@ -34,6 +34,9 @@ type fakeHost struct {
 	verifyRes   map[string]fakeVerifyResult // key: "dir|cmd" or cmd
 	verifyRuns  map[string]*fakeVerifyRun
 	verifyCalls []string
+	statusFn    func(name string) (string, error)
+	promptFn    func(name, text string) error
+	gitFn       func(dir string, args ...string) (string, error)
 }
 
 type fakeVerifyResult struct {
@@ -71,6 +74,9 @@ func (f *fakeHost) AgentStart(name, kind, pane string, args []string) error {
 }
 
 func (f *fakeHost) AgentStatus(name string) (string, error) {
+	if f.statusFn != nil {
+		return f.statusFn(name)
+	}
 	s, ok := f.status[name]
 	if !ok {
 		return "", fmt.Errorf("agent %s not found", name)
@@ -83,6 +89,9 @@ func (f *fakeHost) AgentPrompt(name, text string) error {
 		return f.promptErr
 	}
 	f.prompts = append(f.prompts, prompt{name, text})
+	if f.promptFn != nil {
+		return f.promptFn(name, text)
+	}
 	return nil
 }
 
@@ -101,6 +110,9 @@ func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 	k := strings.Join(args, " ")
 	f.gitCalls = append(f.gitCalls, k)
 	f.dirCalls = append(f.dirCalls, dir+": "+k)
+	if f.gitFn != nil {
+		return f.gitFn(dir, args...)
+	}
 	if out, ok := f.dirOut[dir+"|"+k]; ok {
 		return out, nil
 	}

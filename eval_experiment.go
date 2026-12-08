@@ -371,6 +371,7 @@ type EvalExperiment struct {
 	Factor      string   `yaml:"factor" json:"factor"`
 	Values      []string `yaml:"values" json:"values"`
 	Harness     string   `yaml:"harness,omitempty" json:"harness,omitempty"`
+	Model       string   `yaml:"model,omitempty" json:"model,omitempty"`
 	Cases       []string `yaml:"cases" json:"cases"`
 	Trials      int      `yaml:"trials" json:"trials"`
 }
@@ -559,6 +560,9 @@ func cmdEvalPlan(args []string) error {
 		exp.Name, exp.Factor, strings.Join(exp.Values, ","), len(exp.Cases), exp.Trials, plan.TotalRuns)
 	if exp.Description != "" {
 		fmt.Printf("description: %s\n", exp.Description)
+	}
+	if exp.Model != "" {
+		fmt.Printf("model: %s\n", exp.Model)
 	}
 	fmt.Println("\nRun matrix:")
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
