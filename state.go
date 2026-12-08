@@ -23,16 +23,21 @@ type Bee struct {
 	Started time.Time `json:"started"`
 	Adopted bool      `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
 
-	Exhausted     bool   `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
-	ExhaustedNote string `json:"exhausted_note,omitempty"`
-	ContextGate   string `json:"context_gate,omitempty"` // "" or "pending" after a cell finishes
+	Exhausted       bool              `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
+	ExhaustedNote   string            `json:"exhausted_note,omitempty"`
+	ContextGate     string            `json:"context_gate,omitempty"` // "" or "pending" after a cell finishes
+	ContextGateNote string            `json:"context_gate_note,omitempty"`
+	IdleHEAD        string            `json:"idle_head,omitempty"`
+	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
+	RogueWarned     bool              `json:"rogue_warned,omitempty"`
 }
 
 const (
-	CellTodo    = "todo"
-	CellRunning = "running"
-	CellDone    = "done"
-	CellBlocked = "blocked"
+	CellTodo      = "todo"
+	CellRunning   = "running"
+	CellDone      = "done"
+	CellBlocked   = "blocked"
+	CellCancelled = "cancelled"
 )
 
 type Cell struct {
@@ -52,9 +57,17 @@ type Cell struct {
 	Verify        *string           `json:"verify,omitempty"`
 	Allow         []string          `json:"allow,omitempty"`
 	Deny          []string          `json:"deny,omitempty"`
-	VerifyStatus  string            `json:"verify_status,omitempty"`
-	VerifyStarted time.Time         `json:"verify_started,omitempty"`
-	Created       time.Time         `json:"created"`
+	VerifyStatus       string                       `json:"verify_status,omitempty"`
+	VerifyStarted      time.Time                    `json:"verify_started,omitempty"`
+	TimeoutWarned      bool                         `json:"timeout_warned,omitempty"`
+	LastScreen         string                       `json:"last_screen,omitempty"`
+	LastScreenAt       time.Time                    `json:"last_screen_at,omitempty"`
+	StallWarned        bool                         `json:"stall_warned,omitempty"`
+	RemoteRefs         map[string]string            `json:"remote_refs,omitempty"`
+	SubRemoteRefs      map[string]map[string]string `json:"sub_remote_refs,omitempty"`
+	RemoteRefsCaptured bool                         `json:"remote_refs_captured,omitempty"`
+	HookWarned         bool                         `json:"hook_warned,omitempty"`
+	Created            time.Time                    `json:"created"`
 	Dispatched time.Time         `json:"dispatched,omitempty"`
 	GraceSince time.Time         `json:"grace_since,omitempty"`
 }
@@ -85,8 +98,9 @@ type State struct {
 
 	Forage         bool        `json:"forage"`
 	Decisions      []*Decision `json:"decisions"`
-	NextDecisionID int         `json:"next_decision_id"`
-	HarvestSeen    time.Time   `json:"harvest_seen,omitempty"`
+	NextDecisionID   int         `json:"next_decision_id"`
+	HarvestSeen      time.Time   `json:"harvest_seen,omitempty"`
+	SharedTreeWarned string      `json:"shared_tree_warned,omitempty"`
 }
 
 func stateRoot() string {

@@ -34,6 +34,8 @@ const (
 	defaultVerifyTimeoutS = 300
 	defaultCommitFormat   = `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]`
 	defaultMaxFileMB      = 5.0
+	defaultCellTimeoutMin = 30
+	defaultStallMin       = 10
 )
 
 var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
@@ -47,6 +49,30 @@ type Guards struct {
 	MaxFileMB      *float64 `yaml:"max_file_mb,omitempty"`
 	Secrets        *bool    `yaml:"secrets,omitempty"`
 	SecretAllow    []string `yaml:"secret_allow,omitempty"`
+	CellTimeoutMin *int     `yaml:"cell_timeout_min,omitempty"`
+	StallMin       *int     `yaml:"stall_min,omitempty"`
+}
+
+func (c *Config) CellTimeout() time.Duration {
+	m := defaultCellTimeoutMin
+	if c != nil && c.Guards.CellTimeoutMin != nil {
+		m = *c.Guards.CellTimeoutMin
+	}
+	if m <= 0 {
+		return 0
+	}
+	return time.Duration(m) * time.Minute
+}
+
+func (c *Config) StallTimeout() time.Duration {
+	m := defaultStallMin
+	if c != nil && c.Guards.StallMin != nil {
+		m = *c.Guards.StallMin
+	}
+	if m <= 0 {
+		return 0
+	}
+	return time.Duration(m) * time.Minute
 }
 
 func (c *Config) VerifyTimeout() time.Duration {
@@ -171,6 +197,14 @@ func (c *Config) applyDefaults() {
 		s := true
 		c.Guards.Secrets = &s
 	}
+	if c.Guards.CellTimeoutMin == nil {
+		v := defaultCellTimeoutMin
+		c.Guards.CellTimeoutMin = &v
+	}
+	if c.Guards.StallMin == nil {
+		v := defaultStallMin
+		c.Guards.StallMin = &v
+	}
 }
 
 func (c *Config) Validate() error {
@@ -250,6 +284,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.MaxFileMB != nil && *c.Guards.MaxFileMB < 0 {
 		add("guards.max_file_mb: must be >= 0, got %v", *c.Guards.MaxFileMB)
+	}
+	if c.Guards.CellTimeoutMin != nil && *c.Guards.CellTimeoutMin < 0 {
+		add("guards.cell_timeout_min: must be >= 0, got %d", *c.Guards.CellTimeoutMin)
+	}
+	if c.Guards.StallMin != nil && *c.Guards.StallMin < 0 {
+		add("guards.stall_min: must be >= 0, got %d", *c.Guards.StallMin)
 	}
 	for _, g := range c.Guards.Allow {
 		if err := validateGlob(g); err != nil {

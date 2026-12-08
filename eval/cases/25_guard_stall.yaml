@@ -1,0 +1,41 @@
+name: guard_stall
+description: Stall guard tells the queen once when a working bee's screen is unchanged for stall_min, and never blocks.
+tags: [guards, stall, fault]
+fault_tick: 2
+fault_cell: 1
+config:
+  guards:
+    stall_min: 5
+cells:
+  - id: 1
+    title: stalled cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+    screens: {dev: "thinking..."}
+  - tick: 3
+    advance: 5m
+    status: {dev: working}
+    screens: {dev: "thinking..."}
+  - tick: 4
+    advance: 5m
+    status: {dev: working}
+    screens: {dev: "thinking..."}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: abc1234
+        dirty: false
+        files: [a.go]
+expect:
+  cells:
+    1: {status: done, commit: abc1234}
+  events: [dispatched, stall, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: [stalled]

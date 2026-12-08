@@ -57,8 +57,15 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.max_file_mb` | `5` | Max size in MB for added files (`0` disables). |
 | `guards.secrets` | `true` | Scan added lines for private keys, AWS/GitHub/Slack tokens, and `.env` files. Reports name only file and rule, never matched text. |
 | `guards.secret_allow` | `[]` | Globs of paths skipped by the secret scanner. |
+| `guards.cell_timeout_min` | `30` | Minutes before a running cell is marked `blocked` (tells queen once at 80%; `0` disables). |
+| `guards.stall_min` | `10` | Minutes of unchanged screen text while `working` before telling queen once (`0` disables; never blocks). |
 
 > **False-positive risk:** Regex-based secret scanning can match test fixtures, documentation examples, or synthetic keys. Add fixture paths to `guards.secret_allow` or set `guards.secrets: false` if needed.
+
+Run guards are also active by default in the keeper:
+- **Cancel lock**: cancelling a running cell (`hive cell cancel`) or finishing a cell records `HEAD`; if an idle bee moves `HEAD` later, `rogue_commit` is emitted, the queen is told once, and the bee's context gate is set to `pending` until `hive keep BEE`.
+- **Push detection & hook integrity**: `refs/remotes/*` are snapshotted at dispatch (offline `git for-each-ref`, no network) and compared while working and on done; any moved/created remote ref emits `push_detected` and blocks the cell. Missing push guards (`hive guard status`) tell the queen once.
+- **Shared-tree warning**: `hive up`, `hive bee add`, and the keeper warn (and emit one `shared_tree` event to the queen) if two bees without a comb share a repo or a bee without a comb shares the queen's checkout.
 
 # Example
 

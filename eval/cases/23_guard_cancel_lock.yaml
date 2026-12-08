@@ -1,0 +1,40 @@
+name: guard_cancel_lock
+description: Cancel lock detects commits after a running cell is cancelled, gates the bee until hive keep, then dispatches the next cell.
+tags: [guards, cancel_lock, fault]
+fault_tick: 3
+fault_cell: 1
+cells:
+  - id: 1
+    title: first cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    cancel_cells: [1]
+    add_cells:
+      - id: 2
+        title: second cell
+        bee: dev
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        full_head: rogue999
+  - tick: 4
+    status: {dev: idle}
+  - tick: 5
+    context_gate:
+      - bee: dev
+        mode: keep
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: cancelled}
+    2: {status: running}
+  events: [dispatched, cancelled, rogue_commit, dispatched]
+  prompts:
+    - bee: queen
+      contains: [rogue_commit]

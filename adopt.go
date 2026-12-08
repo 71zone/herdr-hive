@@ -193,6 +193,9 @@ func cmdBee(args []string) error {
 	if err := writeConfig(path, raw); err != nil {
 		return err
 	}
+	for _, w := range sharedTreeWarningsFromConfig(raw, false) {
+		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
+	}
 	names := make([]string, 0, len(raw.Bees))
 	for n := range raw.Bees {
 		names = append(names, n)

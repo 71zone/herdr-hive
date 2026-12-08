@@ -71,6 +71,8 @@ type tick struct {
 // swarm events.
 func Tick(h Host, cfg *Config, st *State, now time.Time) []Event {
 	k := &tick{h: h, cfg: cfg, st: st, now: now}
+	k.checkSharedTree()
+	k.checkCancelLock()
 	for _, t := range st.Cells {
 		switch t.Status {
 		case CellTodo:
@@ -139,7 +141,7 @@ func (k *tick) dispatch(t *Cell) {
 		k.swarm(t.Bee, w.ExhaustedNote)
 		return // cells of this bee were moved or blocked; the next tick dispatches them
 	}
-	if w.ContextGate == "pending" && k.cfg.ContextGateEnabled() {
+	if w.ContextGate == "pending" && (k.cfg.ContextGateEnabled() || w.ContextGateNote != "") {
 		return // wait for hive compact|reset|keep
 	}
 	status, err := k.h.AgentStatus(w.Agent)
@@ -163,6 +165,9 @@ func (k *tick) dispatch(t *Cell) {
 		t.SubBases[r] = sb
 	}
 	t.Status, t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = CellRunning, base, false, k.now, k.now, ""
+	t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
+	captureCellRemoteRefs(k.h, w, t)
+	w.RogueWarned = false
 	k.emit(t, "dispatched", "to "+w.Agent)
 }
 
@@ -177,10 +182,19 @@ func (k *tick) check(t *Cell) {
 		k.block(t, "agent "+w.Agent+" is gone")
 		return
 	}
-	if status == "working" {
-		t.SawWorking = true
+	if k.checkCellTimeout(w, t) {
 		return
 	}
+	k.checkHookIntegrity(w, t)
+	if k.checkPushDetected(w, t) {
+		return
+	}
+	if status == "working" {
+		t.SawWorking = true
+		k.checkStall(w, t)
+		return
+	}
+	t.LastScreen, t.LastScreenAt, t.StallWarned = "", time.Time{}, false
 	if t.VerifyStatus == "running" {
 		k.checkVerify(w, t)
 		return
@@ -279,6 +293,7 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 
 func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 	t.Status, t.Commit, t.Note = CellDone, sha, ""
+	recordBeeIdleHEAD(k.h, w)
 	k.emitDone(t, sha)
 	if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
 		w.ContextGate = "pending"
@@ -372,6 +387,8 @@ func (k *tick) swarm(bee, why string) {
 		}
 		t.From, t.Bee, t.Status, t.Nudges, t.SawWorking = bee, to, CellTodo, 0, false
 		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
+		t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
+		t.RemoteRefs, t.SubRemoteRefs, t.RemoteRefsCaptured = nil, nil, false
 		t.Note = "moved from " + bee + ": " + why
 	}
 	if err != nil {

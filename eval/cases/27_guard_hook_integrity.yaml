@@ -1,0 +1,37 @@
+name: guard_hook_integrity
+description: Hook integrity guard tells the queen once if the push guard is missing while a cell is running, without blocking.
+tags: [guards, hook_integrity, fault]
+fault_tick: 2
+fault_cell: 1
+bees:
+  dev:
+    harness: omp
+    cwd: $TEMP
+    comb: $TEMP
+cells:
+  - id: 1
+    title: edit code
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    drop_guard: [dev]
+    status: {dev: working}
+  - tick: 3
+    status: {dev: working}
+  - tick: 4
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: abc1234
+        dirty: false
+        files: [a.go]
+expect:
+  cells:
+    1: {status: done, commit: abc1234}
+  events: [dispatched, guard_missing, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: [push guard missing]

@@ -102,7 +102,7 @@ func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 	if k == "log -1 --format=%s HEAD" {
 		return "feat: ok", nil
 	}
-	if strings.HasPrefix(k, "diff ") || strings.HasPrefix(k, "diff-tree ") || strings.HasPrefix(k, "ls-tree ") || strings.HasPrefix(k, "show ") {
+	if strings.HasPrefix(k, "diff ") || strings.HasPrefix(k, "diff-tree ") || strings.HasPrefix(k, "ls-tree ") || strings.HasPrefix(k, "show ") || strings.HasPrefix(k, "for-each-ref ") {
 		return "", nil
 	}
 	return "", fmt.Errorf("fake git: unexpected %q", k)

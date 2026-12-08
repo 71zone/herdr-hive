@@ -108,6 +108,18 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "description": "Glob list of file paths skipped by the secret scanner."
+        },
+        "cell_timeout_min": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30,
+          "description": "Minutes before a running cell is blocked as timed out (warns queen once at 80%). Set to 0 to disable."
+        },
+        "stall_min": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 10,
+          "description": "Minutes of unchanged screen text while working before notifying the queen once (never blocks). Set to 0 to disable."
         }
       }
     }

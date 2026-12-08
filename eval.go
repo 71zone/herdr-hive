@@ -81,6 +81,8 @@ type EvalStep struct {
 	ContextGate   []EvalGateAction   `yaml:"context_gate,omitempty"`
 	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
 	AddCells      []EvalCell            `yaml:"add_cells,omitempty"`
+	CancelCells   []int                 `yaml:"cancel_cells,omitempty"`
+	DropGuard     []string              `yaml:"drop_guard,omitempty"`
 	Verify        map[string]EvalVerify `yaml:"verify,omitempty"`
 }
 
@@ -92,14 +94,16 @@ type EvalVerify struct {
 }
 
 type EvalGit struct {
-	Commits int              `yaml:"commits"`
-	Head    string           `yaml:"head,omitempty"`
-	Dirty   bool             `yaml:"dirty,omitempty"`
-	Subject string           `yaml:"subject,omitempty"`
-	Files   []string         `yaml:"files,omitempty"`
-	Added   []string         `yaml:"added,omitempty"`
-	Sizes   map[string]int64 `yaml:"sizes,omitempty"`
-	Diff    string           `yaml:"diff,omitempty"`
+	Commits    int               `yaml:"commits"`
+	Head       string            `yaml:"head,omitempty"`
+	FullHead   string            `yaml:"full_head,omitempty"`
+	Dirty      bool              `yaml:"dirty,omitempty"`
+	Subject    string            `yaml:"subject,omitempty"`
+	Files      []string          `yaml:"files,omitempty"`
+	Added      []string          `yaml:"added,omitempty"`
+	Sizes      map[string]int64  `yaml:"sizes,omitempty"`
+	Diff       string            `yaml:"diff,omitempty"`
+	RemoteRefs map[string]string `yaml:"remote_refs,omitempty"`
 }
 
 type EvalGateAction struct {
@@ -311,8 +315,16 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 					}
 				}
 				cwd := eb.CWD
-				if cwd == "" {
+				switch cwd {
+				case "":
 					cwd = "/wt/" + name
+				case "$REPO":
+					cwd = cfg.Repo
+				case "$TEMP":
+					cwd = filepath.Join(tmpDir, "bees", name)
+					if err := os.MkdirAll(cwd, 0o755); err != nil {
+						return err
+					}
 				}
 				comb := eb.Comb
 				if comb == "" && cwd != cfg.Repo {
@@ -472,6 +484,29 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 		}
 
+		if len(step.CancelCells) > 0 {
+			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
+				for _, id := range step.CancelCells {
+					bee, err := cancelCell(h, st, id, "")
+					if err != nil {
+						return err
+					}
+					if err := appendEvents(eventsPath, []Event{{
+						Time:   now,
+						Type:   "cancelled",
+						CellID: id,
+						Bee:    bee,
+						Msg:    "cancelled",
+					}}); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return fail("tick %d: cancel_cells: %v", tickNum, err)
+			}
+		}
+
 		if len(step.ContextGate) > 0 {
 			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
 				for _, act := range step.ContextGate {
@@ -488,6 +523,14 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		stSnap, err := View(cfg.Project)
 		if err != nil {
 			return fail("tick %d: view state: %v", tickNum, err)
+		}
+
+		for _, bee := range step.DropGuard {
+			if w, ok := stSnap.Bees[bee]; ok && w != nil {
+				if err := os.WriteFile(filepath.Join(w.CWD, "lefthook.yml"), []byte("pre-push:\n  commands:\n"), 0o644); err != nil {
+					return fail("tick %d: drop_guard: %v", tickNum, err)
+				}
+			}
 		}
 
 		for bee, status := range step.Status {
@@ -793,9 +836,25 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	sort.Strings(treeLines)
 	treeOut := strings.Join(treeLines, "\n")
 
+	var refLines []string
+	if len(g.RemoteRefs) > 0 {
+		refNames := make([]string, 0, len(g.RemoteRefs))
+		for r := range g.RemoteRefs {
+			refNames = append(refNames, r)
+		}
+		sort.Strings(refNames)
+		for _, r := range refNames {
+			refLines = append(refLines, r+" "+g.RemoteRefs[r])
+		}
+	}
+	refsOut := strings.Join(refLines, "\n")
+
 	if key == "*" || key == "default" {
 		f.gitOut["rev-list --count base111..HEAD"] = strconv.Itoa(g.Commits)
 		f.gitOut["rev-parse --short HEAD"] = head
+		if g.FullHead != "" {
+			f.gitOut["rev-parse HEAD"] = g.FullHead
+		}
 		f.gitOut["status --porcelain"] = porcelain
 		f.gitOut["log -1 --format=%s HEAD"] = subject
 		f.gitOut["diff --name-only base111..HEAD"] = filesOut
@@ -803,6 +862,9 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 		f.gitOut["diff --name-only --diff-filter=A base111..HEAD"] = addedOut
 		f.gitOut["ls-tree -r -l HEAD"] = treeOut
 		f.gitOut["diff -U0 --no-color base111..HEAD"] = g.Diff
+		if g.RemoteRefs != nil {
+			f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
+		}
 		return
 	}
 	var dir, base string
@@ -831,6 +893,9 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	}
 	f.dirOut[dir+"|rev-list --count "+base+"..HEAD"] = strconv.Itoa(g.Commits)
 	f.dirOut[dir+"|rev-parse --short HEAD"] = head
+	if g.FullHead != "" {
+		f.dirOut[dir+"|rev-parse HEAD"] = g.FullHead
+	}
 	f.dirOut[dir+"|status --porcelain"] = porcelain
 	f.dirOut[dir+"|log -1 --format=%s HEAD"] = subject
 	f.dirOut[dir+"|diff --name-only "+base+"..HEAD"] = filesOut
@@ -838,6 +903,9 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	f.dirOut[dir+"|diff --name-only --diff-filter=A "+base+"..HEAD"] = addedOut
 	f.dirOut[dir+"|ls-tree -r -l HEAD"] = treeOut
 	f.dirOut[dir+"|diff -U0 --no-color "+base+"..HEAD"] = g.Diff
+	if g.RemoteRefs != nil {
+		f.dirOut[dir+"|for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
+	}
 }
 
 func runningCellBase(st *State, bee, fallback string) string {

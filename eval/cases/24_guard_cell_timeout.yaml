@@ -1,0 +1,31 @@
+name: guard_cell_timeout
+description: Cell timeout warns the queen once at 80% and blocks the cell at 100%.
+tags: [guards, timeout, fault]
+fault_tick: 4
+fault_cell: 1
+config:
+  guards:
+    cell_timeout_min: 10
+cells:
+  - id: 1
+    title: slow cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    advance: 8m
+    status: {dev: working}
+  - tick: 3
+    advance: 1m
+    status: {dev: working}
+  - tick: 4
+    advance: 1m
+    status: {dev: working}
+expect:
+  cells:
+    1: {status: blocked, note_contains: "timed out"}
+  events: [dispatched, timeout_warning, blocked]
+  prompts:
+    - bee: queen
+      contains: ["80%", "timed out"]

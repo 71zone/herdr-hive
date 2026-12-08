@@ -50,6 +50,7 @@ Bees:
 
 Cells:
   cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]
+  cell cancel ID [--note TEXT]
   cell list
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
@@ -228,6 +229,9 @@ func cmdUp(args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
+	for _, w := range sharedTreeWarningsFromConfig(cfg, true) {
+		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
+	}
 	names := make([]string, 0, len(cfg.Bees))
 	for n, r := range cfg.Bees {
 		if !r.Dormant {
@@ -249,6 +253,20 @@ func cmdUp(args []string) error {
 				}
 			}
 			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
+		}
+		if stWarns := sharedTreeWarningsFromState(st); len(stWarns) > 0 {
+			joined := strings.Join(stWarns, "; ")
+			if joined != st.SharedTreeWarned {
+				st.SharedTreeWarned = joined
+				_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+					Time: time.Now().UTC(),
+					Type: "shared_tree",
+					Msg:  joined,
+				}})
+				if q, ok := st.Bees["queen"]; ok {
+					_ = realHost{}.AgentPrompt(q.Agent, "[hive] shared_tree warning: "+joined)
+				}
+			}
 		}
 		return ensureKeeper(realHost{}, cfg, path)
 	})
@@ -470,6 +488,11 @@ func contextGateAct(h Host, st *State, name, mode string) error {
 		}
 	}
 	w.ContextGate = ""
+	w.ContextGateNote = ""
+	w.RogueWarned = false
+	if w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0 {
+		recordBeeIdleHEAD(h, w)
+	}
 	return nil
 }
 
@@ -481,7 +504,7 @@ func beeState(h Host, cfg *Config, w *Bee) string {
 	if w.Exhausted {
 		return "exhausted"
 	}
-	if w.ContextGate == "pending" && cfg.ContextGateEnabled() {
+	if w.ContextGate == "pending" && (cfg.ContextGateEnabled() || w.ContextGateNote != "") {
 		return "gated"
 	}
 	return state
@@ -619,11 +642,13 @@ func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 
 func cmdCell(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: hive cell add|list")
+		return fmt.Errorf("usage: hive cell add|list|cancel")
 	}
 	switch args[0] {
 	case "add":
 		return cmdCellAdd(args[1:])
+	case "cancel":
+		return cmdCellCancel(args[1:])
 	case "list":
 		c := newCommon("cell list")
 		if _, err := c.parse(args[1:]); err != nil {
@@ -641,6 +666,47 @@ func cmdCell(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown cell subcommand %q", args[0])
+}
+
+func cmdCellCancel(args []string) error {
+	c := newCommon("cell cancel")
+	note := c.fs.String("note", "", "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive cell cancel ID [--note TEXT]")
+	}
+	id, err := strconv.Atoi(pos[0])
+	if err != nil {
+		return fmt.Errorf("cell id %q: %w", pos[0], err)
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var bee string
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		var err error
+		bee, err = cancelCell(realHost{}, st, id, *note)
+		return err
+	}); err != nil {
+		return err
+	}
+	msg := "cancelled"
+	if *note != "" {
+		msg = *note
+	}
+	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+		Time:   time.Now().UTC(),
+		Type:   "cancelled",
+		CellID: id,
+		Bee:    bee,
+		Msg:    msg,
+	}})
+	fmt.Printf("cell #%d cancelled (%s)\n", id, bee)
+	return nil
 }
 
 type intList []int
@@ -757,6 +823,9 @@ func cmdRun(args []string) error {
 		for _, w := range warns {
 			fmt.Fprintln(os.Stderr, w)
 		}
+	}
+	for _, w := range sharedTreeWarningsFromConfig(cfg, true) {
+		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
 	}
 	if pid := keeperPID(cfg.Project); pid != 0 {
 		return fmt.Errorf("a keeper is already running for %s (pid %d)", cfg.Project, pid)

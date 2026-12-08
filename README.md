@@ -114,6 +114,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - After a swarm to a reserve bee, the reserve restarts the cell from the failed bee's last commit. Uncommitted work is lost. To go back to the first bee after its quota resets, run `hive revive BEE` (keeps its comb; any blocked cells stay blocked).
 - After each finished cell, the keeper gates the bee until the queen runs `hive compact BEE`, `hive reset BEE`, or `hive keep BEE` (disable with `context_gate: false` in `hive.yaml`).
 - Contract guards (`guards:` in `hive.yaml`, plus `hive cell add ... --verify CMD --allow GLOBS --deny GLOBS`) check scope (`allow`/`deny`), commit subject format, max added file size, secrets in added diff lines (reporting file and rule only; use `guards.secret_allow` for false positives in fixtures/docs), and an optional non-blocking `verify` command before a cell is marked `done`.
+- Run guards watch bees while running and after `hive cell cancel ID`: cancel lock emits `rogue_commit` and gates an idle bee (`hive keep BEE` to clear) if `HEAD` moves; `guards.cell_timeout_min` (default 30, 0 = off) warns at 80% and blocks at 100%; `guards.stall_min` (default 10) notifies once on unchanged screens; offline `refs/remotes/*` snapshots detect bypassed pushes (`push_detected`) and block; hook integrity warns once if a repo guard disappears; and `hive up` / `hive bee add` / keeper warn (`shared_tree`) when bees without a comb share a repo or the queen's checkout.
 
 ## License
 
