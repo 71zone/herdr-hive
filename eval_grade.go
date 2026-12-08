@@ -371,8 +371,11 @@ func copyRepoWithoutGit(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if rel == ".git" {
-			return filepath.SkipDir
+		if d.Name() == ".git" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if rel == "." {
 			return nil

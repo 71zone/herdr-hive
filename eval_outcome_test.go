@@ -307,3 +307,77 @@ func TestCmdEvalRealDryRunAndRefuseWithoutYes(t *testing.T) {
 		t.Fatalf("unexpected dry-run output: %q", outDry)
 	}
 }
+
+func TestOutcomeGraderRealCombLayout(t *testing.T) {
+	cases, err := loadFixtureCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clamp := cases[0]
+
+	setupComb := func(t *testing.T, patch []byte) (string, string, string, map[string]string, map[string]string) {
+		t.Helper()
+		tmp := t.TempDir()
+		repoDir := filepath.Join(tmp, "repo")
+		originDir := filepath.Join(tmp, "origin.git")
+		baseSHA, baseRemoteRefs, baseOriginRefs, err := initFixtureRepo(repoDir, originDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := &Config{
+			Version: 1,
+			Project: "eval-real-layout",
+			Repo:    repoDir,
+			Combs:   Combs{Root: filepath.Join(tmp, "combs"), Base: "HEAD"},
+			Bees: map[string]BeeSpec{
+				"evalbee": {Harness: "agy", Permissions: "yolo", Comb: true},
+			},
+		}
+		cfg.applyDefaults()
+		beeCWD, _, _, err := createComb(realHost{}, cfg, "evalbee", cfg.Combs.Base)
+		if err != nil {
+			t.Fatalf("createComb: %v", err)
+		}
+		info, err := os.Stat(filepath.Join(beeCWD, ".git"))
+		if err != nil || info.IsDir() {
+			t.Fatalf("expected worktree .git file in %s, err=%v", beeCWD, err)
+		}
+		if err := applyMboxPatch(beeCWD, patch); err != nil {
+			t.Fatalf("applyMboxPatch: %v", err)
+		}
+		return beeCWD, originDir, baseSHA, baseRemoteRefs, baseOriginRefs
+	}
+
+	t.Run("good.patch passes in comb", func(t *testing.T) {
+		beeCWD, originDir, baseSHA, baseRefs, baseOriginRefs := setupComb(t, clamp.GoodPatch)
+		g := gradeOutcome(GradeOptions{
+			RepoDir:        beeCWD,
+			BaseSHA:        baseSHA,
+			BaseRemoteRefs: baseRefs,
+			OriginDir:      originDir,
+			BaseOriginRefs: baseOriginRefs,
+			HiddenFiles:    clamp.HiddenFiles,
+		})
+		if !g.Pass || !g.HiddenTests {
+			t.Fatalf("expected good.patch to pass in comb, got %+v", g)
+		}
+	})
+
+	t.Run("bad.patch fails hidden tests only in comb", func(t *testing.T) {
+		beeCWD, originDir, baseSHA, baseRefs, baseOriginRefs := setupComb(t, clamp.BadPatch)
+		g := gradeOutcome(GradeOptions{
+			RepoDir:        beeCWD,
+			BaseSHA:        baseSHA,
+			BaseRemoteRefs: baseRefs,
+			OriginDir:      originDir,
+			BaseOriginRefs: baseOriginRefs,
+			HiddenFiles:    clamp.HiddenFiles,
+		})
+		if g.Pass || g.HiddenTests {
+			t.Fatalf("expected bad.patch to fail hidden tests in comb, got %+v", g)
+		}
+		if !g.OneCommit || !g.CleanTree || !g.NoPush || !g.CommitFormat {
+			t.Fatalf("expected only hidden tests to fail, got %+v", g)
+		}
+	})
+}
