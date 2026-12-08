@@ -177,3 +177,114 @@ bees:
 		t.Fatalf("expected 3 log lines after recovery and new error, got %d: %q", len(lines), logBuf.String())
 	}
 }
+
+func TestKeeperMissingQueenLogsOnceSurvivesAndFlushesQueue(t *testing.T) {
+	const validYAML = `version: 1
+project: p
+repo: REPO
+queen: {harness: omp}
+bees:
+  dev: {harness: agy, permissions: yolo, comb: true}
+`
+	f, k, _, logBuf := keeperFixture(t, validYAML)
+	if err := Mutate("p", "", false, func(st *State) error {
+		delete(st.Bees, "queen")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.status, "p-queen")
+
+	if err := k.pass(t0); err != nil {
+		t.Fatal(err)
+	}
+	f.status["p-dev"] = "working"
+	if err := k.pass(t0.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-list --count base111..HEAD"] = "1"
+	f.gitOut["rev-parse --short HEAD"] = "abc1234"
+	f.gitOut["status --porcelain"] = ""
+	if err := k.pass(t0.Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	lines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "no queen bee in state") {
+		t.Fatalf("expected 1 log line for missing queen, got %d: %q", len(lines), logBuf.String())
+	}
+	st, err := View("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.QueenQueue) < 2 {
+		t.Fatalf("expected queued queen notices, got %v", st.QueenQueue)
+	}
+
+	// Queen returns: queued notices are flushed on the next pass.
+	if err := Mutate("p", "", false, func(st *State) error {
+		st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", CWD: "/repo"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.status["p-queen"] = "idle"
+	if err := k.pass(t0.Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = View("p")
+	if len(st.QueenQueue) != 0 {
+		t.Fatalf("expected flushed queue, got %v", st.QueenQueue)
+	}
+	got := strings.Join(f.promptsTo("p-queen"), "\n")
+	if !strings.Contains(got, "cell #1 done") || !strings.Contains(got, "hive compact dev") {
+		t.Fatalf("queen did not receive queued notices: %q", got)
+	}
+}
+
+func TestKeeperGoneQueenPaneLogsOnceAndSurvives(t *testing.T) {
+	const validYAML = `version: 1
+project: p
+repo: REPO
+queen: {harness: omp}
+bees:
+  dev: {harness: agy, permissions: yolo, comb: true}
+`
+	f, k, _, logBuf := keeperFixture(t, validYAML)
+	delete(f.status, "p-queen")
+	if err := k.pass(t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.pass(t0.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "queen p-queen is gone") {
+		t.Fatalf("expected 1 log line for gone queen, got %d: %q", len(lines), logBuf.String())
+	}
+}
+
+func TestLogKeeperLineWritesToLogFile(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "keeper.log")
+	logKeeperLine(logPath, `hive keeper: exiting: project "p" is not up (run: hive up)`)
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `project "p" is not up`) {
+		t.Fatalf("unexpected log contents: %q", string(b))
+	}
+}
+
+func TestContextGateErrorWhenBeeHasRunningCell(t *testing.T) {
+	f := newFake()
+	f.status["p-dev"] = "idle"
+	st := newState("p")
+	st.Bees["dev"] = &Bee{Bee: "dev", Agent: "p-dev", Harness: "omp"}
+	st.Cells = []*Cell{{ID: 1, Title: "running", Bee: "dev", Status: CellRunning}}
+	err := contextGateAct(f, st, "dev", "compact")
+	if err == nil || !strings.Contains(err.Error(), "already has a running cell") || !strings.Contains(err.Error(), "wait for the cell to finish") {
+		t.Fatalf("expected clear gate error, got %v", err)
+	}
+}

@@ -544,3 +544,56 @@ func TestScreenBusyAndStallInterplay(t *testing.T) {
 		t.Fatalf("expected 0 nudges while busy, got %d", st.Cells[0].Nudges)
 	}
 }
+
+func TestSharedTreeWarnsOncePerBeeAndCanBeDisabled(t *testing.T) {
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-b1"] = "working"
+	f.status["p-b2"] = "idle"
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+	cfg.applyDefaults()
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+			"b1":    {Bee: "b1", Agent: "p-b1", CWD: "/repo"},
+		},
+		Cells: []*Cell{{ID: 1, Title: "w", Bee: "b1", Status: CellRunning, Dispatched: t0}},
+	}
+	evs1 := Tick(f, cfg, st, t0.Add(time.Minute))
+	if len(evs1) != 1 || evs1[0].Type != "shared_tree" || !st.SharedTreeWarnedBees["b1"] {
+		t.Fatalf("expected shared_tree for b1, got evs=%+v warned=%v", evs1, st.SharedTreeWarnedBees)
+	}
+	// Adding b2 warns only for b2, and removing queen then re-adding does NOT re-warn b1 or b2.
+	st.Bees["b2"] = &Bee{Bee: "b2", Agent: "p-b2", CWD: "/repo"}
+	evs2 := Tick(f, cfg, st, t0.Add(2*time.Minute))
+	if len(evs2) != 1 || evs2[0].Type != "shared_tree" || strings.Contains(evs2[0].Msg, "b1") || !strings.Contains(evs2[0].Msg, "b2") {
+		t.Fatalf("expected shared_tree for b2 only, got %+v", evs2)
+	}
+	delete(st.Bees, "queen")
+	Tick(f, cfg, st, t0.Add(3*time.Minute))
+	st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", CWD: "/repo"}
+	evs3 := Tick(f, cfg, st, t0.Add(4*time.Minute))
+	if len(evs3) != 0 {
+		t.Fatalf("expected no repeat shared_tree after queen return, got %+v", evs3)
+	}
+
+	// guards.shared_tree: false disables all shared_tree warnings.
+	off := false
+	cfg.Guards.SharedTree = &off
+	st2 := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+			"b1":    {Bee: "b1", Agent: "p-b1", CWD: "/repo"},
+			"b2":    {Bee: "b2", Agent: "p-b2", CWD: "/repo"},
+		},
+	}
+	if warns := sharedTreeWarningsFromConfig(cfg, true); len(warns) != 0 {
+		t.Fatalf("expected no config warnings when disabled, got %v", warns)
+	}
+	if evs := Tick(f, cfg, st2, t0); len(evs) != 0 {
+		t.Fatalf("expected no shared_tree event when disabled, got %+v", evs)
+	}
+}

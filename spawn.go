@@ -324,6 +324,22 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 		}
 		// Agent is gone; respawn, reusing its comb if it still exists.
 	}
+	if bee == "queen" {
+		qName := c.Project + "-queen"
+		if info, err := h.AgentInfo(qName); err == nil {
+			if cur, ok := s.Bees["queen"]; ok && cur.Adopted && cur.Pane != "" && info.PaneID == cur.Pane {
+				cur.Agent = qName
+				if info.TabID != "" {
+					cur.Tab = info.TabID
+				}
+				if info.CWD != "" {
+					cur.CWD = info.CWD
+				}
+				return cur, false, nil
+			}
+			return nil, false, fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane", qName, info.PaneID)
+		}
+	}
 	ws, err := workspaceID(c)
 	if err != nil {
 		return nil, false, err

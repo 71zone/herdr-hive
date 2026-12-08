@@ -1,0 +1,19 @@
+name: keeper_no_queen_logs_and_survives
+description: When state has no queen bee, the keeper logs once, keeps running, and still completes cells.
+tags: [keeper, queen]
+must_not_trigger: [quota, nudge]
+no_queen: true
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: abc1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: abc1234, nudges: 0}
+  events: [dispatched, done, gate_pending]
+  keeper_log_contains: ["no queen bee in state"]

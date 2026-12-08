@@ -64,6 +64,9 @@ func (f *fakeHost) TabCreate(ws, cwd, label string, env []string) (string, strin
 func (f *fakeHost) TabClose(tab string) error { f.closed = append(f.closed, tab); return nil }
 
 func (f *fakeHost) AgentStart(name, kind, pane string, args []string) error {
+	if existing, ok := f.infos[name]; ok {
+		return fmt.Errorf("herdr agent start %s --kind %s --pane %s: agent_name_taken (pane_id=%s)", name, kind, pane, existing.PaneID)
+	}
 	if f.startFail > 0 {
 		f.startFail--
 		return fmt.Errorf("pane not at a prompt")
@@ -182,8 +185,15 @@ func (f *fakeHost) AgentInfo(target string) (*agentInfo, error) {
 }
 
 func (f *fakeHost) AgentRename(target, name string) error {
+	if existing, ok := f.infos[name]; ok && existing.PaneID != target {
+		return fmt.Errorf("herdr agent rename %s %s: agent_name_taken (pane_id=%s)", target, name, existing.PaneID)
+	}
 	f.renames = append(f.renames, target+"="+name)
 	f.status[name] = "working"
+	if a, ok := f.infos[target]; ok {
+		a.Agent = name
+		f.infos[name] = a
+	}
 	return nil
 }
 

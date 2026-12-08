@@ -207,3 +207,43 @@ func TestRealCombIncludesGitignoredChildRepo(t *testing.T) {
 		t.Fatalf("comb still there: %v", err)
 	}
 }
+
+func TestChildRepoAddedAfterDispatchCountsAsCommit(t *testing.T) {
+	root := t.TempDir()
+	cfg := &Config{Version: 1, Project: "p", Repo: root, Repos: []string{"auto"}}
+	cfg.applyDefaults()
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-parse HEAD"] = "main000"
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: root},
+			"dev":   {Bee: "dev", Agent: "p-dev", Harness: "omp", CWD: root}, // comb-less, Subs empty at spawn
+		},
+		Cells: []*Cell{{ID: 1, Title: "ui change", Bee: "dev", Status: CellTodo}},
+	}
+	Tick(f, cfg, st, t0)
+	if st.Cells[0].Status != CellRunning {
+		t.Fatalf("expected running, got %+v", st.Cells[0])
+	}
+	// Child repo appears after dispatch.
+	uiDir := filepath.Join(root, "ui-engine")
+	if err := os.MkdirAll(filepath.Join(uiDir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.status["p-dev"] = "working"
+	Tick(f, cfg, st, t0.Add(time.Second))
+	f.status["p-dev"] = "idle"
+	f.dirOut[root+"|rev-list --count main000..HEAD"] = "0"
+	f.dirOut[root+"|rev-parse --short HEAD"] = "main000"
+	f.dirOut[root+"|status --porcelain"] = ""
+	f.dirOut[uiDir+"|rev-list --count HEAD"] = "1"
+	f.dirOut[uiDir+"|rev-parse --short HEAD"] = "86993e6"
+	f.dirOut[uiDir+"|status --porcelain"] = ""
+	Tick(f, cfg, st, t0.Add(2*time.Second))
+	if st.Cells[0].Status != CellDone || st.Cells[0].Commit != "ui-engine:86993e6" {
+		t.Fatalf("expected done with ui-engine:86993e6, got %+v", st.Cells[0])
+	}
+}

@@ -1,0 +1,36 @@
+name: guard_shared_tree_disabled
+description: Setting guards.shared_tree to false suppresses shared_tree warnings and events.
+tags: [guards, shared_tree]
+config:
+  guards:
+    shared_tree: false
+bees:
+  b1:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+  b2:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+cells:
+  - id: 1
+    title: work in shared repo
+    bee: b1
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: idle}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1:
+        commits: 1
+        head: abc1234
+        dirty: false
+        files: [a.go]
+expect:
+  cells:
+    1: {status: done, commit: abc1234}
+  events: [dispatched, done, gate_pending]

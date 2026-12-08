@@ -63,7 +63,8 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.quiet_s` | `30` | Seconds of unchanged screen text required before sending a nudge (`0` disables). |
 | `guards.ask_after_s` | `10` | Seconds a bee must stay `agent_status=blocked` before emitting `ask_pending` and notifying the queen (`0` triggers immediately). |
 | `guards.ask_remind_min` | `10` | Minutes before sending one desktop reminder if a bee question stays unanswered (`0` disables). |
-| `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys | text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). |
+| `guards.shared_tree` | `true` | Warn once per bee when non-comb bees share a checkout (`false` disables). |
+| `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys \| text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). |
 
 > **Safety list:** Auto-answer rules never fire when the saved screen matches `(?i)permission|delete|force|credential|password|secret|token|api key|sudo|rm -rf`. Those questions always go to the queen. If no rule matches, `max_per_cell` is reached, or sending the answer fails to release the bee within 15s, the question stays pending for the queen.
 
@@ -84,7 +85,7 @@ guards:
 Run guards are also active by default in the keeper:
 - **Cancel lock**: cancelling a running cell (`hive cell cancel`) or finishing a cell records `HEAD`; for comb bees only (non-comb bees share the checkout with the queen and human, so `HEAD` moves there are skipped), if an idle comb bee moves `HEAD` later, `rogue_commit` is emitted, the queen is told once, and the bee's context gate is set to `pending` until `hive keep BEE`.
 - **Push detection & hook integrity**: `refs/remotes/*` are snapshotted at dispatch (offline `git for-each-ref`, no network) and compared while working and on done; any moved/created remote ref emits `push_detected` and blocks the cell. Missing push guards (`hive guard status`) tell the queen once.
-- **Shared-tree warning**: `hive up`, `hive bee add`, and the keeper warn (and emit one `shared_tree` event to the queen) if two bees without a comb share a repo or a bee without a comb shares the queen's checkout.
+- **Shared-tree warning**: `hive up`, `hive bee add`, and the keeper warn once per bee (persisted in state, emitting one `shared_tree` event to the queen) if two bees without a comb share a repo or a bee without a comb shares the queen's checkout. Set `guards.shared_tree: false` to disable.
 
 # Example
 

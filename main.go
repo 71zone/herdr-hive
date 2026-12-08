@@ -272,10 +272,8 @@ func cmdUp(args []string) error {
 			}
 			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
 		}
-		if stWarns := sharedTreeWarningsFromState(st); len(stWarns) > 0 {
-			joined := strings.Join(stWarns, "; ")
-			if joined != st.SharedTreeWarned {
-				st.SharedTreeWarned = joined
+		if cfg.SharedTreeEnabled() {
+			if joined := markSharedTreeWarned(st); joined != "" {
 				_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 					Time: time.Now().UTC(),
 					Type: "shared_tree",
@@ -486,7 +484,10 @@ func contextGateAct(h Host, st *State, name, mode string) error {
 		return err
 	}
 	if beeBusy(st, name) {
-		return fmt.Errorf("bee %q has a running cell", name)
+		if w.ContextGate == "" {
+			return fmt.Errorf("bee %q already has a running cell (its context gate is already cleared; wait for the cell to finish before running `hive %s`)", name, mode)
+		}
+		return fmt.Errorf("bee %q already has a running cell (cannot %s mid-cell; wait for it to finish, or run `hive cell cancel` first)", name, mode)
 	}
 	status, err := h.AgentStatus(w.Agent)
 	if err != nil {
@@ -764,9 +765,9 @@ func (l *globList) Set(v string) error {
 
 func cmdCellAdd(args []string) error {
 	c := newCommon("cell add")
-	to := c.fs.String("to", "", "")
-	specFile := c.fs.String("spec", "", "")
-	verifyCmd := c.fs.String("verify", "", "")
+	to := c.fs.String("to", "", "target bee name (required)")
+	specFile := c.fs.String("spec", "", "path to cell spec file")
+	verifyCmd := c.fs.String("verify", "", "shell command to run in the bee's comb root (or repo root for comb-less bees); relative paths resolve against it")
 	var allowGlobs, denyGlobs globList
 	c.fs.Var(&allowGlobs, "allow", "")
 	c.fs.Var(&denyGlobs, "deny", "")
@@ -845,7 +846,25 @@ func writeKeeperPID(project string, pid int) error {
 	return os.WriteFile(pidPath(project), []byte(strconv.Itoa(pid)), 0o644)
 }
 
-func cmdRun(args []string) error {
+func logKeeperLine(logPath, line string) {
+	if logPath == "" {
+		return
+	}
+	if errFi, err := os.Stderr.Stat(); err == nil {
+		if logFi, err := os.Stat(logPath); err == nil && os.SameFile(errFi, logFi) {
+			return // stderr is already keeper.log
+		}
+	}
+	_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = fmt.Fprintln(f, line)
+}
+
+func cmdRun(args []string) (retErr error) {
 	c := newCommon("keeper")
 	every := c.fs.Duration("every", 3*time.Second, "")
 	if _, err := c.parse(args); err != nil {
@@ -855,6 +874,14 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
+	logPath := keeperLogPath(cfg.Project)
+	defer func() {
+		if retErr != nil {
+			msg := fmt.Sprintf("hive keeper: exiting: %v", retErr)
+			fmt.Fprintln(os.Stderr, msg)
+			logKeeperLine(logPath, msg)
+		}
+	}()
 	if err := writeKeeperPID(cfg.Project, os.Getpid()); err != nil {
 		return err
 	}
@@ -887,6 +914,9 @@ func cmdRun(args []string) error {
 		}
 		select {
 		case <-sig:
+			msg := "hive keeper: stopped (signal)"
+			fmt.Fprintln(os.Stderr, msg)
+			logKeeperLine(logPath, msg)
 			return nil
 		case <-tick.C:
 		}
@@ -894,13 +924,14 @@ func cmdRun(args []string) error {
 }
 
 type keeper struct {
-	h       Host
-	path    string
-	cfg     *Config
-	events  string
-	log     io.Writer
-	out     io.Writer
-	lastErr string
+	h            Host
+	path         string
+	cfg          *Config
+	events       string
+	log          io.Writer
+	out          io.Writer
+	lastErr      string
+	lastQueenErr string
 }
 
 // pass reloads the config, runs one Tick under the state lock, and records
@@ -918,12 +949,21 @@ func (k *keeper) pass(now time.Time) error {
 		k.lastErr = ""
 	}
 	var evs []Event
+	var queenIssue string
 	err := Mutate(k.cfg.Project, k.path, false, func(st *State) error {
-		evs = Tick(k.h, k.cfg, st, now)
+		evs, queenIssue = tickPass(k.h, k.cfg, st, now)
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	if queenIssue != "" {
+		if queenIssue != k.lastQueenErr {
+			k.lastQueenErr = queenIssue
+			fmt.Fprintf(k.log, "hive keeper: %s\n", queenIssue)
+		}
+	} else {
+		k.lastQueenErr = ""
 	}
 	if err := appendEvents(k.events, evs); err != nil {
 		return err

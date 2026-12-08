@@ -19,6 +19,8 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 - `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 5 seconds for `keeper.pid` to appear with a live process.
 - Only one keeper runs per project. A second `hive keeper` fails with the pid of the first.
 - `hive down` sends SIGTERM to the pid. Ctrl+C stops a foreground run.
+- Every exit (error such as `project is not up`, or signal) writes its reason to `keeper.log` and stderr.
+- If the queen entry is missing or her pane is gone, the keeper logs once per cause, stays running, and queues queen notices in state until the queen returns.
 - The keeper does not restart by itself after a reboot. Run `hive up` again.
 
 # What it does each pass

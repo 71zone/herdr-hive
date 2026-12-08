@@ -119,8 +119,10 @@ type State struct {
 	NextDecisionID   int            `json:"next_decision_id"`
 	Questions        []*BeeQuestion `json:"questions,omitempty"`
 	NextQuestionID   int            `json:"next_question_id,omitempty"`
-	HarvestSeen      time.Time      `json:"harvest_seen,omitempty"`
-	SharedTreeWarned string         `json:"shared_tree_warned,omitempty"`
+	HarvestSeen          time.Time       `json:"harvest_seen,omitempty"`
+	SharedTreeWarned     string          `json:"shared_tree_warned,omitempty"`
+	SharedTreeWarnedBees map[string]bool `json:"shared_tree_warned_bees,omitempty"`
+	QueenQueue           []string        `json:"queen_queue,omitempty"`
 }
 
 func stateRoot() string {

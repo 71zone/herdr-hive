@@ -1,0 +1,25 @@
+name: adopt_up_keeper_notifies_queen
+description: Adopting a pane already named <project>-queen, running up (reusing it), and ticking the keeper notifies the adopted queen on done and gate_pending.
+tags: [adopt, keeper, queen]
+must_not_trigger: [quota, nudge]
+adopt: true
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: abc1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: abc1234, nudges: 0}
+  events: [dispatched, done, gate_pending]
+  context_gate: {dev: pending}
+  prompts:
+    - bee: queen
+      contains: ["cell #1 done", "hive compact dev"]

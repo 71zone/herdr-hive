@@ -27,6 +27,8 @@ type EvalCase struct {
 	Tags           []string           `yaml:"tags,omitempty"`
 	Config         EvalConfig         `yaml:"config,omitempty"`
 	Bees           map[string]EvalBee `yaml:"bees,omitempty"`
+	NoQueen        bool               `yaml:"no_queen,omitempty"`
+	Adopt          bool               `yaml:"adopt,omitempty"`
 	Cells          []EvalCell         `yaml:"cells,omitempty"`
 	FaultTick      int                `yaml:"fault_tick,omitempty"`
 	FaultCell      int                `yaml:"fault_cell,omitempty"`
@@ -127,8 +129,9 @@ type EvalExpect struct {
 	Exhausted   map[string]bool        `yaml:"exhausted,omitempty"`
 	ContextGate map[string]string      `yaml:"context_gate,omitempty"`
 	BeeState    map[string]string      `yaml:"bee_state,omitempty"`
-	Prompts     []EvalPromptExpect     `yaml:"prompts,omitempty"`
-	SentKeys    map[string][]string    `yaml:"sent_keys,omitempty"`
+	Prompts           []EvalPromptExpect     `yaml:"prompts,omitempty"`
+	SentKeys          map[string][]string    `yaml:"sent_keys,omitempty"`
+	KeeperLogContains []string               `yaml:"keeper_log_contains,omitempty"`
 }
 
 type EvalCellExpect struct {
@@ -325,7 +328,19 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	f := newFake()
 	f.screens = map[string]string{}
 	f.gitOut["rev-parse HEAD"] = "base111"
-	f.status["eval-queen"] = "idle"
+	if !c.NoQueen {
+		f.status["eval-queen"] = "idle"
+	}
+	if c.Adopt {
+		info := &agentInfo{Agent: "eval-queen", Status: "idle", PaneID: "w1:p1", TabID: "w1:t1", CWD: repoDir, WorkspaceID: "w1"}
+		info.AgentSession.Agent = cfg.Queen.Harness
+		f.infos = map[string]*agentInfo{"w1:p1": info, "eval-queen": info}
+		f.gitOut["rev-parse --show-toplevel"] = repoDir
+		if _, err := adopt(f, adoptOpts{Pane: "w1:p1", ConfigPath: cfgPath}); err != nil {
+			return fail("adopt: %v", err)
+		}
+		f.status["eval-queen"] = "idle"
+	}
 	stayBlocked := map[string]bool{}
 	f.sendKeyFn = func(name string, keys ...string) error {
 		if stayBlocked[name] {
@@ -340,7 +355,18 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
 	if err := Mutate(cfg.Project, cfgPath, true, func(st *State) error {
-		st.Bees["queen"] = &Bee{Bee: "queen", Agent: "eval-queen", Harness: cfg.Queen.Harness, CWD: cfg.Repo}
+		if !c.NoQueen && !c.Adopt {
+			st.Bees["queen"] = &Bee{Bee: "queen", Agent: "eval-queen", Harness: cfg.Queen.Harness, CWD: cfg.Repo}
+		}
+		if c.Adopt {
+			w, started, err := Spawn(f, cfg, st, "queen")
+			if err != nil {
+				return fmt.Errorf("up after adopt: %w", err)
+			}
+			if started || w == nil || !w.Adopted {
+				return fmt.Errorf("expected adopted queen reuse, got started=%v w=%+v", started, w)
+			}
+		}
 		if len(c.Bees) > 0 {
 			for name, eb := range c.Bees {
 				harness := eb.Harness
@@ -817,6 +843,18 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		}
 		if !slices.Equal(got, want) {
 			res.Errors = append(res.Errors, fmt.Sprintf("bee %q sent_keys=%v, want %v", bee, got, want))
+		}
+	}
+
+	for _, sub := range c.Expect.KeeperLogContains {
+		if !strings.Contains(logBuf.String(), sub) {
+			res.Errors = append(res.Errors, fmt.Sprintf("keeper log %q missing %q", logBuf.String(), sub))
+		}
+	}
+
+	for _, sub := range c.Expect.KeeperLogContains {
+		if !strings.Contains(logBuf.String(), sub) {
+			res.Errors = append(res.Errors, fmt.Sprintf("keeper log %q missing %q", logBuf.String(), sub))
 		}
 	}
 

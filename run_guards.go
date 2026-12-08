@@ -76,12 +76,6 @@ func recordBeeIdleHEAD(h Host, w *Bee) {
 	}
 }
 
-func (k *tick) tellQueen(msg string) {
-	if q, ok := k.st.Bees["queen"]; ok {
-		k.h.AgentPrompt(q.Agent, msg)
-	}
-}
-
 // checkCancelLock verifies that idle comb bees (no running cell) have not
 // moved HEAD since their last-done or cancelled commit. Bees without a comb
 // share a checkout with the queen/human, so HEAD moves there are skipped.
@@ -300,7 +294,7 @@ func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {
 }
 
 func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
-	if cfg == nil {
+	if cfg == nil || !cfg.SharedTreeEnabled() {
 		return nil
 	}
 	var noComb []string
@@ -330,8 +324,13 @@ func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
 }
 
 func sharedTreeWarningsFromState(st *State) []string {
+	_, warns := sharedTreeStateWarns(st, false)
+	return warns
+}
+
+func sharedTreeStateWarns(st *State, onlyUnwarned bool) (bees []string, warns []string) {
 	if st == nil {
-		return nil
+		return nil, nil
 	}
 	names := make([]string, 0, len(st.Bees))
 	for n := range st.Bees {
@@ -347,10 +346,13 @@ func sharedTreeWarningsFromState(st *State) []string {
 		if w == nil || w.Comb != "" {
 			continue
 		}
+		if onlyUnwarned && st.SharedTreeWarnedBees[n] {
+			continue
+		}
 		key := resolvePathKey(w.CWD)
 		byRepo[key] = append(byRepo[key], n)
 	}
-	var warns []string
+	seenBee := map[string]bool{}
 	repoKeys := make([]string, 0, len(byRepo))
 	for k := range byRepo {
 		repoKeys = append(repoKeys, k)
@@ -359,6 +361,12 @@ func sharedTreeWarningsFromState(st *State) []string {
 	for _, rk := range repoKeys {
 		if len(byRepo[rk]) >= 2 {
 			warns = append(warns, fmt.Sprintf("bees %s have no comb and share repo %s", strings.Join(byRepo[rk], ", "), st.Bees[byRepo[rk][0]].CWD))
+			for _, b := range byRepo[rk] {
+				if !seenBee[b] {
+					seenBee[b] = true
+					bees = append(bees, b)
+				}
+			}
 		}
 	}
 	if q, ok := st.Bees["queen"]; ok && q != nil {
@@ -369,28 +377,50 @@ func sharedTreeWarningsFromState(st *State) []string {
 			if w == nil || w.Comb != "" {
 				continue
 			}
+			if onlyUnwarned && st.SharedTreeWarnedBees[n] {
+				continue
+			}
 			if resolvePathKey(w.CWD) == qKey {
 				withQueen = append(withQueen, n)
 			}
 		}
 		if len(withQueen) > 0 {
 			warns = append(warns, fmt.Sprintf("bee(s) %s without a comb share checkout %s with queen", strings.Join(withQueen, ", "), q.CWD))
+			for _, b := range withQueen {
+				if !seenBee[b] {
+					seenBee[b] = true
+					bees = append(bees, b)
+				}
+			}
 		}
 	}
-	return warns
+	return bees, warns
+}
+
+func markSharedTreeWarned(st *State) string {
+	bees, warns := sharedTreeStateWarns(st, true)
+	if len(warns) == 0 {
+		return ""
+	}
+	if st.SharedTreeWarnedBees == nil {
+		st.SharedTreeWarnedBees = map[string]bool{}
+	}
+	for _, b := range bees {
+		st.SharedTreeWarnedBees[b] = true
+	}
+	joined := strings.Join(warns, "; ")
+	st.SharedTreeWarned = joined
+	return joined
 }
 
 func (k *tick) checkSharedTree() {
-	warns := sharedTreeWarningsFromState(k.st)
-	joined := strings.Join(warns, "; ")
+	if k.cfg != nil && !k.cfg.SharedTreeEnabled() {
+		return
+	}
+	joined := markSharedTreeWarned(k.st)
 	if joined == "" {
-		k.st.SharedTreeWarned = ""
 		return
 	}
-	if joined == k.st.SharedTreeWarned {
-		return
-	}
-	k.st.SharedTreeWarned = joined
 	k.emit(nil, "shared_tree", joined)
 	k.tellQueen("[hive] shared_tree warning: " + joined)
 }

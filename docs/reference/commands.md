@@ -28,12 +28,12 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 
 | Command | Effect |
 |---|---|
-| `up` | Start the queen and every non-dormant bee, and the [keeper](/concepts/keeper.md). |
+| `up` | Start the queen (or reuse an adopted queen) and every non-dormant bee, and the [keeper](/concepts/keeper.md). If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
 | `spawn BEE` | Start one bee, also a dormant one. |
 | `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked). |
-| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate. |
-| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate. |
-| `keep BEE` | Leave an idle bee's context as-is and clear its context gate. |
+| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). |
+| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). |
+| `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). |
 | `status` | Bees and cells. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
 | `answer BEE (TEXT \| --decision ID \| --keys KEY...)` | Answer a bee waiting on a prompt (`asking` in `hive status`), directly with text, with the chosen option of a `hive decide` decision, or with raw herdr key names (`--keys`) without Escape or typed text. |
@@ -47,7 +47,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 
 | Command | Effect |
 |---|---|
-| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]` | Queue a [cell](/concepts/cell.md). |
+| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]` | Queue a [cell](/concepts/cell.md). `--verify` runs in the bee's comb root (or the repo root for comb-less bees); relative paths resolve against it. |
 | `cell cancel ID [--note TEXT]` | Cancel a queued, running, or blocked cell (records `HEAD` on running cells for the comb-only cancel lock). |
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |

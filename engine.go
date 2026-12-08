@@ -59,18 +59,25 @@ func beeBusy(st *State, bee string) bool {
 
 // tick carries what one pass over the cells needs.
 type tick struct {
-	h   Host
-	cfg *Config
-	st  *State
-	now time.Time
-	evs []Event
+	h          Host
+	cfg        *Config
+	st         *State
+	now        time.Time
+	evs        []Event
+	queenIssue string
 }
 
 // Tick advances every cell one step. It mutates st; the caller saves it. The
 // queen and the desktop are told (best effort) about done, blocked and
 // swarm events.
 func Tick(h Host, cfg *Config, st *State, now time.Time) []Event {
+	evs, _ := tickPass(h, cfg, st, now)
+	return evs
+}
+
+func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k := &tick{h: h, cfg: cfg, st: st, now: now}
+	k.checkQueen()
 	k.checkSharedTree()
 	k.checkCancelLock()
 	for _, t := range st.Cells {
@@ -81,7 +88,47 @@ func Tick(h Host, cfg *Config, st *State, now time.Time) []Event {
 			k.check(t)
 		}
 	}
-	return k.evs
+	return k.evs, k.queenIssue
+}
+
+func (k *tick) checkQueen() {
+	q, ok := k.st.Bees["queen"]
+	if !ok || q == nil {
+		k.queenIssue = "no queen bee in state; queen notices queued (run `hive adopt` or `hive up`)"
+		return
+	}
+	if _, err := k.h.AgentStatus(q.Agent); err != nil {
+		k.queenIssue = fmt.Sprintf("queen %s is gone (%v); keeper staying alive and queuing notices", q.Agent, err)
+		return
+	}
+	if len(k.st.QueenQueue) > 0 {
+		var remaining []string
+		for i, msg := range k.st.QueenQueue {
+			if err := k.h.AgentPrompt(q.Agent, msg); err != nil {
+				remaining = append(remaining, k.st.QueenQueue[i:]...)
+				k.queenIssue = fmt.Sprintf("queen %s unreachable (%v); notices queued", q.Agent, err)
+				break
+			}
+		}
+		k.st.QueenQueue = remaining
+	}
+}
+
+func (k *tick) tellQueen(msg string) {
+	q, ok := k.st.Bees["queen"]
+	if !ok || q == nil {
+		k.st.QueenQueue = append(k.st.QueenQueue, msg)
+		k.queenIssue = "no queen bee in state; queen notices queued (run `hive adopt` or `hive up`)"
+		return
+	}
+	if len(k.st.QueenQueue) > 0 {
+		k.st.QueenQueue = append(k.st.QueenQueue, msg)
+		return
+	}
+	if err := k.h.AgentPrompt(q.Agent, msg); err != nil {
+		k.st.QueenQueue = append(k.st.QueenQueue, msg)
+		k.queenIssue = fmt.Sprintf("queen %s unreachable (%v); notices queued", q.Agent, err)
+	}
 }
 
 func (k *tick) emit(t *Cell, typ, msg string) {
@@ -93,9 +140,7 @@ func (k *tick) emit(t *Cell, typ, msg string) {
 	}
 	k.evs = append(k.evs, e)
 	if typ == "done" || typ == "blocked" || typ == "swarm" {
-		if o, ok := k.st.Bees["queen"]; ok {
-			k.h.AgentPrompt(o.Agent, label+": "+msg)
-		}
+		k.tellQueen(label + ": " + msg)
 	}
 }
 
@@ -117,10 +162,8 @@ func (k *tick) emitDone(t *Cell, sha string) {
 		e.DurationS = &d
 	}
 	k.evs = append(k.evs, e)
-	if o, ok := k.st.Bees["queen"]; ok {
-		label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
-		k.h.AgentPrompt(o.Agent, label+": "+e.Msg)
-	}
+	label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
+	k.tellQueen(label + ": " + e.Msg)
 }
 
 func (k *tick) block(t *Cell, why string) {
@@ -155,6 +198,11 @@ func (k *tick) dispatch(t *Cell) {
 	}
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t)); err != nil {
 		return // retry next tick
+	}
+	if k.cfg != nil && w.Comb == "" {
+		if subs, err := k.cfg.SubRepos(); err == nil {
+			w.Subs = subs
+		}
 	}
 	t.SubBases = nil
 	for _, r := range w.Subs {
@@ -331,10 +379,6 @@ func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {
 }
 
 func (k *tick) promptQueenContextGate(w *Bee, done *Cell) {
-	q, ok := k.st.Bees["queen"]
-	if !ok {
-		return
-	}
 	var next *Cell
 	for _, c := range k.st.Cells {
 		if c.Bee == w.Bee && c.Status == CellTodo {
@@ -360,7 +404,7 @@ func (k *tick) promptQueenContextGate(w *Bee, done *Cell) {
 			w.Bee, done.ID, next.ID, w.Bee, w.Bee, w.Bee, w.Bee,
 		)
 	}
-	k.h.AgentPrompt(q.Agent, msg)
+	k.tellQueen(msg)
 }
 
 // outOfQuota reads the bee's screen. On a hit it marks the bee exhausted
@@ -415,9 +459,7 @@ func (k *tick) swarm(bee, why string) {
 	msg := fmt.Sprintf("%s is %s; its cells go to %s", bee, why, to)
 	e := Event{Time: k.now, Type: "swarm", From: bee, To: to, Msg: msg}
 	k.evs = append(k.evs, e)
-	if o, ok := k.st.Bees["queen"]; ok {
-		k.h.AgentPrompt(o.Agent, "[hive] swarm: "+msg)
-	}
+	k.tellQueen("[hive] swarm: " + msg)
 	k.h.Notify("hive: swarm to "+to, msg)
 }
 
@@ -447,14 +489,22 @@ func (k *tick) reserveFor(bee string) (string, error) {
 // commit and a clean tree; at least one repo must be touched. It returns the
 // problem text ("" when fine) and the commit ids.
 func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []string, err error) {
+	subs := append([]string(nil), w.Subs...)
+	if k.cfg != nil && w.Comb == "" {
+		if cfgSubs, err := k.cfg.SubRepos(); err == nil {
+			for _, cs := range cfgSubs {
+				if !contains(subs, cs) {
+					subs = append(subs, cs)
+				}
+			}
+			w.Subs = subs
+		}
+	}
 	var problems, ids []string
-	for _, rel := range append([]string{""}, w.Subs...) {
+	for _, rel := range append([]string{""}, subs...) {
 		dir, base := w.CWD, t.Base
 		if rel != "" {
-			var ok bool
-			if base, ok = t.SubBases[rel]; !ok {
-				continue // the cell started before this child repo was known
-			}
+			base = t.SubBases[rel] // "" if child repo was added/created after dispatch
 			dir = filepath.Join(w.CWD, rel)
 		}
 		commits, head, dirty, err := verify(k.h, dir, base)

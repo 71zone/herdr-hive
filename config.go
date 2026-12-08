@@ -76,6 +76,7 @@ type Guards struct {
 	AskAfterS      *int                `yaml:"ask_after_s,omitempty"`
 	AskRemindMin   *int                `yaml:"ask_remind_min,omitempty"`
 	AutoAnswers    []AutoAnswerRule    `yaml:"auto_answers,omitempty"`
+	SharedTree     *bool               `yaml:"shared_tree,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -131,6 +132,13 @@ func (c *Config) AskRemind() time.Duration {
 		return 0
 	}
 	return time.Duration(m) * time.Minute
+}
+
+func (c *Config) SharedTreeEnabled() bool {
+	if c != nil && c.Guards.SharedTree != nil {
+		return *c.Guards.SharedTree
+	}
+	return true
 }
 
 func (c *Config) VerifyTimeout() time.Duration {

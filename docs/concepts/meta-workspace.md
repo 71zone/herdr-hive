@@ -26,7 +26,7 @@ Set `repos` in [hive.yaml](/reference/hive-yaml.md):
 Effects:
 - [Comb](/concepts/comb.md) creation adds a worktree per child on the same branch name.
 - A bee without a comb works in the real directories; hive still tracks the children.
-- A [cell](/concepts/cell.md) must end in one commit in each repo it touched. There is no shared commit across repos, because git has none.
+- A [cell](/concepts/cell.md) must end in one commit in each repo it touched. A commit in any configured child repo counts as the cell's commit regardless of when the child repo was added or discovered (for comb-less bees, `repos: [auto]` is re-checked on dispatch and verify). There is no shared commit across repos, because git has none.
 - `hive status` counts dirty files in children too.
 - `hive adopt` writes `repos: [auto]` when it finds child repos. [^config]
 
