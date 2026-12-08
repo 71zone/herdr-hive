@@ -16,7 +16,7 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 
 # Start and stop
 
-- `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 3 seconds for `keeper.pid` to appear.
+- `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 5 seconds for `keeper.pid` to appear with a live process.
 - Only one keeper runs per project. A second `hive keeper` fails with the pid of the first.
 - `hive down` sends SIGTERM to the pid. Ctrl+C stops a foreground run.
 - The keeper does not restart by itself after a reboot. Run `hive up` again.

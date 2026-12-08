@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -218,6 +219,59 @@ func TestEnsureKeeperFailsWhenKeeperNeverStarts(t *testing.T) {
 	wantLog := keeperLogPath(cfg.Project)
 	if !strings.Contains(err.Error(), "keeper did not start") || !strings.Contains(err.Error(), wantLog) {
 		t.Fatalf("unexpected error: %v (want 'keeper did not start' and %q)", err, wantLog)
+	}
+}
+
+func deadPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.list=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("spawn exited helper: %v", err)
+	}
+	return cmd.Process.Pid
+}
+
+func TestEnsureKeeperIgnoresStalePID(t *testing.T) {
+	prev := keeperStartWait
+	defer func() { keeperStartWait = prev }()
+	keeperStartWait = 120 * time.Millisecond
+
+	cfg := testCfg(t)
+	stale := deadPID(t)
+	if err := os.MkdirAll(projectDir(cfg.Project), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pidPath(cfg.Project), []byte(itoa(stale)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	f := newFake()
+	err := ensureKeeper(f, cfg, "/x/hive.yaml")
+	if err == nil {
+		t.Fatal("expected error when only a stale pid file exists and daemon never writes a live pid")
+	}
+	if len(f.daemons) != 1 {
+		t.Fatalf("expected Daemon to be started despite stale pid file, got %d", len(f.daemons))
+	}
+}
+
+func TestWriteKeeperPID(t *testing.T) {
+	cfg := testCfg(t)
+	stale := deadPID(t)
+	if err := os.MkdirAll(projectDir(cfg.Project), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pidPath(cfg.Project), []byte(itoa(stale)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeKeeperPID(cfg.Project, os.Getpid()); err != nil {
+		t.Fatalf("writeKeeperPID should overwrite stale pid: %v", err)
+	}
+	if got := keeperPID(cfg.Project); got != os.Getpid() {
+		t.Fatalf("keeperPID=%d, want %d", got, os.Getpid())
+	}
+	if err := writeKeeperPID(cfg.Project, os.Getpid()+1); err == nil {
+		t.Fatal("expected error when a live keeper pid already exists")
 	}
 }
 

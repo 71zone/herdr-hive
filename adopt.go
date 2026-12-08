@@ -87,9 +87,12 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 			Bee: "queen", Agent: agent, Harness: kind,
 			Pane: info.PaneID, Tab: info.TabID, CWD: info.CWD, Started: time.Now().UTC(), Adopted: true,
 		}
-		return ensureKeeper(h, cfg, path)
+		return nil
 	})
 	if err != nil {
+		return "", err
+	}
+	if err := ensureKeeper(h, cfg, path); err != nil {
 		return "", err
 	}
 	fmt.Printf("queen: this session (%s, pane %s), project %s\n", kind, info.PaneID, cfg.Project)

@@ -251,7 +251,7 @@ func cmdUp(args []string) error {
 		}
 	}
 	sort.Strings(names)
-	return Mutate(cfg.Project, path, true, func(st *State) error {
+	if err := Mutate(cfg.Project, path, true, func(st *State) error {
 		for _, bee := range append([]string{"queen"}, names...) {
 			w, started, err := Spawn(realHost{}, cfg, st, bee)
 			if err != nil {
@@ -280,8 +280,11 @@ func cmdUp(args []string) error {
 				}
 			}
 		}
-		return ensureKeeper(realHost{}, cfg, path)
-	})
+		return nil
+	}); err != nil {
+		return err
+	}
+	return ensureKeeper(realHost{}, cfg, path)
 }
 
 func cmdSpawn(args []string) error {
@@ -824,6 +827,18 @@ func cmdCellAdd(args []string) error {
 	})
 }
 
+func writeKeeperPID(project string, pid int) error {
+	unlock, err := lockProject(project)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if existing := keeperPID(project); existing != 0 {
+		return fmt.Errorf("a keeper is already running for %s (pid %d)", project, existing)
+	}
+	return os.WriteFile(pidPath(project), []byte(strconv.Itoa(pid)), 0o644)
+}
+
 func cmdRun(args []string) error {
 	c := newCommon("keeper")
 	every := c.fs.Duration("every", 3*time.Second, "")
@@ -834,6 +849,10 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := writeKeeperPID(cfg.Project, os.Getpid()); err != nil {
+		return err
+	}
+	defer os.Remove(pidPath(cfg.Project))
 	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
 		for _, w := range warns {
 			fmt.Fprintln(os.Stderr, w)
@@ -842,13 +861,6 @@ func cmdRun(args []string) error {
 	for _, w := range sharedTreeWarningsFromConfig(cfg, true) {
 		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
 	}
-	if pid := keeperPID(cfg.Project); pid != 0 {
-		return fmt.Errorf("a keeper is already running for %s (pid %d)", cfg.Project, pid)
-	}
-	if err := os.WriteFile(pidPath(cfg.Project), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
-		return err
-	}
-	defer os.Remove(pidPath(cfg.Project))
 	events := filepath.Join(projectDir(cfg.Project), "events.jsonl")
 	k := &keeper{
 		h:      realHost{},
