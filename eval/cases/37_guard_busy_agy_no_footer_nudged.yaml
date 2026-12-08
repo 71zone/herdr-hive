@@ -1,0 +1,45 @@
+name: guard_busy_agy_no_footer_nudged
+description: agy bee without a busy footer and with a quiet screen is still nudged and blocked when no commit exists.
+tags: [guards, busy, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: idle without commit or busy footer
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screen_files: {dev: agy/idle.txt}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 4
+    advance: 35s
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: working}
+  - tick: 6
+    status: {dev: idle}
+    screen_files: {dev: agy/idle.txt}
+  - tick: 7
+    advance: 35s
+    status: {dev: idle}
+  - tick: 8
+    status: {dev: working}
+  - tick: 9
+    status: {dev: idle}
+    screen_files: {dev: agy/idle.txt}
+  - tick: 10
+    advance: 35s
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: blocked, nudges: 2, note_contains: "after 2 reminders"}
+  events: [dispatched, nudged, nudged, blocked]

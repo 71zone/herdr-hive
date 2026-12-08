@@ -160,27 +160,38 @@ func (k *tick) checkCellTimeout(w *Bee, t *Cell) bool {
 	return false
 }
 
-func (k *tick) checkStall(w *Bee, t *Cell) {
-	stall := k.cfg.StallTimeout()
-	if stall <= 0 {
-		return
-	}
+// sampleScreen reads the tail of the bee's screen, updates LastScreen /
+// LastScreenAt, and triggers the stall notice when unchanged >= stall_min.
+func (k *tick) sampleScreen(w *Bee, t *Cell) string {
 	screen, err := k.h.AgentRead(w.Agent, screenLines)
 	if err != nil || strings.TrimSpace(screen) == "" {
-		return
+		return ""
 	}
 	if t.LastScreen == "" || screen != t.LastScreen {
 		t.LastScreen = screen
 		t.LastScreenAt = k.now
 		t.StallWarned = false
-		return
+		return screen
 	}
-	if !t.LastScreenAt.IsZero() && k.now.Sub(t.LastScreenAt) >= stall && !t.StallWarned {
+	if stall := k.cfg.StallTimeout(); stall > 0 && !t.LastScreenAt.IsZero() && k.now.Sub(t.LastScreenAt) >= stall && !t.StallWarned {
 		t.StallWarned = true
 		msg := fmt.Sprintf("bee %s stalled on cell #%d (screen unchanged for %dm)", w.Bee, t.ID, int(stall.Minutes()))
 		k.emit(t, "stall", msg)
 		k.tellQueen("[hive] " + msg)
 	}
+	return screen
+}
+
+func (k *tick) checkStall(w *Bee, t *Cell) {
+	k.sampleScreen(w, t)
+}
+
+func (k *tick) screenQuiet(t *Cell) bool {
+	quiet := k.cfg.QuietTimeout()
+	if quiet <= 0 || t.LastScreenAt.IsZero() {
+		return true
+	}
+	return k.now.Sub(t.LastScreenAt) >= quiet
 }
 
 func snapshotRemoteRefs(h Host, dir string) (map[string]string, error) {

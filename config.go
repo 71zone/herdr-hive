@@ -36,6 +36,7 @@ const (
 	defaultMaxFileMB      = 5.0
 	defaultCellTimeoutMin = 30
 	defaultStallMin       = 10
+	defaultQuietS         = 30
 )
 
 var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
@@ -49,8 +50,10 @@ type Guards struct {
 	MaxFileMB      *float64 `yaml:"max_file_mb,omitempty"`
 	Secrets        *bool    `yaml:"secrets,omitempty"`
 	SecretAllow    []string `yaml:"secret_allow,omitempty"`
-	CellTimeoutMin *int     `yaml:"cell_timeout_min,omitempty"`
-	StallMin       *int     `yaml:"stall_min,omitempty"`
+	CellTimeoutMin *int                `yaml:"cell_timeout_min,omitempty"`
+	StallMin       *int                `yaml:"stall_min,omitempty"`
+	Busy           map[string][]string `yaml:"busy,omitempty"`
+	QuietS         *int                `yaml:"quiet_s,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -73,6 +76,17 @@ func (c *Config) StallTimeout() time.Duration {
 		return 0
 	}
 	return time.Duration(m) * time.Minute
+}
+
+func (c *Config) QuietTimeout() time.Duration {
+	s := defaultQuietS
+	if c != nil && c.Guards.QuietS != nil {
+		s = *c.Guards.QuietS
+	}
+	if s <= 0 {
+		return 0
+	}
+	return time.Duration(s) * time.Second
 }
 
 func (c *Config) VerifyTimeout() time.Duration {
@@ -291,6 +305,19 @@ func (c *Config) Validate() error {
 	if c.Guards.StallMin != nil && *c.Guards.StallMin < 0 {
 		add("guards.stall_min: must be >= 0, got %d", *c.Guards.StallMin)
 	}
+	if c.Guards.QuietS != nil && *c.Guards.QuietS < 0 {
+		add("guards.quiet_s: must be >= 0, got %d", *c.Guards.QuietS)
+	}
+	for h, pats := range c.Guards.Busy {
+		if !contains(harnesses, h) {
+			add("guards.busy.%s: must be one of %v", h, harnesses)
+		}
+		for _, p := range pats {
+			if _, err := regexp.Compile(p); err != nil {
+				add("guards.busy.%s: bad regex %q: %v", h, p, err)
+			}
+		}
+	}
 	for _, g := range c.Guards.Allow {
 		if err := validateGlob(g); err != nil {
 			add("guards.allow: bad glob %q: %v", g, err)
@@ -383,6 +410,33 @@ var (
 	resetsRe       = regexp.MustCompile(`(?i)(?:resets? in|reset after|try again in)\s+(~?\w+(?: (?:min(?:ute)?s?|hours?|days?))?)`)
 	numberedLineRe = regexp.MustCompile(`^\d+\s+[+|:-]\s`)
 )
+
+var defaultBusy = map[string][]string{
+	"agy": {`(?i)\b\d+ task\(s\)`},
+	// omp: [unverified: no omp busy indicator captured]
+}
+
+// ScreenBusy reports whether the filtered tail of the bee's screen matches a
+// per-harness busy indicator (such as a running background task).
+func (c *Config) ScreenBusy(harness, screen string) bool {
+	filtered := filterQuotaLines(screen)
+	if filtered == "" {
+		return false
+	}
+	pats := append([]string{}, defaultBusy[harness]...)
+	if c != nil {
+		pats = append(pats, c.Guards.Busy[harness]...)
+	}
+	for _, p := range pats {
+		if p == "" {
+			continue
+		}
+		if re, err := regexp.Compile(p); err == nil && re.MatchString(filtered) {
+			return true
+		}
+	}
+	return false
+}
 
 // QuotaHit reports whether screen text shows the harness is out of quota, and
 // how long until the quota resets when the screen says so.

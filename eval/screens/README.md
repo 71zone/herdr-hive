@@ -8,6 +8,7 @@ Recorded and labeled terminal screen fixtures for quota and nudge detector tests
 |---|---|---|---|---|
 | `agy/idle.txt` | `agy` | `idle` | Captured from `filmmaker` via `hive read filmmaker -n 40` | verified |
 | `agy/quota.txt` | `agy` | `quota` | Labeled hand-written sample from `config.go` / `quota_test.go` (copied from a real `agy` quota screen) | verified |
+| `agy/working_bgtask.txt` | `agy` | `working_bgtask` | Copied from a real `agy` screen with a running background command and sanitized | verified |
 | `omp/idle.txt` | `omp` | `idle` | Captured from `implementer` via `hive read implementer -n 40` | verified |
 | `omp/quota.txt` | `omp` | `quota` | Synthetic sample matching `defaultQuota["omp"]` | `[unverified: no real omp quota screen captured]` |
 

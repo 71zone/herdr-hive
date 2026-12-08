@@ -1,0 +1,35 @@
+name: guard_busy_timeout_blocked
+description: Bee staying busy forever with an agy busy footer emits zero nudges and is still blocked by cell_timeout_min.
+tags: [guards, busy, timeout, fault]
+fault_tick: 3
+fault_cell: 1
+must_not_trigger: [nudge]
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+  guards:
+    cell_timeout_min: 10
+cells:
+  - id: 1
+    title: stuck background task
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screen_files: {dev: agy/working_bgtask.txt}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 4
+    advance: 8m30s
+    status: {dev: idle}
+  - tick: 5
+    advance: 2m
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: blocked, nudges: 0, note_contains: "timed out"}
+  events: [dispatched, busy, timeout_warning, blocked]

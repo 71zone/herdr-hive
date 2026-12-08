@@ -1,0 +1,47 @@
+name: guard_quiet_screen_nudged
+description: Quiet non-busy screen nudges twice after quiet_s of silence and blocks on the third check.
+tags: [guards, quiet, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    quiet_s: 30
+cells:
+  - id: 1
+    title: silent uncommitted bee
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screens: {dev: "omp> "}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 4
+    advance: 35s
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: working}
+  - tick: 6
+    status: {dev: idle}
+    screens: {dev: "omp> "}
+  - tick: 7
+    advance: 35s
+    status: {dev: idle}
+  - tick: 8
+    status: {dev: working}
+  - tick: 9
+    status: {dev: idle}
+    screens: {dev: "omp> "}
+  - tick: 10
+    advance: 35s
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: blocked, nudges: 2, note_contains: "after 2 reminders"}
+  events: [dispatched, nudged, nudged, blocked]

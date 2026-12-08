@@ -63,6 +63,7 @@ type Cell struct {
 	LastScreen         string                       `json:"last_screen,omitempty"`
 	LastScreenAt       time.Time                    `json:"last_screen_at,omitempty"`
 	StallWarned        bool                         `json:"stall_warned,omitempty"`
+	BusyWarned         bool                         `json:"busy_warned,omitempty"`
 	RemoteRefs         map[string]string            `json:"remote_refs,omitempty"`
 	SubRemoteRefs      map[string]map[string]string `json:"sub_remote_refs,omitempty"`
 	RemoteRefsCaptured bool                         `json:"remote_refs_captured,omitempty"`

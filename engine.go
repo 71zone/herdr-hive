@@ -194,7 +194,6 @@ func (k *tick) check(t *Cell) {
 		k.checkStall(w, t)
 		return
 	}
-	t.LastScreen, t.LastScreenAt, t.StallWarned = "", time.Time{}, false
 	if t.VerifyStatus == "running" {
 		k.checkVerify(w, t)
 		return
@@ -204,6 +203,14 @@ func (k *tick) check(t *Cell) {
 	}
 	if status != "idle" && status != "done" {
 		return // blocked on a prompt, or unknown: leave it, the human sees it in the tab
+	}
+	if screen := k.sampleScreen(w, t); screen != "" && k.cfg.ScreenBusy(w.Harness, screen) {
+		if !t.BusyWarned {
+			t.BusyWarned = true
+			k.emit(t, "busy", fmt.Sprintf("bee %s has a background task running", w.Bee))
+		}
+		t.GraceSince = k.now
+		return
 	}
 	graceFrom := t.GraceSince
 	if graceFrom.IsZero() {
@@ -303,6 +310,9 @@ func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 }
 
 func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {
+	if !k.screenQuiet(t) {
+		return
+	}
 	if t.Nudges >= maxNudges {
 		k.block(t, fmt.Sprintf("after %d reminders: %s", maxNudges, problem))
 		return
@@ -387,7 +397,7 @@ func (k *tick) swarm(bee, why string) {
 		}
 		t.From, t.Bee, t.Status, t.Nudges, t.SawWorking = bee, to, CellTodo, 0, false
 		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
-		t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
+		t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 		t.RemoteRefs, t.SubRemoteRefs, t.RemoteRefsCaptured = nil, nil, false
 		t.Note = "moved from " + bee + ": " + why
 	}

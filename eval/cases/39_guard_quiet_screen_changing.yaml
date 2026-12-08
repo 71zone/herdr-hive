@@ -1,0 +1,43 @@
+name: guard_quiet_screen_changing
+description: omp-like bee with changing screen text is not nudged until the screen stays unchanged for quiet_s seconds.
+tags: [guards, quiet, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    quiet_s: 30
+cells:
+  - id: 1
+    title: active screen output
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screens: {dev: "step 1: compiling"}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 4
+    advance: 20s
+    status: {dev: idle}
+    screens: {dev: "step 2: testing"}
+  - tick: 5
+    advance: 20s
+    status: {dev: idle}
+    screens: {dev: "step 3: waiting"}
+  - tick: 6
+    advance: 35s
+    status: {dev: idle}
+  - tick: 7
+    status: {dev: working}
+  - tick: 8
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: quiet1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 1, commit: quiet1}
+  events: [dispatched, nudged, done, gate_pending]

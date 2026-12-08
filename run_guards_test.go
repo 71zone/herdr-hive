@@ -483,12 +483,64 @@ func TestRunGuardsConfigValidation(t *testing.T) {
 	neg := -1
 	cfg := &Config{
 		Version: 1, Project: "p", Repo: "/repo",
-		Queen:  BeeSpec{Harness: "omp"},
-		Guards: Guards{CellTimeoutMin: &neg, StallMin: &neg},
+		Queen: BeeSpec{Harness: "omp"},
+		Guards: Guards{
+			CellTimeoutMin: &neg,
+			StallMin:       &neg,
+			QuietS:         &neg,
+			Busy:           map[string][]string{"omp": {"[bad"}},
+		},
 	}
 	err := cfg.Validate()
-	if err == nil || !strings.Contains(err.Error(), "cell_timeout_min") || !strings.Contains(err.Error(), "stall_min") {
-		t.Fatalf("expected timeout and stall validation errors, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "cell_timeout_min") || !strings.Contains(err.Error(), "stall_min") || !strings.Contains(err.Error(), "quiet_s") || !strings.Contains(err.Error(), "guards.busy.omp") {
+		t.Fatalf("expected timeout, stall, quiet_s, and busy validation errors, got %v", err)
 	}
 	_ = slices.Contains([]string{}, "")
+}
+
+func TestScreenBusyAndStallInterplay(t *testing.T) {
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+	cfg.applyDefaults()
+
+	if !cfg.ScreenBusy("agy", "auto · Gemini 4 · 1 task(s) · /tasks") {
+		t.Fatal("expected agy footer with 1 task(s) to match busy")
+	}
+	if cfg.ScreenBusy("agy", "```\n1 task(s)\n```") {
+		t.Fatal("code-fenced 1 task(s) must not match busy")
+	}
+	if cfg.ScreenBusy("omp", "1 task(s)") {
+		t.Fatal("omp has no default busy pattern")
+	}
+
+	// Busy forever still triggers stall notice after stall_min.
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "idle"
+	f.screens = map[string]string{"p-dev": "? for shortcuts  1 task(s) · /tasks"}
+	f.gitOut["rev-list --count base..HEAD"] = "0"
+	f.gitOut["status --porcelain"] = ""
+
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+			"dev":   {Bee: "dev", Agent: "p-dev", Harness: "agy", CWD: "/wt/dev", Comb: "/wt/dev"},
+		},
+		Cells: []*Cell{
+			{ID: 1, Title: "slow", Bee: "dev", Status: CellRunning, Base: "base", Dispatched: t0, GraceSince: t0},
+		},
+	}
+
+	evs1 := Tick(f, cfg, st, t0.Add(time.Minute))
+	if len(evs1) != 1 || evs1[0].Type != "busy" {
+		t.Fatalf("expected 1 busy event, got %+v", evs1)
+	}
+	evs2 := Tick(f, cfg, st, t0.Add(11*time.Minute))
+	if len(evs2) != 1 || evs2[0].Type != "stall" {
+		t.Fatalf("expected 1 stall event while busy, got %+v", evs2)
+	}
+	if st.Cells[0].Nudges != 0 {
+		t.Fatalf("expected 0 nudges while busy, got %d", st.Cells[0].Nudges)
+	}
 }

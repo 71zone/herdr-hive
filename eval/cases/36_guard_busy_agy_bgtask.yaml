@@ -1,0 +1,33 @@
+name: guard_busy_agy_bgtask
+description: agy bee with a background task footer stays un-nudged for 20 ticks, then finishes cleanly with 0 nudges when it commits.
+tags: [guards, busy, nudge]
+ticks: 23
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: run slow command then commit
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 5s
+    status: {dev: idle}
+    screen_files: {dev: agy/working_bgtask.txt}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 23
+    advance: 5s
+    status: {dev: idle}
+    screen_files: {dev: agy/idle.txt}
+    git:
+      dev: {commits: 1, head: bgtask1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: bgtask1}
+  events: [dispatched, busy, done, gate_pending]

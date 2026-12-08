@@ -18,6 +18,9 @@ script:
     screen_files: {dev: omp/idle.txt}
     git:
       dev: {commits: 0, dirty: false}
+  - tick: 4
+    advance: 35s
+    status: {dev: idle}
 expect:
   cells:
     1: {status: running, nudges: 1}
