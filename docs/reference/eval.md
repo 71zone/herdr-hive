@@ -15,7 +15,13 @@ sources:
     resource: ../../eval_real.go
   - id: eval_outcome_test
     resource: ../../eval_outcome_test.go
+  - id: eval_experiment
+    resource: ../../eval_experiment.go
+  - id: eval_experiment_test
+    resource: ../../eval_experiment_test.go
 ---
+
+> **See also:** [Eval Design](/eval-design.md) for how scenario eval, recorded screens, `hive stats`, outcome eval, and policy experiments fit together.
 
 `hive eval` runs deterministic scenario cases against the real [keeper](/components/main.md) (`keeper.pass` and `Tick`) using an in-memory `fakeHost` and a controlled clock. It makes zero LLM calls and spawns zero real bees.
 
@@ -142,3 +148,51 @@ hive eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--
 * `--dry-run` prints the estimate, `this uses agent quota`, and the execution plan without starting any bee.
 * `--adaptive` runs 1 trial first, skips rerunning passing cases, and stops a failing case early once `pass^K` (all `K` trials passing) cannot hold.
 * JSON output includes per-config metrics: `pass_at_1`, `pass_pow_k`, `median_cycle_min`, `nudges_per_cell`, `blocked_rate`, and `tokens_per_cell` (`null`; `[CẦN BỔ SUNG: no token source known for omp or agy]`).
+
+# Policy experiments (`eval plan` and `eval compare`)
+
+> **Cost warning:** Planning (`hive eval plan`) and comparing (`hive eval compare`) are offline and zero-token, but **executing** the planned matrix with `hive eval real --yes` spawns real `omp` or `agy` bees and **uses agent quota**. Always run `hive eval plan` first to inspect total runs and estimated minutes.
+
+## Experiment definitions and configurable factors
+
+Experiment files live in `eval/experiments/*.yaml` and vary one factor across a case list and trial count:
+
+```yaml
+name: gate_policy_chain
+description: Compare context gate policy (keep vs compact vs reset) across a chain of related text-processing cells in package fixture.
+factor: gate_policy
+values: [keep, compact, reset]
+harness: omp
+cases: [02_slugify, 04_parse_kv, 08_csv_fields, 09_tempt_two_commits]
+trials: 3
+```
+
+Configurable factors accepted by `hive eval plan` (from `config.go` and the queen gate commands):
+
+* `gate_policy`: `keep`, `compact`, or `reset` (between related cells via `hive keep|compact|reset`)
+* `context_gate`: `true` or `false` (`context_gate` in `hive.yaml`)
+* `harness`: `omp` or `agy` (`bees.<name>.harness` in `hive.yaml`)
+* `model`: model identifier (`bees.<name>.model` in `hive.yaml`)
+* `permissions`: `yolo` or `ask` (`bees.<name>.permissions` in `hive.yaml`)
+* `cell_timeout_min`, `stall_min`, `verify_timeout_s`: positive integers under `guards:` in `hive.yaml`
+
+Hardcoded constants in `engine.go` are **not** configurable and are rejected by `hive eval plan`:
+
+* `max_nudges` (`maxNudges = 2`): `[CẦN BỔ SUNG: not configurable]`
+* `start_grace` (`startGrace = 45s`): `[CẦN BỔ SUNG: not configurable]`
+
+## Running an experiment end to end
+
+1. Preview the run matrix and cost estimate without starting any bee:
+   ```sh
+   hive eval plan gate_policy_chain
+   ```
+2. Run each factor value with `hive eval real --yes` (spends agent quota) to produce JSON result files (for example `keep.json` and `compact.json`):
+   ```sh
+   hive eval real --bee-harness omp --cases 02_slugify,04_parse_kv,08_csv_fields,09_tempt_two_commits --trials 3 --adaptive --yes --out keep.json
+   ```
+3. Compare two result files with paired per-case diffs and a fixed-seed (`seed=42`, `2000` resamples) 95% bootstrap confidence interval:
+   ```sh
+   hive eval compare keep.json compact.json
+   hive eval compare keep.json compact.json --json
+   ```

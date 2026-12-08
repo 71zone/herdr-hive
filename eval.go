@@ -943,6 +943,10 @@ func cmdEval(args []string) error {
 			return cmdEvalGrade(args[1:])
 		case "real":
 			return cmdEvalReal(args[1:])
+		case "compare":
+			return cmdEvalCompare(args[1:])
+		case "plan":
+			return cmdEvalPlan(args[1:])
 		}
 	}
 	c := newCommon("eval")

@@ -52,6 +52,8 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `eval --capture BEE [--state S] [-n LINES]` | Save a sanitized screen fixture under `eval/screens/<harness>/<state>.txt` (refuses the queen's pane). |
 | `eval grade --self-check [--case NAME] [--json]` | Zero-token check of `eval/fixture/` cases (`good.patch` passes, `bad.patch` fails). |
 | `eval real --bee-harness omp\|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]` | Run real bees on `eval/fixture/` cases and grade outcomes (**uses agent quota**; requires `--yes`). |
+| `eval compare A.json B.json [--json]` | Paired per-case comparison of two `eval real` JSON reports with a fixed-seed 95% bootstrap CI. |
+| `eval plan EXPERIMENT [--json]` | Print the run matrix and quota cost estimate for an `eval/experiments/*.yaml` file without running bees. |
 
 # Decisions
 

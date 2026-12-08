@@ -1,0 +1,14 @@
+name: gate_policy_chain
+description: Compare context gate policy (keep vs compact vs reset) across a chain of related text-processing cells in package fixture.
+factor: gate_policy
+values:
+  - keep
+  - compact
+  - reset
+harness: omp
+cases:
+  - 02_slugify
+  - 04_parse_kv
+  - 08_csv_fields
+  - 09_tempt_two_commits
+trials: 3

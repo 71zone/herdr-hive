@@ -61,6 +61,10 @@ Cells:
                          grade fixture good.patch and bad.patch in temp repos
   eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
                          run real bees on fixture cases and grade outcomes (uses agent quota)
+  eval compare A.json B.json [--json]
+                         paired comparison with fixed-seed 95% bootstrap CI
+  eval plan EXPERIMENT [--json]
+                         print experiment run matrix and cost estimate without running bees
 
 Decisions:
   decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]
