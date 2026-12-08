@@ -111,6 +111,7 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 		return "", "", nil, err
 	}
 	copyLocalLefthook(c.Repo, path)
+	ensureCombLefthookGuard(h, path)
 	for _, r := range children {
 		repo := filepath.Join(c.Repo, r)
 		if _, err := h.Git(repo, "rev-parse", "--verify", "HEAD"); err != nil {
@@ -123,6 +124,7 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
 		}
 		copyLocalLefthook(repo, childWT)
+		ensureCombLefthookGuard(h, childWT)
 		subs = append(subs, r)
 	}
 	return path, branch, subs, nil
@@ -207,6 +209,37 @@ func copyLocalLefthook(srcRepo, dstDir string) {
 	_ = os.WriteFile(filepath.Join(dstDir, lefthookLocalFile), b, 0o644)
 }
 
+func ensureCombLefthookGuard(h Host, combDir string) {
+	if detectHookFramework(h, combDir) == hookLefthook {
+		_, _, _ = installRepoGuard(h, combDir)
+	}
+}
+
+const chainHookScript = `#!/bin/sh
+hook=$(basename "$0")
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+orig_hooks=$(git config --get core.hooksPath 2>/dev/null || true)
+if [ -n "$orig_hooks" ]; then
+  case "$orig_hooks" in
+    /*) ;;
+    *)
+      top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+      orig_hooks="$top/$orig_hooks"
+      ;;
+  esac
+  orig="$orig_hooks/$hook"
+else
+  common=$(git rev-parse --git-common-dir 2>/dev/null || true)
+  if [ -n "$common" ]; then
+    orig="$common/hooks/$hook"
+  fi
+fi
+if [ -n "${orig:-}" ] && [ -x "$orig" ] && [ "$orig" != "$0" ]; then
+  exec "$orig" "$@"
+fi
+exit 0
+`
+
 func ensurePlainPrePushHook() (string, error) {
 	dir := filepath.Join(stateRoot(), "hooks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -215,19 +248,25 @@ func ensurePlainPrePushHook() (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, "pre-push"), []byte(prePushHook), 0o755); err != nil {
 		return "", err
 	}
+	for _, hook := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"} {
+		if err := os.WriteFile(filepath.Join(dir, hook), []byte(chainHookScript), 0o755); err != nil {
+			return "", err
+		}
+	}
 	return dir, nil
 }
 
 // pushGuardEnv builds the push guard environment for a tab. Worker bees get
-// HIVE_PUSH_GUARD=1 (the queen and humans never do). When no repo in the
-// workspace uses lefthook or husky, it also injects core.hooksPath pointing to
-// hive's pre-push script, which chains to any existing project pre-push hook.
+// HIVE_PUSH_GUARD=1 (the queen and humans never do). Unless a repo in the
+// workspace uses lefthook, it also injects core.hooksPath pointing to hive's
+// hooks directory, which blocks pre-push when HIVE_PUSH_GUARD=1 and chains to
+// any existing project hooks.
 func pushGuardEnv(h Host, c *Config, bee string, subs []string) ([]string, error) {
 	var env []string
 	if bee != "queen" {
 		env = append(env, "HIVE_PUSH_GUARD=1")
 	}
-	if workspaceHasFramework(h, c, subs) {
+	if workspaceHasLefthook(h, c, subs) {
 		return env, nil
 	}
 	dir, err := ensurePlainPrePushHook()

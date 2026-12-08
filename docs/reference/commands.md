@@ -20,9 +20,9 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `bee add NAME --harness omp\|agy [--model M] [--permissions yolo\|ask] [--comb] [--dormant] [--reserve BEE]` | Add or replace a [bee](/concepts/bee.md) in hive.yaml. |
 | `skill install [--to omp\|claude\|DIR]` / `skill print` | Install or print the agent skill. |
 | `config check` / `config schema` | Validate hive.yaml / print its JSON schema. |
-| `guard status` | Show [push guard](/concepts/push-guard.md) framework, install state, and file per repo. |
-| `guard install [--tracked]` | Install the push guard for `lefthook` (`lefthook-local.yml`) or `husky` (`--tracked` for `.husky/pre-push`). |
-| `guard uninstall` | Remove the hive push guard block or `lefthook-local.yml` entry. |
+| `guard status` | Show [push guard](/concepts/push-guard.md) framework, install state, and file per repo and comb. |
+| `guard install` | Install the push guard for `lefthook` (`lefthook-local.yml`) in the main checkout and existing combs. |
+| `guard uninstall` | Remove the `lefthook-local.yml` guard entry (or legacy `.husky/pre-push` hive block). |
 
 # Bees
 

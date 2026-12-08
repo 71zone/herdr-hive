@@ -115,7 +115,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 
 ## Limits
 
-- Hard guards: `git push` is blocked in every worker bee's tab (`HIVE_PUSH_GUARD=1`; never blocks the human or the queen). For repos with `lefthook` or `husky`, `hive guard install` integrates with the project's hook framework instead of overriding `core.hooksPath`; for plain or hookless repos, `core.hooksPath` chains to any existing `pre-push` hook. A cell is done only when its comb is clean with exactly one new commit.
+- Hard guards: `git push` is blocked in every worker bee's tab (`HIVE_PUSH_GUARD=1`; never blocks the human or the queen). For `lefthook` repos and combs, `hive guard install` writes `lefthook-local.yml` (excluded via `.git/info/exclude`) instead of overriding `core.hooksPath`; for `husky`, plain, or hookless repos, `core.hooksPath` in bee tabs chains to any existing project hooks. A cell is done only when its comb is clean with exactly one new commit.
 - Soft rules (the brief tells agents, nothing enforces them): stay inside the comb, never touch secrets, never deploy. Agents run with permissions skipped by default, so run hive on projects you trust agents with.
 - Two bees that share one checkout see each other's dirty files. Give bees that commit their own comb (`comb: true`).
 - After a swarm to a reserve bee, the reserve restarts the cell from the failed bee's last commit. Uncommitted work is lost. To go back to the first bee after its quota resets, run `hive revive BEE` (keeps its comb; any blocked cells stay blocked).

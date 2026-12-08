@@ -224,16 +224,96 @@ func inspectRepoGuard(h Host, label, repo string) repoGuardStatus {
 		} else if hasLefthookGuard(repo) {
 			st.File = lefthookLocalFile
 		}
-	case hookHusky:
-		if hasHuskyGuard(repo) {
-			st.Installed = true
-			st.File = ".husky/pre-push"
-		}
-	case hookPlain, hookNone:
+	case hookHusky, hookPlain, hookNone:
 		st.Installed = true
 		st.File = "core.hooksPath (env)"
 	}
 	return st
+}
+
+func sameCleanPath(a, b string) bool {
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if ca == cb {
+		return true
+	}
+	ra, err1 := filepath.EvalSymlinks(ca)
+	rb, err2 := filepath.EvalSymlinks(cb)
+	return err1 == nil && err2 == nil && ra == rb
+}
+
+func repoWorktrees(h Host, repo string) []string {
+	out, err := h.Git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil
+	}
+	var wts []string
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "worktree ") {
+			continue
+		}
+		p := strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
+		if p == "" || sameCleanPath(p, repo) {
+			continue
+		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			wts = append(wts, p)
+		}
+	}
+	return wts
+}
+
+func combLabels(c *Config) map[string]string {
+	labels := map[string]string{}
+	st, err := View(c.Project)
+	if err != nil {
+		return labels
+	}
+	for name, b := range st.Bees {
+		if b.Comb == "" {
+			continue
+		}
+		labels[filepath.Clean(b.Comb)] = "comb:" + name
+		if r, err := filepath.EvalSymlinks(b.Comb); err == nil {
+			labels[r] = "comb:" + name
+		}
+		for _, sub := range b.Subs {
+			sp := filepath.Join(b.Comb, sub)
+			labels[filepath.Clean(sp)] = "comb:" + name + "/" + sub
+			if r, err := filepath.EvalSymlinks(sp); err == nil {
+				labels[r] = "comb:" + name + "/" + sub
+			}
+		}
+	}
+	return labels
+}
+
+func workspaceTargets(h Host, c *Config) ([]struct{ label, path string }, error) {
+	repos, err := workspaceRepos(c)
+	if err != nil {
+		return nil, err
+	}
+	labels := combLabels(c)
+	out := make([]struct{ label, path string }, 0, len(repos))
+	out = append(out, repos...)
+	for _, r := range repos {
+		for _, wt := range repoWorktrees(h, r.path) {
+			lbl := labels[filepath.Clean(wt)]
+			if lbl == "" {
+				if real, err := filepath.EvalSymlinks(wt); err == nil {
+					lbl = labels[real]
+				}
+			}
+			if lbl == "" {
+				if r.label == "." {
+					lbl = "comb:" + filepath.Base(wt)
+				} else {
+					lbl = "comb:" + filepath.Base(filepath.Dir(wt)) + "/" + r.label
+				}
+			}
+			out = append(out, struct{ label, path string }{label: lbl, path: wt})
+		}
+	}
+	return out, nil
 }
 
 func workspaceRepos(c *Config) ([]struct{ label, path string }, error) {
@@ -248,12 +328,11 @@ func workspaceRepos(c *Config) ([]struct{ label, path string }, error) {
 	return out, nil
 }
 
-// workspaceHasFramework reports whether the main repo or any child repo uses
-// lefthook or husky.
-func workspaceHasFramework(h Host, c *Config, subs []string) bool {
+// workspaceHasLefthook reports whether the main repo or any child repo uses
+// lefthook (which manages its own per-repo hook config without core.hooksPath).
+func workspaceHasLefthook(h Host, c *Config, subs []string) bool {
 	for _, r := range append([]string{c.Repo}, joinSubs(c.Repo, subs)...) {
-		fw := detectHookFramework(h, r)
-		if fw == hookLefthook || fw == hookHusky {
+		if detectHookFramework(h, r) == hookLefthook {
 			return true
 		}
 	}
@@ -268,23 +347,23 @@ func joinSubs(root string, subs []string) []string {
 	return out
 }
 
-// guardWarnings returns warning messages for any framework repo missing a guard.
+// guardWarnings returns warning messages for any lefthook repo or comb missing a guard.
 func guardWarnings(h Host, c *Config) ([]string, error) {
-	repos, err := workspaceRepos(c)
+	targets, err := workspaceTargets(h, c)
 	if err != nil {
 		return nil, err
 	}
 	var warns []string
-	for _, r := range repos {
+	for _, r := range targets {
 		st := inspectRepoGuard(h, r.label, r.path)
-		if (st.Framework == hookLefthook || st.Framework == hookHusky) && !st.Installed {
+		if st.Framework == hookLefthook && !st.Installed {
 			warns = append(warns, fmt.Sprintf("hive: warning: %s uses %s but push guard is not installed; run `hive guard install`", st.Label, st.Framework))
 		}
 	}
 	return warns, nil
 }
 
-func installRepoGuard(h Host, repo string, tracked bool) (file, msg string, err error) {
+func installRepoGuard(h Host, repo string) (file, msg string, err error) {
 	fw := detectHookFramework(h, repo)
 	switch fw {
 	case hookLefthook:
@@ -323,42 +402,6 @@ func installRepoGuard(h Host, repo string, tracked bool) (file, msg string, err 
 			return "", "", err
 		}
 		return lefthookLocalFile, "installed lefthook-local.yml (excluded via .git/info/exclude)", nil
-
-	case hookHusky:
-		if !tracked {
-			return "", "", fmt.Errorf("husky has no per-repo untracked hook mechanism; re-run with `hive guard install --tracked` to write .husky/pre-push (left uncommitted)")
-		}
-		dir := filepath.Join(repo, ".husky")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", "", err
-		}
-		p := filepath.Join(dir, "pre-push")
-		var cur string
-		if b, err := os.ReadFile(p); err == nil {
-			cur = string(b)
-		}
-		if strings.Contains(cur, huskyGuardStart) {
-			if err := os.Chmod(p, 0o755); err != nil {
-				return "", "", err
-			}
-			return ".husky/pre-push", ".husky/pre-push already has hive guard", nil
-		}
-		var next string
-		if strings.TrimSpace(cur) == "" {
-			next = "#!/bin/sh\n" + huskyGuardBlock + "\n"
-		} else if strings.HasPrefix(cur, "#!") {
-			if idx := strings.IndexByte(cur, '\n'); idx >= 0 {
-				next = cur[:idx+1] + huskyGuardBlock + "\n" + cur[idx+1:]
-			} else {
-				next = cur + "\n" + huskyGuardBlock + "\n"
-			}
-		} else {
-			next = huskyGuardBlock + "\n" + cur
-		}
-		if err := os.WriteFile(p, []byte(next), 0o755); err != nil {
-			return "", "", err
-		}
-		return ".husky/pre-push", "updated .husky/pre-push (left uncommitted)", nil
 
 	default:
 		if _, err := ensurePlainPrePushHook(); err != nil {
@@ -415,9 +458,12 @@ func uninstallRepoGuard(h Host, repo string) (string, error) {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			if os.IsNotExist(err) {
-				return "no .husky/pre-push to clean", nil
+				return "uses core.hooksPath env (nothing in repo)", nil
 			}
 			return "", err
+		}
+		if !strings.Contains(string(b), huskyGuardStart) {
+			return "uses core.hooksPath env (nothing in repo)", nil
 		}
 		lines := strings.Split(string(b), "\n")
 		var kept []string
@@ -467,14 +513,10 @@ func uninstallRepoGuard(h Host, repo string) (string, error) {
 
 func cmdGuard(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: hive guard <status|install|uninstall> [--tracked]")
+		return fmt.Errorf("usage: hive guard <status|install|uninstall>")
 	}
 	sub, rest := args[0], args[1:]
 	c := newCommon("guard " + sub)
-	var tracked bool
-	if sub == "install" {
-		c.fs.BoolVar(&tracked, "tracked", false, "")
-	}
 	if _, err := c.parse(rest); err != nil {
 		return err
 	}
@@ -482,7 +524,7 @@ func cmdGuard(args []string) error {
 	if err != nil {
 		return err
 	}
-	repos, err := workspaceRepos(cfg)
+	targets, err := workspaceTargets(realHost{}, cfg)
 	if err != nil {
 		return err
 	}
@@ -491,10 +533,10 @@ func cmdGuard(args []string) error {
 	case "status":
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(tw, "REPO\tFRAMEWORK\tINSTALLED\tFILE")
-		for _, r := range repos {
+		for _, r := range targets {
 			st := inspectRepoGuard(h, r.label, r.path)
 			inst := "no"
-			if st.Framework == hookPlain || st.Framework == hookNone {
+			if st.Framework == hookHusky || st.Framework == hookPlain || st.Framework == hookNone {
 				inst = "env"
 			} else if st.Installed {
 				inst = "yes"
@@ -504,8 +546,8 @@ func cmdGuard(args []string) error {
 		return tw.Flush()
 	case "install":
 		var errs []string
-		for _, r := range repos {
-			_, msg, err := installRepoGuard(h, r.path, tracked)
+		for _, r := range targets {
+			_, msg, err := installRepoGuard(h, r.path)
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("%s: %v", r.label, err))
 				continue
@@ -517,7 +559,7 @@ func cmdGuard(args []string) error {
 		}
 		return nil
 	case "uninstall":
-		for _, r := range repos {
+		for _, r := range targets {
 			msg, err := uninstallRepoGuard(h, r.path)
 			if err != nil {
 				return fmt.Errorf("%s: %w", r.label, err)
@@ -527,7 +569,7 @@ func cmdGuard(args []string) error {
 		return nil
 	default:
 		if !slices.Contains([]string{"status", "install", "uninstall"}, sub) {
-			return fmt.Errorf("usage: hive guard <status|install|uninstall> [--tracked]")
+			return fmt.Errorf("usage: hive guard <status|install|uninstall>")
 		}
 		return nil
 	}

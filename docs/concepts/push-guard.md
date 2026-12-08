@@ -18,13 +18,12 @@ Worker bee tabs receive `HIVE_PUSH_GUARD=1` (and `HIVE_BEE=<bee>`). The queen an
 
 When `HIVE_PUSH_GUARD=1` is set, the pre-push guard prints `hive: git push is blocked for agents` to stderr and exits 1. Detection runs per repo (the workspace root and every child repo in `repos:`): [^guard]
 
-1. **lefthook** (`lefthook.{yml,yaml,json}`, `.lefthook.*`, `lefthook-local.*`): `hive guard install` adds a `hive-push-guard` command (`priority: 1`) under `pre-push.commands` in `lefthook-local.yml` and excludes `lefthook-local.yml` via `.git/info/exclude`. New combs copy `lefthook-local.yml`. `core.hooksPath` is not overridden.
-2. **husky** (`.husky/` or `core.hooksPath` pointing at it): husky has no per-repo untracked hook file, so `hive guard install --tracked` writes a `# hive-push-guard:start` / `# hive-push-guard:end` block into `.husky/pre-push` and leaves it uncommitted. `core.hooksPath` is not overridden.
-3. **plain / none**: `hive` writes `<state root>/hooks/pre-push` and injects `GIT_CONFIG_*` (`core.hooksPath`) into bee tabs. When `HIVE_PUSH_GUARD` is unset, the script chains to the repo's own `pre-push` hook if one exists.
+1. **lefthook** (`lefthook.{yml,yaml,json}`, `.lefthook.*`, `lefthook-local.*`): `hive guard install` adds a `hive-push-guard` command (`priority: 1`) under `pre-push.commands` in `lefthook-local.yml` for the main checkout and every existing comb, and excludes `lefthook-local.yml` via `.git/info/exclude` (which covers all worktrees). `createComb` writes `lefthook-local.yml` into new combs. `core.hooksPath` is not overridden.
+2. **husky / plain / none**: `hive` writes `<state root>/hooks/pre-push` (plus commit-hook chainers) and injects `GIT_CONFIG_*` (`core.hooksPath`) into bee tabs. When `HIVE_PUSH_GUARD` is unset, the scripts chain to the repo's own configured `core.hooksPath` (such as `.husky/_`) or `hooks/` directory. This works across worktrees without modifying tracked `.husky/` files.
 
 # Commands
 
-`hive guard status`, `hive guard install [--tracked]`, and `hive guard uninstall` inspect, install, or remove the guard per repo. `hive up` warns if a `lefthook` or `husky` repo has no guard installed. [^guard]
+`hive guard status`, `hive guard install`, and `hive guard uninstall` inspect, install, or remove the guard per repo and comb. `hive up` warns if a `lefthook` repo or comb has no guard installed. [^guard]
 
 # Limit
 

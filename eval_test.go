@@ -25,6 +25,15 @@ func TestEvalSuite(t *testing.T) {
 	if sum.FalsePositives != 0 {
 		t.Fatalf("expected 0 false positives, got %d", sum.FalsePositives)
 	}
+	resolvedAboveZero := 0
+	for _, r := range sum.Cases {
+		if r.TicksToResolve != nil && *r.TicksToResolve > 0 {
+			resolvedAboveZero++
+		}
+	}
+	if resolvedAboveZero < 3 {
+		t.Fatalf("expected at least 3 cases with ticks_to_resolve > 0, got %d", resolvedAboveZero)
+	}
 }
 
 type alwaysOneCleanCommitHost struct {

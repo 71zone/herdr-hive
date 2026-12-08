@@ -345,7 +345,7 @@ func TestHookIntegrityGuard(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "lefthook.yml"), []byte("pre-push:\n  commands:\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := installRepoGuard(realHost{}, dir, false); err != nil {
+		if _, _, err := installRepoGuard(realHost{}, dir); err != nil {
 			t.Fatal(err)
 		}
 		f := newFake()

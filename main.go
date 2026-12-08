@@ -82,8 +82,8 @@ Maintenance:
 Config:
   config check           validate hive.yaml
   config schema          print the JSON schema of hive.yaml
-  guard status           show push guard status per repo
-  guard install [--tracked]  install push guard for lefthook or husky
+  guard status           show push guard status per repo and comb
+  guard install          install push guard for lefthook repos and combs
   guard uninstall        remove hive push guard from repo hooks
 
 Flags:

@@ -136,23 +136,27 @@ type EvalPromptExpect struct {
 }
 
 type EvalFaultDetection struct {
-	Case         string `json:"case"`
-	FaultTick    int    `json:"fault_tick"`
-	DetectedTick int    `json:"detected_tick"`
-	Ticks        int    `json:"ticks"`
+	Case           string `json:"case"`
+	FaultTick      int    `json:"fault_tick"`
+	DetectedTick   int    `json:"detected_tick"`
+	Ticks          int    `json:"ticks"`
+	ResolvedTick   int    `json:"resolved_tick,omitempty"`
+	TicksToResolve *int   `json:"ticks_to_resolve,omitempty"`
 }
 
 type EvalCaseResult struct {
-	Name          string   `json:"name"`
-	Tags          []string `json:"tags,omitempty"`
-	Pass          bool     `json:"pass"`
-	Ticks         int      `json:"ticks"`
-	FaultTick     int      `json:"fault_tick,omitempty"`
-	DetectedTick  int      `json:"detected_tick,omitempty"`
-	TicksToDetect *int     `json:"ticks_to_detect,omitempty"`
-	CascadeRadius int      `json:"cascade_radius"`
-	FalsePositive bool     `json:"false_positive"`
-	Errors        []string `json:"errors,omitempty"`
+	Name           string   `json:"name"`
+	Tags           []string `json:"tags,omitempty"`
+	Pass           bool     `json:"pass"`
+	Ticks          int      `json:"ticks"`
+	FaultTick      int      `json:"fault_tick,omitempty"`
+	DetectedTick   int      `json:"detected_tick,omitempty"`
+	TicksToDetect  *int     `json:"ticks_to_detect,omitempty"`
+	ResolvedTick   int      `json:"resolved_tick,omitempty"`
+	TicksToResolve *int     `json:"ticks_to_resolve,omitempty"`
+	CascadeRadius  int      `json:"cascade_radius"`
+	FalsePositive  bool     `json:"false_positive"`
+	Errors         []string `json:"errors,omitempty"`
 }
 
 type EvalSummary struct {
@@ -222,12 +226,18 @@ func runEvalSuite(cases []EvalCase, wrapHost func(*fakeHost) Host) EvalSummary {
 		} else {
 			sum.Failed++
 		}
-		if res.TicksToDetect != nil {
+		if res.TicksToDetect != nil || res.TicksToResolve != nil {
+			ticks := 0
+			if res.TicksToDetect != nil {
+				ticks = *res.TicksToDetect
+			}
 			sum.FaultDetections = append(sum.FaultDetections, EvalFaultDetection{
-				Case:         res.Name,
-				FaultTick:    res.FaultTick,
-				DetectedTick: res.DetectedTick,
-				Ticks:        *res.TicksToDetect,
+				Case:           res.Name,
+				FaultTick:      res.FaultTick,
+				DetectedTick:   res.DetectedTick,
+				Ticks:          ticks,
+				ResolvedTick:   res.ResolvedTick,
+				TicksToResolve: res.TicksToResolve,
 			})
 		}
 		sum.CascadeRadius += res.CascadeRadius
@@ -435,6 +445,11 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 
 	var preFaultStatus map[int]string
 	detectedTick := 0
+	resolvedTick := 0
+	faultCell := c.FaultCell
+	if faultCell == 0 {
+		faultCell = 1
+	}
 	prevEventCount := 0
 
 	for tickNum := 1; tickNum <= totalTicks; tickNum++ {
@@ -587,6 +602,16 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				}
 			}
 		}
+		if c.FaultTick > 0 && tickNum >= c.FaultTick && resolvedTick == 0 {
+			if stAfter, err := View(cfg.Project); err == nil {
+				for _, cell := range stAfter.Cells {
+					if cell.ID == faultCell && (cell.Status == CellDone || cell.Status == CellBlocked || cell.Status == CellCancelled) {
+						resolvedTick = tickNum
+						break
+					}
+				}
+			}
+		}
 		prevEventCount = len(evs)
 	}
 
@@ -603,9 +628,10 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			d := detectedTick - c.FaultTick
 			res.TicksToDetect = &d
 		}
-		faultCell := c.FaultCell
-		if faultCell == 0 {
-			faultCell = 1
+		res.ResolvedTick = resolvedTick
+		if resolvedTick > 0 {
+			r := resolvedTick - c.FaultTick
+			res.TicksToResolve = &r
 		}
 		for _, cell := range st.Cells {
 			if cell.ID == faultCell {
@@ -1036,10 +1062,17 @@ func cmdEval(args []string) error {
 		sum.Passed, sum.Total, sum.PassRate*100, sum.CascadeRadius, sum.FalsePositives)
 	if len(sum.FaultDetections) > 0 {
 		var parts []string
+		var rparts []string
 		for _, fd := range sum.FaultDetections {
 			parts = append(parts, fmt.Sprintf("%s=%dt", fd.Case, fd.Ticks))
+			if fd.TicksToResolve != nil {
+				rparts = append(rparts, fmt.Sprintf("%s=%dt", fd.Case, *fd.TicksToResolve))
+			}
 		}
 		fmt.Printf("Fault-to-detection ticks: %s\n", strings.Join(parts, ", "))
+		if len(rparts) > 0 {
+			fmt.Printf("Fault-to-resolve ticks (ticks_to_resolve): %s\n", strings.Join(rparts, ", "))
+		}
 	}
 	if sum.Failed > 0 {
 		os.Exit(1)
