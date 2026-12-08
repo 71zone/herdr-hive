@@ -111,7 +111,10 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 		return "", "", nil, err
 	}
 	copyLocalLefthook(c.Repo, path)
-	ensureCombLefthookGuard(h, path)
+	if err := ensureCombLefthookGuard(h, path); err != nil {
+		_ = removeComb(h, c.Repo, path, nil, true)
+		return "", "", nil, fmt.Errorf("lefthook guard for comb: %w", err)
+	}
 	for _, r := range children {
 		repo := filepath.Join(c.Repo, r)
 		if _, err := h.Git(repo, "rev-parse", "--verify", "HEAD"); err != nil {
@@ -123,9 +126,12 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 			removeComb(h, c.Repo, path, subs, true)
 			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
 		}
-		copyLocalLefthook(repo, childWT)
-		ensureCombLefthookGuard(h, childWT)
 		subs = append(subs, r)
+		copyLocalLefthook(repo, childWT)
+		if err := ensureCombLefthookGuard(h, childWT); err != nil {
+			_ = removeComb(h, c.Repo, path, subs, true)
+			return "", "", nil, fmt.Errorf("lefthook guard for %s: %w", r, err)
+		}
 	}
 	return path, branch, subs, nil
 }
@@ -209,10 +215,15 @@ func copyLocalLefthook(srcRepo, dstDir string) {
 	_ = os.WriteFile(filepath.Join(dstDir, lefthookLocalFile), b, 0o644)
 }
 
-func ensureCombLefthookGuard(h Host, combDir string) {
-	if detectHookFramework(h, combDir) == hookLefthook {
-		_, _, _ = installRepoGuard(h, combDir)
+func ensureCombLefthookGuard(h Host, combDir string) error {
+	if detectHookFramework(h, combDir) != hookLefthook {
+		return nil
 	}
+	if inspectRepoGuard(h, "", combDir).Installed {
+		return nil
+	}
+	_, _, err := installRepoGuard(h, combDir)
+	return err
 }
 
 const chainHookScript = `#!/bin/sh
@@ -336,6 +347,15 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 		// no comb: the bee works in the repo itself, children included
 		if subs, err = c.SubRepos(); err != nil {
 			return nil, false, err
+		}
+	} else if r.Comb && reuse {
+		if err := ensureCombLefthookGuard(h, wtPath); err != nil {
+			return nil, false, fmt.Errorf("lefthook guard for reused comb: %w", err)
+		}
+		for _, sub := range subs {
+			if err := ensureCombLefthookGuard(h, filepath.Join(wtPath, sub)); err != nil {
+				return nil, false, fmt.Errorf("lefthook guard for reused comb %s: %w", sub, err)
+			}
 		}
 	}
 	undoWT := func() {

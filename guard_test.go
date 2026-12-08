@@ -579,4 +579,179 @@ func TestFrameworkE2E(t *testing.T) {
 
 		verifySixCases(t, "husky", mainRepo, cfg, combDir, false)
 	})
+
+	t.Run("lefthook_spawn_after_install", func(t *testing.T) {
+		_, mainRepo := setupRemoteAndClone(t)
+		if out, err := runShellCmd(t, mainRepo, baseEnv, "npm", "init", "-y"); err != nil {
+			t.Fatalf("npm init: %v\n%s", err, out)
+		}
+		if out, err := runShellCmd(t, mainRepo, baseEnv, "npm", "install", "-D", "lefthook"); err != nil {
+			t.Fatalf("npm install lefthook: %v\n%s", err, out)
+		}
+		os.WriteFile(filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
+		os.WriteFile(filepath.Join(mainRepo, "lefthook.yml"), []byte("pre-push:\n  commands:\n    proj:\n      run: echo PROJECT_HOOK_RAN\n"), 0o644)
+		if out, err := runShellCmd(t, mainRepo, baseEnv, "npx", "lefthook", "install"); err != nil {
+			t.Fatalf("npx lefthook install: %v\n%s", err, out)
+		}
+		runGit(t, mainRepo, "add", ".")
+		runGit(t, mainRepo, "commit", "-m", "init lefthook")
+		runGit(t, mainRepo, "push", "-u", "origin", "main")
+
+		// Install guard on mainRepo BEFORE spawning a new bee comb.
+		if _, _, err := installRepoGuard(h, mainRepo); err != nil {
+			t.Fatalf("installRepoGuard: %v", err)
+		}
+
+		fh := newFakeHerdrRealGit()
+		cfg := &Config{
+			Version: 1, Project: "e2e-lh-spawn", Repo: mainRepo, Workspace: "w1",
+			Combs: Combs{Root: t.TempDir(), Base: "HEAD"},
+			Queen: BeeSpec{Harness: "omp"},
+			Bees:  map[string]BeeSpec{"dev2": {Harness: "omp", Comb: true}},
+		}
+		cfg.applyDefaults()
+		w, started, err := Spawn(fh, cfg, newState("e2e-lh-spawn"), "dev2")
+		if err != nil || !started {
+			t.Fatalf("Spawn(dev2): started=%v err=%v", started, err)
+		}
+		defer removeComb(h, mainRepo, w.Comb, w.Subs, true)
+
+		if st := runGit(t, w.Comb, "status", "--porcelain"); st != "" {
+			t.Fatalf("comb git status not clean: %q", st)
+		}
+		if err := os.WriteFile(filepath.Join(w.Comb, "newbee.txt"), []byte("nb\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, w.Comb, "add", "newbee.txt")
+		runGit(t, w.Comb, "commit", "-m", "newbee")
+
+		beeEnv := append(append([]string{}, baseEnv...), fh.tabEnv...)
+		if out, err := runShellCmd(t, w.Comb, beeEnv, "git", "push", "origin", "HEAD"); err == nil {
+			t.Fatalf("bee push from new comb succeeded, want blocked:\n%s", out)
+		} else if !strings.Contains(out, "hive: git push is blocked for agents") {
+			t.Fatalf("bee push from new comb missing guard msg:\n%s", out)
+		}
+
+		if out, err := runShellCmd(t, w.Comb, baseEnv, "git", "push", "origin", "HEAD"); err != nil {
+			t.Fatalf("human push from new comb failed: %v\n%s", err, out)
+		} else if !strings.Contains(out, "PROJECT_HOOK_RAN") {
+			t.Fatalf("project hook output missing on human push from new comb:\n%s", out)
+		}
+	})
+}
+
+type fakeHerdrRealGit struct {
+	realHost
+	tabCreated bool
+	tabEnv     []string
+	agentAlive bool
+}
+
+func newFakeHerdrRealGit() *fakeHerdrRealGit {
+	return &fakeHerdrRealGit{}
+}
+
+func (f *fakeHerdrRealGit) AgentStatus(name string) (string, error) {
+	if f.agentAlive {
+		return "idle", nil
+	}
+	return "", os.ErrNotExist
+}
+
+func (f *fakeHerdrRealGit) TabCreate(ws, cwd, title string, env []string) (string, string, error) {
+	f.tabCreated = true
+	f.tabEnv = append([]string(nil), env...)
+	return "tab-1", "pane-1", nil
+}
+
+func (f *fakeHerdrRealGit) AgentStart(name, harness, pane string, args []string) error {
+	f.agentAlive = true
+	return nil
+}
+
+func TestSpawnLefthookCombGuardAndFailClosed(t *testing.T) {
+	startRetryDelay = 0
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+
+	t.Run("new_comb_and_reuse_after_install", func(t *testing.T) {
+		repo := initTempGitRepo(t)
+		os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+		runGit(t, repo, "add", "lefthook.yml")
+		runGit(t, repo, "commit", "-m", "lefthook")
+		if _, _, err := installRepoGuard(realHost{}, repo); err != nil {
+			t.Fatal(err)
+		}
+
+		combsRoot := t.TempDir()
+		cfg := &Config{
+			Version: 1, Project: "p-lh-spawn", Repo: repo, Workspace: "w1",
+			Combs: Combs{Root: combsRoot, Base: "HEAD"},
+			Queen: BeeSpec{Harness: "omp"},
+			Bees:  map[string]BeeSpec{"dev": {Harness: "omp", Comb: true}},
+		}
+		cfg.applyDefaults()
+		fh := newFakeHerdrRealGit()
+		st := newState("p-lh-spawn")
+
+		w, started, err := Spawn(fh, cfg, st, "dev")
+		if err != nil || !started {
+			t.Fatalf("Spawn(dev): started=%v err=%v", started, err)
+		}
+		defer removeComb(realHost{}, repo, w.Comb, w.Subs, true)
+
+		if !hasLefthookGuard(w.Comb) {
+			t.Fatalf("expected lefthook-local.yml guard in new comb %s", w.Comb)
+		}
+		if out := runGit(t, w.Comb, "status", "--porcelain"); out != "" {
+			t.Fatalf("comb git status not clean: %q", out)
+		}
+
+		// Reuse path: remove guard file and respawn -> guard is reinstalled before tab start.
+		if err := os.Remove(filepath.Join(w.Comb, lefthookLocalFile)); err != nil {
+			t.Fatal(err)
+		}
+		fh.agentAlive = false
+		fh.tabCreated = false
+		w2, started2, err := Spawn(fh, cfg, st, "dev")
+		if err != nil || !started2 {
+			t.Fatalf("respawn(dev): started=%v err=%v", started2, err)
+		}
+		if !hasLefthookGuard(w2.Comb) {
+			t.Fatalf("expected lefthook-local.yml guard reinstalled on comb reuse")
+		}
+	})
+
+	t.Run("failing_install_aborts_spawn_and_removes_comb", func(t *testing.T) {
+		repo := initTempGitRepo(t)
+		os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+		// Corrupt lefthook-local.yml in repo so installRepoGuard fails in the new comb.
+		os.WriteFile(filepath.Join(repo, lefthookLocalFile), []byte("[invalid yaml"), 0o644)
+		runGit(t, repo, "add", "lefthook.yml")
+		runGit(t, repo, "commit", "-m", "lefthook")
+
+		combsRoot := t.TempDir()
+		cfg := &Config{
+			Version: 1, Project: "p-lh-fail", Repo: repo, Workspace: "w1",
+			Combs: Combs{Root: combsRoot, Base: "HEAD"},
+			Queen: BeeSpec{Harness: "omp"},
+			Bees:  map[string]BeeSpec{"dev": {Harness: "omp", Comb: true}},
+		}
+		cfg.applyDefaults()
+		fh := newFakeHerdrRealGit()
+		st := newState("p-lh-fail")
+
+		if _, _, err := Spawn(fh, cfg, st, "dev"); err == nil {
+			t.Fatal("expected Spawn to fail when lefthook guard install fails")
+		}
+		if fh.tabCreated {
+			t.Fatal("tab must not be created when lefthook guard install fails")
+		}
+		entries, err := os.ReadDir(combsRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("expected failed comb to be removed from %s, found %v", combsRoot, entries)
+		}
+	})
 }
