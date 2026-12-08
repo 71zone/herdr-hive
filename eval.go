@@ -87,6 +87,7 @@ type EvalStep struct {
 	CancelCells   []int                 `yaml:"cancel_cells,omitempty"`
 	DropGuard     []string              `yaml:"drop_guard,omitempty"`
 	Verify        map[string]EvalVerify `yaml:"verify,omitempty"`
+	StayBlocked   map[string]bool       `yaml:"stay_blocked,omitempty"`
 }
 
 type EvalVerify struct {
@@ -279,14 +280,19 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	prevAgy, hadAgy := os.LookupEnv("AGY_SETTINGS")
 	prevWS, hadWS := os.LookupEnv("HERDR_WORKSPACE_ID")
 	prevDelay := startRetryDelay
+	prevAnswerPoll, prevAnswerTimeout := answerPollInterval, answerWaitTimeout
 	defer func() {
 		restoreEnv("HIVE_STATE_DIR", prevStateDir, hadStateDir)
 		restoreEnv("AGY_SETTINGS", prevAgy, hadAgy)
 		restoreEnv("HERDR_WORKSPACE_ID", prevWS, hadWS)
 		startRetryDelay = prevDelay
+		answerPollInterval = prevAnswerPoll
+		answerWaitTimeout = prevAnswerTimeout
 	}()
 
 	startRetryDelay = 0
+	answerPollInterval = time.Millisecond
+	answerWaitTimeout = 10 * time.Millisecond
 	os.Setenv("HIVE_STATE_DIR", filepath.Join(tmpDir, "state"))
 	agyPath := filepath.Join(tmpDir, "agy.json")
 	os.Setenv("AGY_SETTINGS", agyPath)
@@ -320,6 +326,16 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	f.screens = map[string]string{}
 	f.gitOut["rev-parse HEAD"] = "base111"
 	f.status["eval-queen"] = "idle"
+	stayBlocked := map[string]bool{}
+	f.sendKeyFn = func(name string, keys ...string) error {
+		if stayBlocked[name] {
+			return nil
+		}
+		if f.status[name] == "blocked" {
+			f.status[name] = "idle"
+		}
+		return nil
+	}
 
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
@@ -572,6 +588,9 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 		}
 
+		for bee, stay := range step.StayBlocked {
+			stayBlocked[evalAgentName(stSnap, bee)] = stay
+		}
 		for bee, status := range step.Status {
 			agent := evalAgentName(stSnap, bee)
 			if status == "gone" {

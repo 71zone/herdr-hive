@@ -1,0 +1,43 @@
+name: guard_auto_answer_failed
+description: Failed auto-answer (bee stays blocked) leaves the question pending and notifies the queen.
+tags: [guards, ask, auto_answers]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    ask_after_s: 10
+    auto_answers:
+      - name: reserve-fallback
+        match: "usage reserve"
+        keys: ["Enter"]
+cells:
+  - id: 1
+    title: failed auto answer stays pending
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    stay_blocked: {dev: true}
+    screens:
+      dev: |
+        Quota near usage reserve. Continue on fallback?
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+expect:
+  cells:
+    1: {status: running, nudges: 0}
+  bee_state:
+    dev: asking
+  events: [dispatched, ask_pending]
+  sent_keys:
+    dev: ["Enter"]
+  prompts:
+    - bee: queen
+      contains: ["hive answer dev"]

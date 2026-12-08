@@ -36,7 +36,9 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `keep BEE` | Leave an idle bee's context as-is and clear its context gate. |
 | `status` | Bees and cells. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
-| `answer BEE (TEXT \| --decision ID)` | Answer a bee waiting in its ask tool (`asking` in `hive status`), directly or using the chosen option of a `hive decide` decision. |
+| `answer BEE (TEXT \| --decision ID \| --keys KEY...)` | Answer a bee waiting on a prompt (`asking` in `hive status`), directly with text, with the chosen option of a `hive decide` decision, or with raw herdr key names (`--keys`) without Escape or typed text. |
+| `ask list` | List pending and recent bee questions (`id`, `bee`, `cell`, `status`, `answered-by`, first line). |
+| `ask show ID` | Print the full saved screen and metadata of a bee question. |
 | `read BEE [-n N]` | Print the bee's recent output. |
 | `rm BEE [--comb]` | Close its tab and forget it; `--comb` removes the [comb](/concepts/comb.md). |
 | `down` | Close every bee tab, forget the bees, stop the keeper. |

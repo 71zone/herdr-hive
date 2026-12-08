@@ -44,8 +44,10 @@ Bees:
   keep BEE               leave an idle bee's context as-is and clear its context gate
   status                 bees (agent state, branch, last commit, dirty files) and cells
   tell BEE TEXT...       send a prompt to a bee
-  answer BEE (TEXT | --decision ID)
+  answer BEE (TEXT | --decision ID | --keys KEY...)
                          answer a bee's pending question (status asking)
+  ask list               list pending and recent bee questions
+  ask show ID            print the full saved screen of a bee question
   read BEE [-n N]        print a bee's recent output
   rm BEE                 close a bee's tab and forget it (--comb also removes its comb)
   down                   close every bee tab and forget the bees (combs and cells are kept)
@@ -137,6 +139,8 @@ func main() {
 		err = cmdDecide(args)
 	case "answer":
 		err = cmdAnswer(args)
+	case "ask":
+		err = cmdAsk(args)
 	case "forage":
 		err = cmdForage(args)
 	case "harvest":
@@ -1078,14 +1082,15 @@ func cmdAnswer(args []string) error {
 	c := newCommon("answer")
 	note := c.fs.String("note", "", "")
 	decisionID := c.fs.Int("decision", 0, "answer a pending bee question with the chosen option of decision ID")
+	keysFlag := c.fs.Bool("keys", false, "send raw herdr key names instead of text")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) == 0 {
-		return fmt.Errorf("usage: hive answer (ID CHOICE [--note TEXT] | BEE (TEXT | --decision ID))")
+		return fmt.Errorf("usage: hive answer (ID CHOICE [--note TEXT] | BEE (TEXT | --decision ID | --keys KEY...))")
 	}
-	if id, convErr := strconv.Atoi(strings.TrimPrefix(pos[0], "#")); convErr == nil && *decisionID == 0 {
+	if id, convErr := strconv.Atoi(strings.TrimPrefix(pos[0], "#")); convErr == nil && *decisionID == 0 && !*keysFlag {
 		if len(pos) != 2 {
 			return fmt.Errorf("usage: hive answer ID CHOICE [--note TEXT]")
 		}
@@ -1109,24 +1114,83 @@ func cmdAnswer(args []string) error {
 	}
 	bee := pos[0]
 	var text string
+	var keys []string
 	switch {
+	case *keysFlag && *decisionID > 0:
+		return fmt.Errorf("cannot combine --keys and --decision")
+	case *keysFlag && len(pos) >= 2:
+		keys = pos[1:]
 	case *decisionID > 0 && len(pos) == 1:
-	case *decisionID == 0 && len(pos) == 2:
+	case !*keysFlag && *decisionID == 0 && len(pos) == 2:
 		text = pos[1]
 	default:
-		return fmt.Errorf("usage: hive answer BEE (TEXT | --decision ID)")
+		return fmt.Errorf("usage: hive answer BEE (TEXT | --decision ID | --keys KEY...)")
 	}
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
-		if err := answerBee(realHost{}, st, bee, text, *decisionID, time.Now().UTC()); err != nil {
+		if len(keys) > 0 {
+			if err := answerBeeKeys(realHost{}, st, bee, keys, time.Now().UTC()); err != nil {
+				return err
+			}
+		} else if err := answerBee(realHost{}, st, bee, text, *decisionID, time.Now().UTC()); err != nil {
 			return err
 		}
 		fmt.Printf("answered %s\n", bee)
 		return nil
 	})
+}
+
+func cmdAsk(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: hive ask list | show ID")
+	}
+	switch args[0] {
+	case "list":
+		c := newCommon("ask list")
+		pos, err := c.parse(args[1:])
+		if err != nil {
+			return err
+		}
+		if len(pos) != 0 {
+			return fmt.Errorf("usage: hive ask list")
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		writeAskList(os.Stdout, st)
+		return nil
+	case "show":
+		c := newCommon("ask show")
+		pos, err := c.parse(args[1:])
+		if err != nil {
+			return err
+		}
+		if len(pos) != 1 {
+			return fmt.Errorf("usage: hive ask show ID")
+		}
+		id, err := strconv.Atoi(strings.TrimPrefix(pos[0], "#"))
+		if err != nil || id <= 0 {
+			return fmt.Errorf("invalid question id %q", pos[0])
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		return writeAskShow(os.Stdout, st, id)
+	}
+	return fmt.Errorf("unknown ask subcommand %q (expected list or show)", args[0])
 }
 
 func cmdForage(args []string) error {

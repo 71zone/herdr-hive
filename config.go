@@ -37,9 +37,26 @@ const (
 	defaultCellTimeoutMin = 30
 	defaultStallMin       = 10
 	defaultQuietS         = 30
-	defaultAskAfterS      = 10
-	defaultAskRemindMin   = 10
+	defaultAskAfterS            = 10
+	defaultAskRemindMin         = 10
+	defaultAutoAnswerMaxPerCell = 2
 )
+
+type AutoAnswerRule struct {
+	Name       string   `yaml:"name"`
+	Harness    string   `yaml:"harness,omitempty"`
+	Match      string   `yaml:"match"`
+	Keys       []string `yaml:"keys,omitempty"`
+	Text       string   `yaml:"text,omitempty"`
+	MaxPerCell *int     `yaml:"max_per_cell,omitempty"`
+}
+
+func (r AutoAnswerRule) MaxPerCellOrDefault() int {
+	if r.MaxPerCell != nil {
+		return *r.MaxPerCell
+	}
+	return defaultAutoAnswerMaxPerCell
+}
 
 var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
 
@@ -58,6 +75,7 @@ type Guards struct {
 	QuietS         *int                `yaml:"quiet_s,omitempty"`
 	AskAfterS      *int                `yaml:"ask_after_s,omitempty"`
 	AskRemindMin   *int                `yaml:"ask_remind_min,omitempty"`
+	AutoAnswers    []AutoAnswerRule    `yaml:"auto_answers,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -348,6 +366,42 @@ func (c *Config) Validate() error {
 			if _, err := regexp.Compile(p); err != nil {
 				add("guards.busy.%s: bad regex %q: %v", h, p, err)
 			}
+		}
+	}
+	seenRuleNames := map[string]bool{}
+	for i, r := range c.Guards.AutoAnswers {
+		prefix := fmt.Sprintf("guards.auto_answers[%d]", i)
+		if strings.TrimSpace(r.Name) == "" {
+			add("%s.name: is required", prefix)
+		} else if seenRuleNames[r.Name] {
+			add("%s.name: duplicate rule name %q", prefix, r.Name)
+		} else {
+			seenRuleNames[r.Name] = true
+		}
+		if r.Harness != "" && !contains(harnesses, r.Harness) {
+			add("%s.harness: must be one of %v", prefix, harnesses)
+		}
+		if strings.TrimSpace(r.Match) == "" {
+			add("%s.match: is required", prefix)
+		} else if _, err := regexp.Compile(r.Match); err != nil {
+			add("%s.match: bad regex %q: %v", prefix, r.Match, err)
+		}
+		hasKeys := len(r.Keys) > 0
+		hasText := r.Text != ""
+		switch {
+		case hasKeys && hasText:
+			add("%s: cannot set both keys and text", prefix)
+		case !hasKeys && strings.TrimSpace(r.Text) == "":
+			add("%s: must set either keys or text", prefix)
+		case hasKeys:
+			for ki, k := range r.Keys {
+				if strings.TrimSpace(k) == "" {
+					add("%s.keys[%d]: must not be empty", prefix, ki)
+				}
+			}
+		}
+		if r.MaxPerCell != nil && *r.MaxPerCell < 1 {
+			add("%s.max_per_cell: must be >= 1, got %d", prefix, *r.MaxPerCell)
 		}
 	}
 	for _, g := range c.Guards.Allow {

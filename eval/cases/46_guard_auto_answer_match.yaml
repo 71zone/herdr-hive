@@ -1,0 +1,48 @@
+name: guard_auto_answer_match
+description: Auto-answer rule matches fake screen, sends keys, emits ask_auto, and notifies queen once.
+tags: [guards, ask, auto_answers]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    ask_after_s: 10
+    auto_answers:
+      - name: reserve-fallback
+        harness: omp
+        match: "usage reserve.*fallback"
+        keys: ["Enter"]
+cells:
+  - id: 1
+    title: auto answer reserve prompt
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screens:
+      dev: |
+        Quota near usage reserve (10% left). Switch to fallback model?
+        Press Enter to continue.
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 5s
+    screen_files: {dev: omp/idle.txt}
+    git:
+      dev: {commits: 1, head: autoans1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: autoans1}
+  events: [dispatched, ask_auto, done, gate_pending]
+  sent_keys:
+    dev: ["Enter"]
+  prompts:
+    - bee: queen
+      contains:
+        - "[hive] auto-answered bee dev (cell #1) with rule reserve-fallback"

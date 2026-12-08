@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -303,5 +304,187 @@ func TestAskReadErrorsLoggedAndSurfaced(t *testing.T) {
 	}
 	if ansErr == nil || !strings.Contains(ansErr.Error(), "pane gone") || !strings.Contains(ansErr.Error(), "could not locate agy Write-in option") {
 		t.Fatalf("expected answerBee error to surface read error, got %v", ansErr)
+	}
+}
+
+func TestAnswerBeeKeys(t *testing.T) {
+	prevPoll, prevTimeout := answerPollInterval, answerWaitTimeout
+	answerPollInterval = time.Millisecond
+	answerWaitTimeout = 10 * time.Millisecond
+	defer func() {
+		answerPollInterval = prevPoll
+		answerWaitTimeout = prevTimeout
+	}()
+
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+
+	t.Run("sends raw keys without Escape or text and clears blocked", func(t *testing.T) {
+		f := newFake()
+		f.status["p-dev"] = "blocked"
+		st := &State{
+			Project: "p",
+			Bees: map[string]*Bee{
+				"dev": {Bee: "dev", Agent: "p-dev", Harness: "omp", CWD: "/wt/dev"},
+			},
+			Cells: []*Cell{
+				{ID: 1, Title: "reserve prompt", Bee: "dev", Status: CellRunning, Dispatched: t0},
+			},
+			Questions: []*BeeQuestion{
+				{ID: 1, Bee: "dev", CellID: 1, Asked: t0, Screen: "Quota near reserve. Continue?"},
+			},
+		}
+		if err := answerBeeKeys(f, st, "dev", []string{"Down", "Enter"}, t0.Add(5*time.Second)); err != nil {
+			t.Fatalf("answerBeeKeys: %v", err)
+		}
+		if !slices.Equal(f.sentKeys, []string{"p-dev:Down,Enter"}) {
+			t.Fatalf("sentKeys=%v, want [p-dev:Down,Enter]", f.sentKeys)
+		}
+		q := st.Questions[0]
+		if !q.Answered || q.Answer != "keys:Down Enter" || q.AnsweredBy != "queen" {
+			t.Fatalf("unexpected question state: %+v", q)
+		}
+		if st.questionForBee("dev") != nil {
+			t.Fatalf("expected no pending question after answerBeeKeys")
+		}
+	})
+
+	t.Run("requires pending question", func(t *testing.T) {
+		f := newFake()
+		f.status["p-dev"] = "blocked"
+		st := &State{
+			Project: "p",
+			Bees:    map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", Harness: "omp"}},
+		}
+		if err := answerBeeKeys(f, st, "dev", []string{"Enter"}, t0); err == nil || !strings.Contains(err.Error(), "no pending question") {
+			t.Fatalf("expected no pending question error, got %v", err)
+		}
+	})
+
+	t.Run("rejects empty key name", func(t *testing.T) {
+		f := newFake()
+		f.status["p-dev"] = "blocked"
+		st := &State{
+			Project:   "p",
+			Bees:      map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", Harness: "omp"}},
+			Questions: []*BeeQuestion{{ID: 1, Bee: "dev", CellID: 1}},
+		}
+		if err := answerBeeKeys(f, st, "dev", []string{"Enter", " "}, t0); err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Fatalf("expected empty key error, got %v", err)
+		}
+	})
+
+	t.Run("stays pending when bee stays blocked", func(t *testing.T) {
+		f := newFake()
+		f.status["p-dev"] = "blocked"
+		f.sendKeyFn = func(string, ...string) error { return nil }
+		st := &State{
+			Project:   "p",
+			Bees:      map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", Harness: "omp"}},
+			Questions: []*BeeQuestion{{ID: 1, Bee: "dev", CellID: 1}},
+		}
+		err := answerBeeKeys(f, st, "dev", []string{"Enter"}, t0)
+		if err == nil || !strings.Contains(err.Error(), "stayed blocked") {
+			t.Fatalf("expected stayed blocked error, got %v", err)
+		}
+		if st.Questions[0].Answered {
+			t.Fatalf("expected question to stay pending")
+		}
+	})
+}
+
+func TestWriteAskListAndShow(t *testing.T) {
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{
+		Project: "p",
+		Questions: []*BeeQuestion{
+			{
+				ID:         1,
+				Bee:        "dev",
+				CellID:     2,
+				Asked:      t0,
+				Screen:     "Quota near usage reserve (10% left).\nPress Enter to continue.",
+				Answered:   true,
+				Answer:     "keys:Enter",
+				AnsweredBy: "auto:reserve-fallback",
+				AnsweredAt: t0.Add(time.Second),
+			},
+			{
+				ID:       2,
+				Bee:      "dev",
+				CellID:   3,
+				Asked:    t0.Add(time.Minute),
+				Question: "Delete old migration?",
+				Options:  []string{"yes", "no"},
+				Screen:   "Delete old migration?\n○ yes\n○ no",
+			},
+		},
+	}
+
+	var listBuf bytes.Buffer
+	writeAskList(&listBuf, st)
+	listOut := listBuf.String()
+	for _, want := range []string{"ID", "ANSWERED_BY", "auto:reserve-fallback", "Quota near usage reserve (10% left).", "pending", "Delete old migration?"} {
+		if !strings.Contains(listOut, want) {
+			t.Fatalf("ask list missing %q in:\n%s", want, listOut)
+		}
+	}
+
+	var showBuf bytes.Buffer
+	if err := writeAskShow(&showBuf, st, 1); err != nil {
+		t.Fatalf("writeAskShow(1): %v", err)
+	}
+	showOut := showBuf.String()
+	for _, want := range []string{"question #1", "answered_by: auto:reserve-fallback", "answer:      keys:Enter", "--- screen ---", "Press Enter to continue."} {
+		if !strings.Contains(showOut, want) {
+			t.Fatalf("ask show missing %q in:\n%s", want, showOut)
+		}
+	}
+	if err := writeAskShow(&showBuf, st, 99); err == nil {
+		t.Fatalf("expected error for missing question id")
+	}
+}
+
+func TestAutoAnswersConfigValidation(t *testing.T) {
+	base := func(rules []AutoAnswerRule) *Config {
+		c := &Config{
+			Version: 1,
+			Project: "p",
+			Repo:    "/repo",
+			Queen:   BeeSpec{Harness: "omp"},
+			Guards:  Guards{AutoAnswers: rules},
+		}
+		c.applyDefaults()
+		return c
+	}
+	two := 2
+	zero := 0
+
+	if err := base([]AutoAnswerRule{
+		{Name: "r1", Harness: "omp", Match: "reserve", Keys: []string{"Enter"}, MaxPerCell: &two},
+		{Name: "r2", Match: "continue", Text: "yes"},
+	}).Validate(); err != nil {
+		t.Fatalf("expected valid auto_answers config, got %v", err)
+	}
+
+	bad := []struct {
+		name  string
+		rules []AutoAnswerRule
+		want  string
+	}{
+		{"missing name", []AutoAnswerRule{{Match: "x", Keys: []string{"Enter"}}}, "name: is required"},
+		{"duplicate name", []AutoAnswerRule{{Name: "a", Match: "x", Keys: []string{"Enter"}}, {Name: "a", Match: "y", Text: "ok"}}, "duplicate rule name"},
+		{"bad harness", []AutoAnswerRule{{Name: "a", Harness: "vim", Match: "x", Keys: []string{"Enter"}}}, "harness: must be one of"},
+		{"missing match", []AutoAnswerRule{{Name: "a", Keys: []string{"Enter"}}}, "match: is required"},
+		{"bad regex", []AutoAnswerRule{{Name: "a", Match: "[", Keys: []string{"Enter"}}}, "bad regex"},
+		{"both keys and text", []AutoAnswerRule{{Name: "a", Match: "x", Keys: []string{"Enter"}, Text: "y"}}, "cannot set both keys and text"},
+		{"neither keys nor text", []AutoAnswerRule{{Name: "a", Match: "x"}}, "must set either keys or text"},
+		{"empty key", []AutoAnswerRule{{Name: "a", Match: "x", Keys: []string{""}}}, "must not be empty"},
+		{"max_per_cell < 1", []AutoAnswerRule{{Name: "a", Match: "x", Keys: []string{"Enter"}, MaxPerCell: &zero}}, "max_per_cell: must be >= 1"},
+	}
+	for _, tc := range bad {
+		err := base(tc.rules).Validate()
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got err=%v, want substring %q", tc.name, err, tc.want)
+		}
 	}
 }

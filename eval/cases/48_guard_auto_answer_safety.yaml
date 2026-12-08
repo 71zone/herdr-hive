@@ -1,0 +1,40 @@
+name: guard_auto_answer_safety
+description: Screen containing a safety-list word forces the question to the queen even if a rule matches.
+tags: [guards, ask, auto_answers]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards:
+    ask_after_s: 10
+    auto_answers:
+      - name: catch-all
+        match: "proceed"
+        keys: ["y", "Enter"]
+cells:
+  - id: 1
+    title: safety word blocks auto answer
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screens:
+      dev: |
+        This action requires permission to delete old branch. Proceed?
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+expect:
+  cells:
+    1: {status: running, nudges: 0}
+  bee_state:
+    dev: asking
+  events: [dispatched, ask_pending]
+  prompts:
+    - bee: queen
+      contains: ["hive answer dev"]

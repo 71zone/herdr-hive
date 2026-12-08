@@ -2,21 +2,27 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
+	"text/tabwriter"
 	"time"
 )
 
-const askScreenLines = 40
+const (
+	askScreenLines  = 40
+	askListMaxItems = 20
+)
 
 var (
 	answerWaitTimeout  = 15 * time.Second
 	answerPollInterval = 500 * time.Millisecond
 
-	agyQuestionRe = regexp.MustCompile(`^Question(?:\s+\d+/\d+)?:\s*(.+)$`)
-	agyOptionRe   = regexp.MustCompile(`^[>\s]*(\d+)\.\s+(.+)$`)
-	ompOptionRe   = regexp.MustCompile(`^[○●•]\s+(.+)$`)
+	agyQuestionRe      = regexp.MustCompile(`^Question(?:\s+\d+/\d+)?:\s*(.+)$`)
+	agyOptionRe        = regexp.MustCompile(`^[>\s]*(\d+)\.\s+(.+)$`)
+	ompOptionRe        = regexp.MustCompile(`^[○●•]\s+(.+)$`)
+	autoAnswerSafetyRe = regexp.MustCompile(`(?i)permission|delete|force|credential|password|secret|token|api key|sudo|rm -rf`)
 )
 
 // Verified via real herdr probes:
@@ -164,6 +170,9 @@ func (k *tick) checkAskProxy(w *Bee, t *Cell) {
 		}
 		k.st.NextQuestionID++
 		k.st.Questions = append(k.st.Questions, q)
+		if k.tryAutoAnswer(w, t, q) {
+			return
+		}
 		k.emit(t, "ask_pending", formatAskSummary(q))
 
 		qText := q.Question
@@ -202,7 +211,51 @@ func clearAskState(st *State, bee string, t *Cell, now time.Time) {
 	}
 }
 
+func (k *tick) tryAutoAnswer(w *Bee, t *Cell, q *BeeQuestion) bool {
+	if k.cfg == nil || len(k.cfg.Guards.AutoAnswers) == 0 {
+		return false
+	}
+	if autoAnswerSafetyRe.MatchString(q.Screen) {
+		return false
+	}
+	for _, rule := range k.cfg.Guards.AutoAnswers {
+		if rule.Harness != "" && rule.Harness != w.Harness {
+			continue
+		}
+		answeredBy := "auto:" + rule.Name
+		count := 0
+		for _, pq := range k.st.Questions {
+			if pq != nil && pq.CellID == t.ID && pq.Answered && pq.AnsweredBy == answeredBy {
+				count++
+			}
+		}
+		if count >= rule.MaxPerCellOrDefault() {
+			continue
+		}
+		re, err := regexp.Compile(rule.Match)
+		if err != nil || !re.MatchString(q.Screen) {
+			continue
+		}
+		if err := answerBeeCore(k.h, k.st, w.Bee, rule.Text, rule.Keys, 0, answeredBy, k.now); err != nil {
+			fmt.Fprintf(os.Stderr, "hive: auto-answer %s rule %s: %v\n", w.Bee, rule.Name, err)
+			return false
+		}
+		k.emit(t, "ask_auto", fmt.Sprintf("rule %s: %s", rule.Name, formatAskSummary(q)))
+		k.tellQueen(fmt.Sprintf("[hive] auto-answered bee %s (cell #%d) with rule %s", w.Bee, t.ID, rule.Name))
+		return true
+	}
+	return false
+}
+
 func answerBee(h Host, st *State, bee, text string, decisionID int, now time.Time) error {
+	return answerBeeCore(h, st, bee, text, nil, decisionID, "queen", now)
+}
+
+func answerBeeKeys(h Host, st *State, bee string, keys []string, now time.Time) error {
+	return answerBeeCore(h, st, bee, "", keys, 0, "queen", now)
+}
+
+func answerBeeCore(h Host, st *State, bee, text string, rawKeys []string, decisionID int, answeredBy string, now time.Time) error {
 	w, err := beeOf(st, bee)
 	if err != nil {
 		return err
@@ -211,57 +264,71 @@ func answerBee(h Host, st *State, bee, text string, decisionID int, now time.Tim
 	if q == nil {
 		return fmt.Errorf("bee %q has no pending question", bee)
 	}
-	if decisionID > 0 {
-		var d *Decision
-		for _, x := range st.Decisions {
-			if x != nil && x.ID == decisionID {
-				d = x
-				break
+	var answerLabel string
+	if len(rawKeys) > 0 {
+		for _, k := range rawKeys {
+			if strings.TrimSpace(k) == "" {
+				return fmt.Errorf("key name is empty")
 			}
 		}
-		if d == nil {
-			return fmt.Errorf("decision #%d not found", decisionID)
-		}
-		if d.Status != DecisionDecided {
-			return fmt.Errorf("decision #%d is still %s (waiting for human)", decisionID, d.Status)
-		}
-		text = d.Chosen
-	}
-	if strings.TrimSpace(text) == "" {
-		return fmt.Errorf("answer text is empty")
-	}
-	seq, ok := answerSequences[w.Harness]
-	if !ok {
-		if q.Screen != "" {
-			fmt.Fprintln(os.Stderr, q.Screen)
-		}
-		return fmt.Errorf("no verified answer key sequence for harness %q", w.Harness)
-	}
-	screen := q.Screen
-	live, readErr := h.AgentRead(w.Agent, askScreenLines)
-	if readErr != nil {
-		fmt.Fprintf(os.Stderr, "hive: answer: read %s: %v\n", w.Agent, readErr)
-	} else if strings.TrimSpace(live) != "" {
-		screen = live
-	}
-	preKeys, err := seq.preKeys(screen)
-	if err != nil {
-		if screen != "" {
-			fmt.Fprintln(os.Stderr, screen)
-		}
-		if readErr != nil {
-			return fmt.Errorf("%w (live screen read failed: %v)", err, readErr)
-		}
-		return err
-	}
-	if len(preKeys) > 0 {
-		if err := h.AgentSendKeys(w.Agent, preKeys...); err != nil {
+		if err := h.AgentSendKeys(w.Agent, rawKeys...); err != nil {
 			return err
 		}
-	}
-	keys := append(textToSendKeys(text), seq.postKeys...)
-	if err := h.AgentSendKeys(w.Agent, keys...); err != nil {
-		return err
+		answerLabel = "keys:" + strings.Join(rawKeys, " ")
+	} else {
+		if decisionID > 0 {
+			var d *Decision
+			for _, x := range st.Decisions {
+				if x != nil && x.ID == decisionID {
+					d = x
+					break
+				}
+			}
+			if d == nil {
+				return fmt.Errorf("decision #%d not found", decisionID)
+			}
+			if d.Status != DecisionDecided {
+				return fmt.Errorf("decision #%d is still %s (waiting for human)", decisionID, d.Status)
+			}
+			text = d.Chosen
+		}
+		if strings.TrimSpace(text) == "" {
+			return fmt.Errorf("answer text is empty")
+		}
+		seq, ok := answerSequences[w.Harness]
+		if !ok {
+			if q.Screen != "" {
+				fmt.Fprintln(os.Stderr, q.Screen)
+			}
+			return fmt.Errorf("no verified answer key sequence for harness %q", w.Harness)
+		}
+		screen := q.Screen
+		live, readErr := h.AgentRead(w.Agent, askScreenLines)
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "hive: answer: read %s: %v\n", w.Agent, readErr)
+		} else if strings.TrimSpace(live) != "" {
+			screen = live
+		}
+		preKeys, err := seq.preKeys(screen)
+		if err != nil {
+			if screen != "" {
+				fmt.Fprintln(os.Stderr, screen)
+			}
+			if readErr != nil {
+				return fmt.Errorf("%w (live screen read failed: %v)", err, readErr)
+			}
+			return err
+		}
+		if len(preKeys) > 0 {
+			if err := h.AgentSendKeys(w.Agent, preKeys...); err != nil {
+				return err
+			}
+		}
+		keys := append(textToSendKeys(text), seq.postKeys...)
+		if err := h.AgentSendKeys(w.Agent, keys...); err != nil {
+			return err
+		}
+		answerLabel = text
 	}
 
 	deadline := time.Now().Add(answerWaitTimeout)
@@ -272,7 +339,8 @@ func answerBee(h Host, st *State, bee, text string, decisionID int, now time.Tim
 		}
 		if status != "blocked" {
 			q.Answered = true
-			q.Answer = text
+			q.Answer = answerLabel
+			q.AnsweredBy = answeredBy
 			q.AnsweredAt = now
 			if t := st.cell(q.CellID); t != nil {
 				t.BlockedSince = time.Time{}
@@ -286,4 +354,94 @@ func answerBee(h Host, st *State, bee, text string, decisionID int, now time.Tim
 		}
 		time.Sleep(answerPollInterval)
 	}
+}
+
+func firstQuestionLine(q *BeeQuestion) string {
+	line := strings.TrimSpace(q.Question)
+	if line == "" {
+		for _, raw := range strings.Split(q.Screen, "\n") {
+			if s := strings.TrimSpace(raw); s != "" {
+				line = s
+				break
+			}
+		}
+	}
+	if len(line) > 72 {
+		return line[:69] + "..."
+	}
+	return line
+}
+
+func writeAskList(w io.Writer, st *State) {
+	if len(st.Questions) == 0 {
+		fmt.Fprintln(w, "no questions")
+		return
+	}
+	var items []*BeeQuestion
+	start := 0
+	if len(st.Questions) > askListMaxItems {
+		start = len(st.Questions) - askListMaxItems
+		// Always include any older pending questions first.
+		for _, q := range st.Questions[:start] {
+			if q != nil && !q.Answered {
+				items = append(items, q)
+			}
+		}
+	}
+	for _, q := range st.Questions[start:] {
+		if q != nil {
+			items = append(items, q)
+		}
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tBEE\tCELL\tSTATUS\tANSWERED_BY\tPROMPT")
+	for _, q := range items {
+		status := "pending"
+		if q.Answered {
+			status = "answered"
+		}
+		by := q.AnsweredBy
+		if by == "" {
+			by = "-"
+		}
+		fmt.Fprintf(tw, "%d\t%s\t#%d\t%s\t%s\t%s\n", q.ID, q.Bee, q.CellID, status, by, firstQuestionLine(q))
+	}
+	tw.Flush()
+}
+
+func writeAskShow(w io.Writer, st *State, id int) error {
+	var q *BeeQuestion
+	for _, item := range st.Questions {
+		if item != nil && item.ID == id {
+			q = item
+			break
+		}
+	}
+	if q == nil {
+		return fmt.Errorf("question #%d not found", id)
+	}
+	status := "pending"
+	if q.Answered {
+		status = "answered"
+	}
+	fmt.Fprintf(w, "question #%d\n", q.ID)
+	fmt.Fprintf(w, "bee:         %s\n", q.Bee)
+	fmt.Fprintf(w, "cell:        #%d\n", q.CellID)
+	fmt.Fprintf(w, "status:      %s\n", status)
+	fmt.Fprintf(w, "asked:       %s\n", q.Asked.UTC().Format(time.RFC3339))
+	if q.AnsweredBy != "" {
+		fmt.Fprintf(w, "answered_by: %s\n", q.AnsweredBy)
+	}
+	if q.Answer != "" {
+		fmt.Fprintf(w, "answer:      %s\n", q.Answer)
+	}
+	if q.Question != "" {
+		fmt.Fprintf(w, "question:    %s\n", q.Question)
+	}
+	if len(q.Options) > 0 {
+		fmt.Fprintf(w, "options:     %s\n", strings.Join(q.Options, ", "))
+	}
+	fmt.Fprintln(w, "--- screen ---")
+	fmt.Fprintln(w, q.Screen)
+	return nil
 }

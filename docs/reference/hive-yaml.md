@@ -63,6 +63,21 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.quiet_s` | `30` | Seconds of unchanged screen text required before sending a nudge (`0` disables). |
 | `guards.ask_after_s` | `10` | Seconds a bee must stay `agent_status=blocked` before emitting `ask_pending` and notifying the queen (`0` triggers immediately). |
 | `guards.ask_remind_min` | `10` | Minutes before sending one desktop reminder if a bee question stays unanswered (`0` disables). |
+| `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys | text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). |
+
+> **Safety list:** Auto-answer rules never fire when the saved screen matches `(?i)permission|delete|force|credential|password|secret|token|api key|sudo|rm -rf`. Those questions always go to the queen. If no rule matches, `max_per_cell` is reached, or sending the answer fails to release the bee within 15s, the question stays pending for the queen.
+
+Example `guards.auto_answers` rule for an `omp` quota-reserve fallback prompt (`[unverified: omp reserve prompt not captured]`):
+
+```yaml
+guards:
+  auto_answers:
+    - name: omp-reserve-fallback
+      harness: omp
+      match: "(?i)usage reserve.*fallback"
+      keys: ["Enter"]
+      max_per_cell: 2
+```
 
 > **False-positive risk:** Regex-based secret scanning can match test fixtures, documentation examples, or synthetic keys. Add fixture paths to `guards.secret_allow` or set `guards.secrets: false` if needed.
 

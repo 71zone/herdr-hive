@@ -86,6 +86,7 @@ type BeeQuestion struct {
 	Reminded   bool      `json:"reminded,omitempty"`
 	Answered   bool      `json:"answered,omitempty"`
 	Answer     string    `json:"answer,omitempty"`
+	AnsweredBy string    `json:"answered_by,omitempty"`
 	AnsweredAt time.Time `json:"answered_at,omitempty"`
 }
 

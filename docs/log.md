@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-08
+* **Auto-Answers & Raw Keys**: Added `hive answer BEE --keys KEY...`, `hive ask list`, `hive ask show ID`, and `guards.auto_answers` (with hard-coded safety list and `ask_auto` event) in [commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md), and `schema/hive.schema.json`.
 * **Policy Experiments**: Added `hive eval compare`, `hive eval plan`, `eval/experiments/gate_policy_chain.yaml`, and [Eval Design](../eval-design.md) linking scenario eval, stats, recorded screens, outcome eval, and compare.
 * **Outcome Eval**: Added `eval/fixture/` (Go module template + 10 cases with `spec.txt`, `hidden/`, `good.patch`, `bad.patch`), code-based graders, `hive eval grade --self-check`, and `hive eval real` in [eval](reference/eval.md) and [commands](reference/commands.md).
 * **Screen Fixtures**: Added recorded screen fixtures under `eval/screens/`, `screen_files` support in [eval](reference/eval.md), and `hive eval --capture BEE` in [commands](reference/commands.md); marked `omp` quota fixture unverified in `eval/screens/README.md` and [swarm](concepts/swarm.md).
