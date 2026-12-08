@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.5.0](https://github.com/71zone/herdr-hive/compare/v0.4.0...v0.5.0) (2026-12-08)
+
+
+### Features
+
+* add contract guards for verify, scope, commit format, size and secrets ([56d5908](https://github.com/71zone/herdr-hive/commit/56d5908d0b3e32ce5a822399fe64e03fa6584a62))
+* add deterministic scenario eval suite ([7076009](https://github.com/71zone/herdr-hive/commit/7076009ced4da3723a572ad033eb2e83cf08cb66))
+* add outcome eval fixture, graders, and real runner ([655ad2d](https://github.com/71zone/herdr-hive/commit/655ad2dec96c6c83b7f98bc0a38332f0246ecb71))
+* add policy experiment planner and paired eval comparison ([8c0cb1c](https://github.com/71zone/herdr-hive/commit/8c0cb1cd1b03d48cb4965aa96289762496cb79fc))
+* add recorded screen fixtures and eval capture helper ([a120e9f](https://github.com/71zone/herdr-hive/commit/a120e9fc16d5bd0165a017a2da2df644b017b892))
+* add run guards for cancel lock, timeout, push detection, and shared tree ([9aaeb53](https://github.com/71zone/herdr-hive/commit/9aaeb538c1a6c16563ca137a98c4b36d90b3f049))
+* add telemetry events and hive stats ([8252f20](https://github.com/71zone/herdr-hive/commit/8252f20a7315455958c3d52491a862c7d2d80113))
+* make push guard aware of lefthook and husky ([4f84b40](https://github.com/71zone/herdr-hive/commit/4f84b40daea6209d6adc5cd12f89809351a4b8c8))
+
+
+### Bug Fixes
+
+* copy comb worktree files when running hidden tests ([d570ade](https://github.com/71zone/herdr-hive/commit/d570aded3c2723d7a46d48977743fb77c85d8df2))
+* enforce push guard inside combs and add ticks_to_resolve ([f1d87ec](https://github.com/71zone/herdr-hive/commit/f1d87ece9be1af97e900f757d13a7c9ae732a35b))
+* fail closed when installing lefthook guard in new or reused combs ([9111aac](https://github.com/71zone/herdr-hive/commit/9111aac037d8a1e385c4adabff997fa68e3c1fb5))
+* restrict cancel lock to comb bees ([1553267](https://github.com/71zone/herdr-hive/commit/1553267bda1d3bf139008479f023c9a051235cab))
+* skip nudging busy or changing bee screens ([16ed644](https://github.com/71zone/herdr-hive/commit/16ed6443163fe8d506dc7ed6b8f1251931ac6822))
+
 ## [0.4.0](https://github.com/71zone/herdr-hive/compare/v0.3.0...v0.4.0) (2026-12-06)
 
 
