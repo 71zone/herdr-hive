@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -179,6 +181,10 @@ func (k *tick) check(t *Cell) {
 		t.SawWorking = true
 		return
 	}
+	if t.VerifyStatus == "running" {
+		k.checkVerify(w, t)
+		return
+	}
 	if k.outOfQuota(w) {
 		return
 	}
@@ -192,21 +198,96 @@ func (k *tick) check(t *Cell) {
 	if !t.SawWorking && k.now.Sub(graceFrom) < startGrace {
 		return // the prompt may not have started a turn yet
 	}
-	problem, sha, err := k.verifyCell(w, t)
+	problem, sha, touched, err := k.verifyCell(w, t)
 	if err != nil {
 		k.block(t, err.Error())
 		return
 	}
-	if problem == "" {
-		t.Status, t.Commit, t.Note = CellDone, sha, ""
-		k.emitDone(t, sha)
-		if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
-			w.ContextGate = "pending"
-			k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", "context gate pending after cell #"+strconv.Itoa(t.ID))
-			k.promptQueenContextGate(w, t)
+	if problem != "" {
+		k.nudgeOrBlock(w, t, problem)
+		return
+	}
+	if guardProblem, err := checkContractGuards(k.h, k.cfg, w, t, touched); err != nil {
+		k.block(t, err.Error())
+		return
+	} else if guardProblem != "" {
+		k.nudgeOrBlock(w, t, guardProblem)
+		return
+	}
+	if cmd := resolveVerifyCmd(k.cfg, w.Bee, t); cmd != "" {
+		t.Commit = sha
+		t.VerifyStatus = "running"
+		t.VerifyStarted = k.now
+		if err := k.h.VerifyStart(verifyJobKey(t), w.CWD, cmd, k.cfg.VerifyTimeout()); err != nil {
+			t.VerifyStatus = ""
+			t.VerifyStarted = time.Time{}
+			t.Commit = ""
+			k.block(t, "verify start: "+err.Error())
 		}
 		return
 	}
+	k.finishCell(w, t, sha)
+}
+
+func verifyJobKey(t *Cell) string {
+	return fmt.Sprintf("cell-%d-%s-%d", t.ID, t.Commit, t.Nudges)
+}
+
+func (k *tick) checkVerify(w *Bee, t *Cell) {
+	cmd := resolveVerifyCmd(k.cfg, w.Bee, t)
+	if cmd == "" {
+		t.VerifyStatus = ""
+		t.VerifyStarted = time.Time{}
+		k.finishCell(w, t, t.Commit)
+		return
+	}
+	key := verifyJobKey(t)
+	done, exitCode, output, err := k.h.VerifyCheck(key)
+	if errors.Is(err, errVerifyMissing) {
+		if err := k.h.VerifyStart(key, w.CWD, cmd, k.cfg.VerifyTimeout()); err != nil {
+			t.VerifyStatus = ""
+			t.VerifyStarted = time.Time{}
+			t.Commit = ""
+			k.block(t, "verify start: "+err.Error())
+			return
+		}
+		t.VerifyStarted = k.now
+		return
+	}
+	if !done {
+		return
+	}
+	t.VerifyStatus = ""
+	t.VerifyStarted = time.Time{}
+	if exitCode == 0 && err == nil {
+		k.finishCell(w, t, t.Commit)
+		return
+	}
+	var problem string
+	if errors.Is(err, context.DeadlineExceeded) {
+		problem = fmt.Sprintf("Verify command %q timed out after %ds.", cmd, int(k.cfg.VerifyTimeout().Seconds()))
+	} else {
+		problem = fmt.Sprintf("Verify command %q failed (exit %d).", cmd, exitCode)
+	}
+	if output != "" {
+		problem += "\n" + output
+	}
+	problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit."
+	t.Commit = ""
+	k.nudgeOrBlock(w, t, problem)
+}
+
+func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
+	t.Status, t.Commit, t.Note = CellDone, sha, ""
+	k.emitDone(t, sha)
+	if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
+		w.ContextGate = "pending"
+		k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", "context gate pending after cell #"+strconv.Itoa(t.ID))
+		k.promptQueenContextGate(w, t)
+	}
+}
+
+func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {
 	if t.Nudges >= maxNudges {
 		k.block(t, fmt.Sprintf("after %d reminders: %s", maxNudges, problem))
 		return
@@ -290,6 +371,7 @@ func (k *tick) swarm(bee, why string) {
 			continue
 		}
 		t.From, t.Bee, t.Status, t.Nudges, t.SawWorking = bee, to, CellTodo, 0, false
+		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
 		t.Note = "moved from " + bee + ": " + why
 	}
 	if err != nil {
@@ -330,7 +412,7 @@ func (k *tick) reserveFor(bee string) (string, error) {
 // the cell touched (a commit or uncommitted changes) must hold exactly one
 // commit and a clean tree; at least one repo must be touched. It returns the
 // problem text ("" when fine) and the commit ids.
-func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, err error) {
+func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []string, err error) {
 	var problems, ids []string
 	for _, rel := range append([]string{""}, w.Subs...) {
 		dir, base := w.CWD, t.Base
@@ -343,7 +425,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, err error) {
 		}
 		commits, head, dirty, err := verify(k.h, dir, base)
 		if err != nil {
-			return "", "", err
+			return "", "", nil, err
 		}
 		switch {
 		case commits == 0 && !dirty:
@@ -352,6 +434,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, err error) {
 				head = rel + ":" + head
 			}
 			ids = append(ids, head)
+			touched = append(touched, rel)
 		default:
 			problems = append(problems, describe(rel, commits, dirty, base))
 		}
@@ -359,7 +442,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, err error) {
 	if len(problems) == 0 && len(ids) == 0 {
 		problems = append(problems, describe("", 0, false, t.Base))
 	}
-	return strings.Join(problems, " "), strings.Join(ids, " "), nil
+	return strings.Join(problems, " "), strings.Join(ids, " "), touched, nil
 }
 
 // describe tells the bee what is wrong in one repo (rel "" is the main one).

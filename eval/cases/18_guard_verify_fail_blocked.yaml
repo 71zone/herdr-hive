@@ -1,0 +1,41 @@
+name: guard_verify_fail_blocked
+description: Verify failure nudges twice with output and amend instruction, then blocks on third failure.
+tags: [guards, verify, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+config:
+  guards:
+    verify: "go test ./..."
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    verify:
+      "go test ./...": {exit_code: 1, output: "FAIL: TestFoo"}
+    git:
+      dev: {commits: 1, head: aaa1111, dirty: false}
+  - tick: 4
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: working}
+  - tick: 6
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: aaa1111, dirty: false}
+  - tick: 7
+    status: {dev: idle}
+  - tick: 8
+    status: {dev: working}
+  - tick: 9
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: aaa1111, dirty: false}
+  - tick: 10
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: blocked, nudges: 2, note_contains: "FAIL: TestFoo"}
+  events: [dispatched, nudged, nudged, blocked]

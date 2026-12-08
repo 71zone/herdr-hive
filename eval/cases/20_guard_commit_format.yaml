@@ -1,0 +1,32 @@
+name: guard_commit_format
+description: Commit format guard nudges on non-matching subject and passes after amend.
+tags: [guards, commit_format, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: aaa1111
+        dirty: false
+        subject: "WIP stuff"
+  - tick: 4
+    status: {dev: working}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: bbb2222
+        dirty: false
+        subject: "feat: implement guard"
+expect:
+  cells:
+    1: {status: done, commit: bbb2222, nudges: 1}
+  events: [dispatched, nudged, done, gate_pending]

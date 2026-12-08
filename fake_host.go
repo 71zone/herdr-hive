@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 type prompt struct{ agent, text string }
@@ -24,8 +26,23 @@ type fakeHost struct {
 	ran       []string
 	daemons   []string
 	screens   map[string]string     // agent -> visible screen text
-	infos     map[string]*agentInfo // pane id or name -> info
-	renames   []string
+	infos       map[string]*agentInfo // pane id or name -> info
+	renames     []string
+	verifyRes   map[string]fakeVerifyResult // key: "dir|cmd" or cmd
+	verifyRuns  map[string]*fakeVerifyRun
+	verifyCalls []string
+}
+
+type fakeVerifyResult struct {
+	delayTicks int
+	exitCode   int
+	output     string
+	timedOut   bool
+}
+
+type fakeVerifyRun struct {
+	res       fakeVerifyResult
+	pollsLeft int
 }
 
 func newFake() *fakeHost {
@@ -82,6 +99,12 @@ func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 	if strings.HasPrefix(k, "coworktree add") || strings.HasPrefix(k, "worktree ") {
 		return "", nil
 	}
+	if k == "log -1 --format=%s HEAD" {
+		return "feat: ok", nil
+	}
+	if strings.HasPrefix(k, "diff ") || strings.HasPrefix(k, "diff-tree ") || strings.HasPrefix(k, "ls-tree ") || strings.HasPrefix(k, "show ") {
+		return "", nil
+	}
 	return "", fmt.Errorf("fake git: unexpected %q", k)
 }
 
@@ -129,4 +152,37 @@ func (f *fakeHost) AgentRename(target, name string) error {
 	f.renames = append(f.renames, target+"="+name)
 	f.status[name] = "working"
 	return nil
+}
+
+func (f *fakeHost) VerifyStart(key, dir, command string, timeout time.Duration) error {
+	f.verifyCalls = append(f.verifyCalls, dir+": "+command)
+	if f.verifyRuns == nil {
+		f.verifyRuns = map[string]*fakeVerifyRun{}
+	}
+	var res fakeVerifyResult
+	if f.verifyRes != nil {
+		if r, ok := f.verifyRes[dir+"|"+command]; ok {
+			res = r
+		} else if r, ok := f.verifyRes[command]; ok {
+			res = r
+		}
+	}
+	f.verifyRuns[key] = &fakeVerifyRun{res: res, pollsLeft: res.delayTicks}
+	return nil
+}
+
+func (f *fakeHost) VerifyCheck(key string) (done bool, exitCode int, output string, err error) {
+	run, ok := f.verifyRuns[key]
+	if !ok {
+		return false, 0, "", errVerifyMissing
+	}
+	if run.pollsLeft > 0 {
+		run.pollsLeft--
+		return false, 0, "", nil
+	}
+	delete(f.verifyRuns, key)
+	if run.res.timedOut {
+		return true, -1, lastLines(run.res.output, 20), context.DeadlineExceeded
+	}
+	return true, run.res.exitCode, lastLines(run.res.output, 20), nil
 }

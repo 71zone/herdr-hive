@@ -44,7 +44,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 
 | Command | Effect |
 |---|---|
-| `cell add TITLE --to BEE [--after ID]... [--spec FILE]` | Queue a [cell](/concepts/cell.md). |
+| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]` | Queue a [cell](/concepts/cell.md). |
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |

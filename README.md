@@ -113,6 +113,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - Two bees that share one checkout see each other's dirty files. Give bees that commit their own comb (`comb: true`).
 - After a swarm to a reserve bee, the reserve restarts the cell from the failed bee's last commit. Uncommitted work is lost. To go back to the first bee after its quota resets, run `hive revive BEE` (keeps its comb; any blocked cells stay blocked).
 - After each finished cell, the keeper gates the bee until the queen runs `hive compact BEE`, `hive reset BEE`, or `hive keep BEE` (disable with `context_gate: false` in `hive.yaml`).
+- Contract guards (`guards:` in `hive.yaml`, plus `hive cell add ... --verify CMD --allow GLOBS --deny GLOBS`) check scope (`allow`/`deny`), commit subject format, max added file size, secrets in added diff lines (reporting file and rule only; use `guards.secret_allow` for false positives in fixtures/docs), and an optional non-blocking `verify` command before a cell is marked `done`.
 
 ## License
 

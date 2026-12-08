@@ -1,0 +1,38 @@
+name: guard_verify_nonblocking
+description: Async verify on one bee does not stall another bee from finishing.
+tags: [guards, verify, happy-path]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    a: {harness: omp, comb: true}
+    b: {harness: omp, comb: true}
+  guards:
+    verify: "go test ./..."
+cells:
+  - id: 1
+    title: slow verify
+    bee: a
+  - id: 2
+    title: fast cell
+    bee: b
+    verify: ""
+script:
+  - tick: 1
+    status: {a: idle, b: idle}
+  - tick: 2
+    status: {a: working, b: working}
+  - tick: 3
+    status: {a: idle, b: idle}
+    verify:
+      "go test ./...": {delay_ticks: 2, exit_code: 0}
+    git:
+      a: {commits: 1, head: aaa1111, dirty: false}
+      b: {commits: 1, head: bbb2222, dirty: false}
+  - tick: 4
+  - tick: 5
+  - tick: 6
+expect:
+  cells:
+    1: {status: done, commit: aaa1111, nudges: 0}
+    2: {status: done, commit: bbb2222, nudges: 0}
+  events: [dispatched, dispatched, done, gate_pending, done, gate_pending]

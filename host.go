@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 )
 
 // Host is everything hive needs from the outside world: Herdr and git.
@@ -33,6 +37,11 @@ type Host interface {
 	Daemon(argv, env []string, logPath string) error
 	// Notify shows a desktop notification. Best effort.
 	Notify(title, msg string)
+	// VerifyStart starts a verification command in dir asynchronously.
+	VerifyStart(key, dir, command string, timeout time.Duration) error
+	// VerifyCheck polls a running verification command without blocking.
+	// Returns errVerifyMissing if key is not tracked (e.g., after restart).
+	VerifyCheck(key string) (done bool, exitCode int, output string, err error)
 }
 
 type realHost struct{}
@@ -140,4 +149,72 @@ func (realHost) AgentInfo(target string) (*agentInfo, error) { return herdrAgent
 
 func (realHost) AgentRename(target, name string) error {
 	return herdr(nil, "agent", "rename", target, name)
+}
+
+var errVerifyMissing = errors.New("verify job not found")
+
+type verifyJob struct {
+	mu       sync.Mutex
+	done     bool
+	exitCode int
+	output   string
+	err      error
+}
+
+var (
+	verifyMu   sync.Mutex
+	verifyJobs = map[string]*verifyJob{}
+)
+
+func (realHost) VerifyStart(key, dir, command string, timeout time.Duration) error {
+	job := &verifyJob{}
+	verifyMu.Lock()
+	verifyJobs[key] = job
+	verifyMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "sh", "-c", command)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		code := 0
+		var runErr error
+		if err != nil {
+			if ctx.Err() == context.DeadlineExceeded {
+				code = -1
+				runErr = context.DeadlineExceeded
+			} else if ee, ok := err.(*exec.ExitError); ok {
+				code = ee.ExitCode()
+			} else {
+				code = 1
+				runErr = err
+			}
+		}
+		job.mu.Lock()
+		job.done = true
+		job.exitCode = code
+		job.output = lastLines(string(out), 20)
+		job.err = runErr
+		job.mu.Unlock()
+	}()
+	return nil
+}
+
+func (realHost) VerifyCheck(key string) (done bool, exitCode int, output string, err error) {
+	verifyMu.Lock()
+	job, ok := verifyJobs[key]
+	verifyMu.Unlock()
+	if !ok {
+		return false, 0, "", errVerifyMissing
+	}
+	job.mu.Lock()
+	done, exitCode, output, err = job.done, job.exitCode, job.output, job.err
+	job.mu.Unlock()
+	if done {
+		verifyMu.Lock()
+		delete(verifyJobs, key)
+		verifyMu.Unlock()
+	}
+	return done, exitCode, output, err
 }

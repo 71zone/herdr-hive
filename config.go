@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,6 +27,62 @@ type Config struct {
 	Bees        map[string]BeeSpec  `yaml:"bees,omitempty"`
 	Quota       map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
 	ContextGate *bool               `yaml:"context_gate,omitempty"`
+	Guards      Guards              `yaml:"guards,omitempty"`
+}
+
+const (
+	defaultVerifyTimeoutS = 300
+	defaultCommitFormat   = `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]`
+	defaultMaxFileMB      = 5.0
+)
+
+var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
+
+type Guards struct {
+	Verify         string   `yaml:"verify,omitempty"`
+	VerifyTimeoutS *int     `yaml:"verify_timeout_s,omitempty"`
+	Allow          []string `yaml:"allow,omitempty"`
+	Deny           []string `yaml:"deny,omitempty"`
+	CommitFormat   *string  `yaml:"commit_format,omitempty"`
+	MaxFileMB      *float64 `yaml:"max_file_mb,omitempty"`
+	Secrets        *bool    `yaml:"secrets,omitempty"`
+	SecretAllow    []string `yaml:"secret_allow,omitempty"`
+}
+
+func (c *Config) VerifyTimeout() time.Duration {
+	if c != nil && c.Guards.VerifyTimeoutS != nil && *c.Guards.VerifyTimeoutS > 0 {
+		return time.Duration(*c.Guards.VerifyTimeoutS) * time.Second
+	}
+	return defaultVerifyTimeoutS * time.Second
+}
+
+func (c *Config) GuardDeny() []string {
+	if c == nil || c.Guards.Deny == nil {
+		return append([]string(nil), defaultGuardDeny...)
+	}
+	return c.Guards.Deny
+}
+
+func (c *Config) CommitFormatPattern() string {
+	if c == nil || c.Guards.CommitFormat == nil {
+		return defaultCommitFormat
+	}
+	return *c.Guards.CommitFormat
+}
+
+func (c *Config) MaxFileBytes() int64 {
+	mb := defaultMaxFileMB
+	if c != nil && c.Guards.MaxFileMB != nil {
+		mb = *c.Guards.MaxFileMB
+	}
+	if mb <= 0 {
+		return 0
+	}
+	return int64(mb * 1024 * 1024)
+}
+
+func (c *Config) SecretsEnabled() bool {
+	return c == nil || c.Guards.Secrets == nil || *c.Guards.Secrets
 }
 
 // ContextGateEnabled reports whether the post-cell context gate is active
@@ -47,6 +104,7 @@ type BeeSpec struct {
 	Comb        bool     `yaml:"comb,omitempty"`
 	Dormant     bool     `yaml:"dormant,omitempty"`
 	Reserve     string   `yaml:"reserve,omitempty"`
+	Verify      *string  `yaml:"verify,omitempty"`
 }
 
 var (
@@ -93,6 +151,25 @@ func (c *Config) applyDefaults() {
 	for k, r := range c.Bees {
 		apply(&r)
 		c.Bees[k] = r
+	}
+	if c.Guards.VerifyTimeoutS == nil {
+		v := defaultVerifyTimeoutS
+		c.Guards.VerifyTimeoutS = &v
+	}
+	if c.Guards.Deny == nil {
+		c.Guards.Deny = append([]string(nil), defaultGuardDeny...)
+	}
+	if c.Guards.CommitFormat == nil {
+		f := defaultCommitFormat
+		c.Guards.CommitFormat = &f
+	}
+	if c.Guards.MaxFileMB == nil {
+		m := defaultMaxFileMB
+		c.Guards.MaxFileMB = &m
+	}
+	if c.Guards.Secrets == nil {
+		s := true
+		c.Guards.Secrets = &s
 	}
 }
 
@@ -161,6 +238,32 @@ func (c *Config) Validate() error {
 			if _, err := regexp.Compile(p); err != nil {
 				add("quota.%s: bad regex %q: %v", h, p, err)
 			}
+		}
+	}
+	if c.Guards.VerifyTimeoutS != nil && *c.Guards.VerifyTimeoutS <= 0 {
+		add("guards.verify_timeout_s: must be > 0, got %d", *c.Guards.VerifyTimeoutS)
+	}
+	if c.Guards.CommitFormat != nil && *c.Guards.CommitFormat != "" {
+		if _, err := regexp.Compile(*c.Guards.CommitFormat); err != nil {
+			add("guards.commit_format: bad regex %q: %v", *c.Guards.CommitFormat, err)
+		}
+	}
+	if c.Guards.MaxFileMB != nil && *c.Guards.MaxFileMB < 0 {
+		add("guards.max_file_mb: must be >= 0, got %v", *c.Guards.MaxFileMB)
+	}
+	for _, g := range c.Guards.Allow {
+		if err := validateGlob(g); err != nil {
+			add("guards.allow: bad glob %q: %v", g, err)
+		}
+	}
+	for _, g := range c.Guards.Deny {
+		if err := validateGlob(g); err != nil {
+			add("guards.deny: bad glob %q: %v", g, err)
+		}
+	}
+	for _, g := range c.Guards.SecretAllow {
+		if err := validateGlob(g); err != nil {
+			add("guards.secret_allow: bad glob %q: %v", g, err)
 		}
 	}
 	if len(errs) > 0 {

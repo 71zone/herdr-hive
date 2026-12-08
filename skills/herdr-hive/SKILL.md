@@ -33,5 +33,6 @@ Terms: queen = the orchestrating agent (this session). Bee = one worker agent wi
 - Do not edit `hive.yaml` by hand when `hive bee add` can do it. Never put secrets in it.
 - Never run `hive down` or `hive rm` without the human's say.
 - After a cell finishes, the keeper gates the bee (`gated` in `hive status`) and asks you to choose `hive compact BEE` (related next cell), `hive reset BEE` (new topic, keeps comb), or `hive keep BEE` (leave context) before the next cell dispatches.
+- Contract guards (`guards:` in `hive.yaml`, plus `hive cell add ... --verify CMD --allow GLOBS --deny GLOBS`) check scope, commit format, added file size, secrets (never printing matched text; use `guards.secret_allow` for false positives), and an optional async `verify` command before marking a cell `done`.
 - Telemetry is logged to `events.jsonl` (`done` includes `duration_s` and `nudges`; lifecycle events include `quota_hit`, `swarm` with `from`/`to`, `revive`, `gate_pending`, `gate_compact`, `gate_reset`, `gate_keep`). Run `hive stats [--json] [--since DURATION] [--bee B]` to inspect per-bee and overall cycle times, nudges, blocks, quota hits, and gate decisions.
 - Ask the human in chat with full detail. Never point them to a file to read.

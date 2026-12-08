@@ -61,6 +61,55 @@
       "type": "boolean",
       "default": true,
       "description": "Pause a bee after each finished cell until the queen runs hive compact, hive reset, or hive keep."
+    },
+    "guards": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Contract guards checked by the keeper after a bee reports done.",
+      "properties": {
+        "verify": {
+          "type": "string",
+          "description": "Default verification shell command run in the bee checkout after commit/clean and git guards pass."
+        },
+        "verify_timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 300,
+          "description": "Timeout in seconds for verify commands."
+        },
+        "allow": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Default allowed file globs for changed files."
+        },
+        "deny": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "default": ["hive.yaml", "lefthook-local.*", ".husky/**"],
+          "description": "Denied file globs for changed files. Set to [] to disable."
+        },
+        "commit_format": {
+          "type": "string",
+          "default": "^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\\([^)]+\\))?!?: [a-z]",
+          "description": "Regexp required on the commit subject line (max 72 chars). Set to \"\" to disable."
+        },
+        "max_file_mb": {
+          "type": "number",
+          "minimum": 0,
+          "default": 5,
+          "description": "Maximum size in MB for any added file. Set to 0 to disable."
+        },
+        "secrets": {
+          "type": "boolean",
+          "default": true,
+          "description": "Scan added diff lines for private keys, AWS/GitHub/Slack tokens, and .env file names."
+        },
+        "secret_allow": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Glob list of file paths skipped by the secret scanner."
+        }
+      }
     }
   },
   "$defs": {
@@ -104,6 +153,10 @@
         "reserve": {
           "$ref": "#/$defs/name",
           "description": "Bee that takes over this bee's cells when this bee runs out of quota. Must exist in bees."
+        },
+        "verify": {
+          "type": "string",
+          "description": "Per-bee override for guards.verify (empty string disables verify for this bee)."
         }
       }
     }

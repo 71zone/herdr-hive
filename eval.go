@@ -41,6 +41,7 @@ type EvalConfig struct {
 	Repos       []string            `yaml:"repos,omitempty"`
 	Quota       map[string][]string `yaml:"quota,omitempty"`
 	ContextGate *bool               `yaml:"context_gate,omitempty"`
+	Guards      Guards              `yaml:"guards,omitempty"`
 }
 
 type EvalBee struct {
@@ -64,6 +65,9 @@ type EvalCell struct {
 	SubBases         map[string]string `yaml:"sub_bases,omitempty"`
 	SawWorking       bool              `yaml:"saw_working,omitempty"`
 	Nudges           int               `yaml:"nudges,omitempty"`
+	Verify           *string           `yaml:"verify,omitempty"`
+	Allow            []string          `yaml:"allow,omitempty"`
+	Deny             []string          `yaml:"deny,omitempty"`
 	DispatchedOffset string            `yaml:"dispatched_offset,omitempty"`
 }
 
@@ -75,14 +79,27 @@ type EvalStep struct {
 	Git           map[string]EvalGit `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
 	ContextGate   []EvalGateAction   `yaml:"context_gate,omitempty"`
-	RestartKeeper bool               `yaml:"restart_keeper,omitempty"`
-	AddCells      []EvalCell         `yaml:"add_cells,omitempty"`
+	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
+	AddCells      []EvalCell            `yaml:"add_cells,omitempty"`
+	Verify        map[string]EvalVerify `yaml:"verify,omitempty"`
+}
+
+type EvalVerify struct {
+	DelayTicks int    `yaml:"delay_ticks,omitempty"`
+	ExitCode   int    `yaml:"exit_code,omitempty"`
+	Output     string `yaml:"output,omitempty"`
+	TimedOut   bool   `yaml:"timed_out,omitempty"`
 }
 
 type EvalGit struct {
-	Commits int    `yaml:"commits"`
-	Head    string `yaml:"head,omitempty"`
-	Dirty   bool   `yaml:"dirty,omitempty"`
+	Commits int              `yaml:"commits"`
+	Head    string           `yaml:"head,omitempty"`
+	Dirty   bool             `yaml:"dirty,omitempty"`
+	Subject string           `yaml:"subject,omitempty"`
+	Files   []string         `yaml:"files,omitempty"`
+	Added   []string         `yaml:"added,omitempty"`
+	Sizes   map[string]int64 `yaml:"sizes,omitempty"`
+	Diff    string           `yaml:"diff,omitempty"`
 }
 
 type EvalGateAction struct {
@@ -487,6 +504,17 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		for key, g := range step.Git {
 			applyEvalGit(f, stSnap, key, g)
 		}
+		for cmd, v := range step.Verify {
+			if f.verifyRes == nil {
+				f.verifyRes = map[string]fakeVerifyResult{}
+			}
+			f.verifyRes[cmd] = fakeVerifyResult{
+				delayTicks: v.DelayTicks,
+				exitCode:   v.ExitCode,
+				output:     v.Output,
+				timedOut:   v.TimedOut,
+			}
+		}
 
 		if c.FaultTick == tickNum {
 			preFaultStatus = map[int]string{}
@@ -673,6 +701,7 @@ func writeEvalConfig(path, repoDir, combsRoot string, ec EvalConfig) error {
 		Bees:        bees,
 		Quota:       ec.Quota,
 		ContextGate: ec.ContextGate,
+		Guards:      ec.Guards,
 	}
 	b, err := yaml.Marshal(&cfg)
 	if err != nil {
@@ -702,6 +731,9 @@ func toStateCell(ec EvalCell, now time.Time) *Cell {
 		SubBases:   ec.SubBases,
 		SawWorking: ec.SawWorking,
 		Nudges:     ec.Nudges,
+		Verify:     ec.Verify,
+		Allow:      ec.Allow,
+		Deny:       ec.Deny,
 		Created:    now,
 		Dispatched: dispatched,
 	}
@@ -741,10 +773,36 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	if g.Dirty {
 		porcelain = " M file.go"
 	}
+	subject := g.Subject
+	if subject == "" {
+		subject = "feat: ok"
+	}
+	filesOut := strings.Join(g.Files, "\n")
+	addedList := g.Added
+	if len(addedList) == 0 && len(g.Sizes) > 0 {
+		for p := range g.Sizes {
+			addedList = append(addedList, p)
+		}
+		sort.Strings(addedList)
+	}
+	addedOut := strings.Join(addedList, "\n")
+	var treeLines []string
+	for p, sz := range g.Sizes {
+		treeLines = append(treeLines, fmt.Sprintf("100644 blob deadbeef %d\t%s", sz, p))
+	}
+	sort.Strings(treeLines)
+	treeOut := strings.Join(treeLines, "\n")
+
 	if key == "*" || key == "default" {
 		f.gitOut["rev-list --count base111..HEAD"] = strconv.Itoa(g.Commits)
 		f.gitOut["rev-parse --short HEAD"] = head
 		f.gitOut["status --porcelain"] = porcelain
+		f.gitOut["log -1 --format=%s HEAD"] = subject
+		f.gitOut["diff --name-only base111..HEAD"] = filesOut
+		f.gitOut["diff --name-only --diff-filter=d base111..HEAD"] = filesOut
+		f.gitOut["diff --name-only --diff-filter=A base111..HEAD"] = addedOut
+		f.gitOut["ls-tree -r -l HEAD"] = treeOut
+		f.gitOut["diff -U0 --no-color base111..HEAD"] = g.Diff
 		return
 	}
 	var dir, base string
@@ -774,6 +832,12 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	f.dirOut[dir+"|rev-list --count "+base+"..HEAD"] = strconv.Itoa(g.Commits)
 	f.dirOut[dir+"|rev-parse --short HEAD"] = head
 	f.dirOut[dir+"|status --porcelain"] = porcelain
+	f.dirOut[dir+"|log -1 --format=%s HEAD"] = subject
+	f.dirOut[dir+"|diff --name-only "+base+"..HEAD"] = filesOut
+	f.dirOut[dir+"|diff --name-only --diff-filter=d "+base+"..HEAD"] = filesOut
+	f.dirOut[dir+"|diff --name-only --diff-filter=A "+base+"..HEAD"] = addedOut
+	f.dirOut[dir+"|ls-tree -r -l HEAD"] = treeOut
+	f.dirOut[dir+"|diff -U0 --no-color "+base+"..HEAD"] = g.Diff
 }
 
 func runningCellBase(st *State, bee, fallback string) string {

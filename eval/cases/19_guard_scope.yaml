@@ -1,0 +1,37 @@
+name: guard_scope
+description: Scope guard catches default deny (hive.yaml) and allow violations, then passes when fixed.
+tags: [guards, scope, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+cells:
+  - id: 1
+    title: update code
+    bee: dev
+    allow: ["src/**"]
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: aaa1111
+        dirty: false
+        files: [hive.yaml, docs/readme.md]
+  - tick: 4
+    status: {dev: working}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: bbb2222
+        dirty: false
+        files: [src/main.go]
+expect:
+  cells:
+    1: {status: done, commit: bbb2222, nudges: 1}
+  events: [dispatched, nudged, done, gate_pending]

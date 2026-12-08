@@ -49,7 +49,7 @@ Bees:
   down                   close every bee tab and forget the bees (combs and cells are kept)
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]
   cell list
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
@@ -655,10 +655,31 @@ func (l *intList) Set(v string) error {
 	return nil
 }
 
+type globList []string
+
+func (l *globList) String() string { return strings.Join(*l, ",") }
+func (l *globList) Set(v string) error {
+	for _, part := range strings.Split(v, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if err := validateGlob(p); err != nil {
+			return fmt.Errorf("bad glob %q: %w", p, err)
+		}
+		*l = append(*l, p)
+	}
+	return nil
+}
+
 func cmdCellAdd(args []string) error {
 	c := newCommon("cell add")
 	to := c.fs.String("to", "", "")
 	specFile := c.fs.String("spec", "", "")
+	verifyCmd := c.fs.String("verify", "", "")
+	var allowGlobs, denyGlobs globList
+	c.fs.Var(&allowGlobs, "allow", "")
+	c.fs.Var(&denyGlobs, "deny", "")
 	var after intList
 	c.fs.Var(&after, "after", "")
 	pos, err := c.parse(args)
@@ -666,8 +687,14 @@ func cmdCellAdd(args []string) error {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]")
 	}
+	verifySet := false
+	c.fs.Visit(func(f *flag.Flag) {
+		if f.Name == "verify" {
+			verifySet = true
+		}
+	})
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
@@ -694,7 +721,21 @@ func cmdCellAdd(args []string) error {
 				return fmt.Errorf("--after %d: no such cell", a)
 			}
 		}
-		t := &Cell{ID: st.NextCellID, Title: pos[0], Spec: spec, Bee: *to, After: after, Status: CellTodo, Created: time.Now().UTC()}
+		t := &Cell{
+			ID:      st.NextCellID,
+			Title:   pos[0],
+			Spec:    spec,
+			Bee:     *to,
+			After:   after,
+			Allow:   allowGlobs,
+			Deny:    denyGlobs,
+			Status:  CellTodo,
+			Created: time.Now().UTC(),
+		}
+		if verifySet {
+			v := *verifyCmd
+			t.Verify = &v
+		}
 		st.NextCellID++
 		st.Cells = append(st.Cells, t)
 		fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)

@@ -47,9 +47,14 @@ type Cell struct {
 	Commit     string            `json:"commit,omitempty"`    // the one commit the cell produced
 	Note       string            `json:"note,omitempty"`      // why blocked, or last nudge
 	From       string            `json:"from,omitempty"`      // bee it was moved from after a quota swarm
-	Nudges     int               `json:"nudges,omitempty"`
-	SawWorking bool              `json:"saw_working,omitempty"`
-	Created    time.Time         `json:"created"`
+	Nudges        int               `json:"nudges,omitempty"`
+	SawWorking    bool              `json:"saw_working,omitempty"`
+	Verify        *string           `json:"verify,omitempty"`
+	Allow         []string          `json:"allow,omitempty"`
+	Deny          []string          `json:"deny,omitempty"`
+	VerifyStatus  string            `json:"verify_status,omitempty"`
+	VerifyStarted time.Time         `json:"verify_started,omitempty"`
+	Created       time.Time         `json:"created"`
 	Dispatched time.Time         `json:"dispatched,omitempty"`
 	GraceSince time.Time         `json:"grace_since,omitempty"`
 }

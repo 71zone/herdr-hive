@@ -28,6 +28,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `bees` | no | Map of name to bee spec. |
 | `quota` | no | Map of harness to extra out-of-quota regexes ([swarm](/concepts/swarm.md)). |
 | `context_gate` | no | Pause a bee after each finished cell until `compact`, `reset`, or `keep` (default `true`). |
+| `guards` | no | Contract guards checked after a bee reports done (verify, scope, commit format, size, secrets). |
 
 # Bee spec
 
@@ -40,6 +41,24 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `comb` | Give the bee its own worktree. |
 | `dormant` | Do not start with `hive up`. |
 | `reserve` | Bee that takes over on quota failure. |
+| `verify` | Per-bee override for `guards.verify` (`""` disables it for this bee). |
+
+# Guards
+
+Every guard is deterministic and runs after the one-commit, clean-tree check passes. A violation nudges the bee (telling it to `git commit --amend` when the commit must change), at most twice, then marks the cell `blocked`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `guards.verify` | `""` | Shell command run asynchronously in the bee checkout. |
+| `guards.verify_timeout_s` | `300` | Timeout in seconds for `verify`. |
+| `guards.allow` | `[]` | Default allowed globs for changed files. |
+| `guards.deny` | `["hive.yaml", "lefthook-local.*", ".husky/**"]` | Denied globs (`[]` disables). |
+| `guards.commit_format` | `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]` | Subject regexp, max 72 chars (`""` disables). |
+| `guards.max_file_mb` | `5` | Max size in MB for added files (`0` disables). |
+| `guards.secrets` | `true` | Scan added lines for private keys, AWS/GitHub/Slack tokens, and `.env` files. Reports name only file and rule, never matched text. |
+| `guards.secret_allow` | `[]` | Globs of paths skipped by the secret scanner. |
+
+> **False-positive risk:** Regex-based secret scanning can match test fixtures, documentation examples, or synthetic keys. Add fixture paths to `guards.secret_allow` or set `guards.secrets: false` if needed.
 
 # Example
 

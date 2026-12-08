@@ -1,0 +1,39 @@
+name: guard_size_limit
+description: Size guard nudges when an added file exceeds max_file_mb and passes once removed.
+tags: [guards, size, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+config:
+  guards:
+    max_file_mb: 1
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: aaa1111
+        dirty: false
+        added: [assets/big.bin]
+        sizes:
+          assets/big.bin: 2097152
+  - tick: 4
+    status: {dev: working}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: bbb2222
+        dirty: false
+        added: [assets/small.txt]
+        sizes:
+          assets/small.txt: 128
+expect:
+  cells:
+    1: {status: done, commit: bbb2222, nudges: 1}
+  events: [dispatched, nudged, done, gate_pending]
