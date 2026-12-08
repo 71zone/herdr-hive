@@ -283,17 +283,20 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	prevAgy, hadAgy := os.LookupEnv("AGY_SETTINGS")
 	prevWS, hadWS := os.LookupEnv("HERDR_WORKSPACE_ID")
 	prevDelay := startRetryDelay
+	prevKeeperWait := keeperStartWait
 	prevAnswerPoll, prevAnswerTimeout := answerPollInterval, answerWaitTimeout
 	defer func() {
 		restoreEnv("HIVE_STATE_DIR", prevStateDir, hadStateDir)
 		restoreEnv("AGY_SETTINGS", prevAgy, hadAgy)
 		restoreEnv("HERDR_WORKSPACE_ID", prevWS, hadWS)
 		startRetryDelay = prevDelay
+		keeperStartWait = prevKeeperWait
 		answerPollInterval = prevAnswerPoll
 		answerWaitTimeout = prevAnswerTimeout
 	}()
 
 	startRetryDelay = 0
+	keeperStartWait = 0
 	answerPollInterval = time.Millisecond
 	answerWaitTimeout = 10 * time.Millisecond
 	os.Setenv("HIVE_STATE_DIR", filepath.Join(tmpDir, "state"))

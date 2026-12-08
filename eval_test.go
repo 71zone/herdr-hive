@@ -6,6 +6,9 @@ import (
 )
 
 func TestEvalSuite(t *testing.T) {
+	if keeperStartWait <= 0 {
+		t.Fatalf("keeperStartWait leaked as %v before TestEvalSuite", keeperStartWait)
+	}
 	cases, err := loadEvalCases()
 	if err != nil {
 		t.Fatalf("loadEvalCases: %v", err)

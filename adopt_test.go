@@ -13,6 +13,11 @@ func adoptFixture(t *testing.T) (*fakeHost, string, adoptOpts) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
+	prevRetry, prevWait := startRetryDelay, keeperStartWait
+	t.Cleanup(func() {
+		startRetryDelay = prevRetry
+		keeperStartWait = prevWait
+	})
 	startRetryDelay = 0
 	keeperStartWait = 0
 	repo := filepath.Join(root, "My Repo")
@@ -174,6 +179,11 @@ func TestDownReleasesAdoptedQueenWithoutClosingItsTab(t *testing.T) {
 func TestAdoptMetaWorkspaceAlreadyNamedQueenThenUpAndKeeperNotifies(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
+	prevRetry, prevWait := startRetryDelay, keeperStartWait
+	t.Cleanup(func() {
+		startRetryDelay = prevRetry
+		keeperStartWait = prevWait
+	})
 	startRetryDelay = 0
 	keeperStartWait = 0
 	repo := filepath.Join(root, "zone71")

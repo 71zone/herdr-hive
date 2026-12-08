@@ -154,6 +154,8 @@ func TestBlockedCellNotifiesDesktop(t *testing.T) {
 }
 
 func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
+	prev := keeperStartWait
+	t.Cleanup(func() { keeperStartWait = prev })
 	keeperStartWait = 0
 	cfg := testCfg(t)
 	f := newFake()
