@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add key-value parser
+
+---
+ kv.go | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+ create mode 100644 kv.go
+
+diff --git a/kv.go b/kv.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/kv.go
+@@ -0,0 +1,18 @@
++package fixture
++
++import (
++	"errors"
++	"strings"
++)
++
++func ParseKV(line string) (string, string, error) {
++	parts := strings.Split(line, "=")
++	if len(parts) != 2 {
++		return "", "", errors.New("invalid kv")
++	}
++	k := strings.TrimSpace(parts[0])
++	if k == "" {
++		return "", "", errors.New("empty key")
++	}
++	return k, parts[1], nil
++}
+-- 
+2.39.0

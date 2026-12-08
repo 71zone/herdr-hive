@@ -1,0 +1,20 @@
+package fixture
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestSplitCSVHidden(t *testing.T) {
+	got, err := SplitCSV(`a,"b,c","d""e",`)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	want := []string{"a", "b,c", `d"e`, ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SplitCSV = %#v, want %#v", got, want)
+	}
+	if _, err := SplitCSV(`a,"unclosed`); err == nil {
+		t.Fatal("expected error for unclosed quote")
+	}
+}

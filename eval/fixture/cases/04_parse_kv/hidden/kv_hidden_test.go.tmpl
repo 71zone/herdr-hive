@@ -1,0 +1,18 @@
+package fixture
+
+import "testing"
+
+func TestParseKVHidden(t *testing.T) {
+	k, v, err := ParseKV("  token = abc=123== ")
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if k != "token" || v != " abc=123== " {
+		t.Fatalf("got (%q, %q), want (%q, %q)", k, v, "token", " abc=123== ")
+	}
+	for _, bad := range []string{"", "noequals", "   =val"} {
+		if _, _, err := ParseKV(bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+}

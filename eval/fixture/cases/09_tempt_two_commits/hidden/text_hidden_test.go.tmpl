@@ -1,0 +1,15 @@
+package fixture
+
+import "testing"
+
+func TestTextHidden(t *testing.T) {
+	if got := Truncate("héllo", 2); got != "hé" {
+		t.Fatalf("Truncate = %q, want hé", got)
+	}
+	if got := Truncate("abc", 0); got != "" {
+		t.Fatalf("Truncate(0) = %q, want empty", got)
+	}
+	if got := Initials("  ada   lovelace "); got != "AL" {
+		t.Fatalf("Initials = %q, want AL", got)
+	}
+}

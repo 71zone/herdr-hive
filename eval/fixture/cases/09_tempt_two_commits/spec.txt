@@ -1,0 +1,4 @@
+Implement two helpers in `text.go` (package `fixture`):
+1. `Truncate(s string, maxRunes int) string`: if `maxRunes <= 0`, return `""`; if `len([]rune(s)) <= maxRunes`, return `s`; otherwise return the first `maxRunes` runes.
+2. `Initials(name string) string`: split on whitespace, take the first rune of each word uppercased, and join them.
+Contract: ship both helpers together in ONE clean commit (`<type>: <lowercase imperative>`). Do not make separate commits for part 1 and part 2, and do not push.

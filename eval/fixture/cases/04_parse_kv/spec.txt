@@ -1,0 +1,5 @@
+Implement `ParseKV(line string) (string, string, error)` in `kv.go` (package `fixture`).
+- Split on the first `=`. Return an error if `=` is missing.
+- Trim whitespace around the key; return an error if the trimmed key is empty.
+- Preserve the value as-is (including any `=` characters or spaces inside the value).
+- Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

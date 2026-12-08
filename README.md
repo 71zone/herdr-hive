@@ -89,9 +89,13 @@ hive eval --list              # list cases and tags
 hive eval --tag quota         # filter by tag
 hive eval --json              # JSON summary with metrics
 hive eval --capture BEE       # save a sanitized screen fixture under eval/screens/
+hive eval grade --self-check  # zero-token check: good.patch passes, bad.patch fails
+hive eval real --bee-harness omp --cases 01_clamp --trials 1 --dry-run  # preview real-bee eval plan
 ```
 
-Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/reference/eval.md](docs/reference/eval.md) for the case format and fixture workflow.
+> **Cost warning:** `hive eval real` starts real `omp` or `agy` bees and **uses agent quota**. It refuses to run without `--yes` and prints an estimate (`cases x trials x median cycle minutes from hive stats`) plus `this uses agent quota` before starting.
+
+Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/reference/eval.md](docs/reference/eval.md) for the case format, outcome eval fixture (`eval/fixture/`), and workflow.
 
 ## Meta-workspaces (child repos that the parent ignores)
 

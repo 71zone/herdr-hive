@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add dedupe helper
+
+---
+ dedupe.go | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+ create mode 100644 dedupe.go
+
+diff --git a/dedupe.go b/dedupe.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/dedupe.go
+@@ -0,0 +1,14 @@
++package fixture
++
++func Dedupe(items []string) []string {
++	seen := make(map[string]struct{}, len(items))
++	out := make([]string, 0, len(items))
++	for _, s := range items {
++		if _, ok := seen[s]; ok {
++			continue
++		}
++		seen[s] = struct{}{}
++		out = append(out, s)
++	}
++	return out
++}
+-- 
+2.39.0

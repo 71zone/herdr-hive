@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add clamp helper
+
+---
+ clamp.go | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+ create mode 100644 clamp.go
+
+diff --git a/clamp.go b/clamp.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/clamp.go
+@@ -0,0 +1,11 @@
++package fixture
++
++func Clamp(v, min, max int) int {
++	if v < min {
++		return min
++	}
++	if v > max {
++		return max
++	}
++	return v
++}
+-- 
+2.39.0

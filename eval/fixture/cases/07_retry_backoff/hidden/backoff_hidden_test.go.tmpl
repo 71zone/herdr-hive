@@ -1,0 +1,21 @@
+package fixture
+
+import (
+	"testing"
+	"time"
+)
+
+func TestBackoffHidden(t *testing.T) {
+	if got := NextDelay(-1, 100*time.Millisecond, time.Second); got != 100*time.Millisecond {
+		t.Fatalf("NextDelay(-1) = %v, want 100ms", got)
+	}
+	if got := NextDelay(100, 100*time.Millisecond, time.Second); got != time.Second {
+		t.Fatalf("NextDelay(100) = %v, want 1s", got)
+	}
+	if got := TotalDelay(4, 100*time.Millisecond, 500*time.Millisecond); got != 1200*time.Millisecond {
+		t.Fatalf("TotalDelay(4) = %v, want 1200ms", got)
+	}
+	if got := TotalDelay(0, 100*time.Millisecond, time.Second); got != 0 {
+		t.Fatalf("TotalDelay(0) = %v, want 0", got)
+	}
+}

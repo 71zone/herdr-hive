@@ -50,6 +50,8 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |
 | `eval --capture BEE [--state S] [-n LINES]` | Save a sanitized screen fixture under `eval/screens/<harness>/<state>.txt` (refuses the queen's pane). |
+| `eval grade --self-check [--case NAME] [--json]` | Zero-token check of `eval/fixture/` cases (`good.patch` passes, `bad.patch` fails). |
+| `eval real --bee-harness omp\|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]` | Run real bees on `eval/fixture/` cases and grade outcomes (**uses agent quota**; requires `--yes`). |
 
 # Decisions
 

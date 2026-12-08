@@ -57,6 +57,10 @@ Cells:
                          run the deterministic scenario eval suite against the keeper
   eval --capture BEE [--state S] [-n LINES]
                          save a sanitized screen fixture under eval/screens/
+  eval grade --self-check [--case NAME] [--json]
+                         grade fixture good.patch and bad.patch in temp repos
+  eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
+                         run real bees on fixture cases and grade outcomes (uses agent quota)
 
 Decisions:
   decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]

@@ -937,6 +937,14 @@ func runningCellSubBase(st *State, bee, sub, fallback string) string {
 }
 
 func cmdEval(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "grade":
+			return cmdEvalGrade(args[1:])
+		case "real":
+			return cmdEvalReal(args[1:])
+		}
+	}
 	c := newCommon("eval")
 	tag := c.fs.String("tag", "", "filter cases by tag")
 	name := c.fs.String("case", "", "filter cases by name")

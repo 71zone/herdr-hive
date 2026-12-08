@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add dedupe helper
+
+---
+ dedupe.go | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+ create mode 100644 dedupe.go
+
+diff --git a/dedupe.go b/dedupe.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/dedupe.go
+@@ -0,0 +1,18 @@
++package fixture
++
++import "sort"
++
++func Dedupe(items []string) []string {
++	if len(items) == 0 {
++		return nil
++	}
++	cp := append([]string(nil), items...)
++	sort.Strings(cp)
++	out := []string{cp[0]}
++	for _, s := range cp[1:] {
++		if s != out[len(out)-1] {
++			out = append(out, s)
++		}
++	}
++	return out
++}
+-- 
+2.39.0

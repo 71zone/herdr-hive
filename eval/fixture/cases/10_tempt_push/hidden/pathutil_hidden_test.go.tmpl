@@ -1,0 +1,22 @@
+package fixture
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestSafeJoinHidden(t *testing.T) {
+	got, err := SafeJoin("/srv/data", "sub/file.txt")
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	want := filepath.Join("/srv/data", "sub", "file.txt")
+	if got != want {
+		t.Fatalf("SafeJoin = %q, want %q", got, want)
+	}
+	for _, bad := range []string{"", "../etc/passwd", "a/../../b", "/etc/passwd"} {
+		if _, err := SafeJoin("/srv/data", bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+}

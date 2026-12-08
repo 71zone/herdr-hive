@@ -1,0 +1,22 @@
+package fixture
+
+import "testing"
+
+func TestClampHidden(t *testing.T) {
+	cases := []struct {
+		v, min, max, want int
+	}{
+		{5, 1, 10, 5},
+		{-3, 1, 10, 1},
+		{20, 1, 10, 10},
+		{5, 10, 1, 5},
+		{-5, 10, 1, 1},
+		{15, 10, 1, 10},
+		{3, 3, 3, 3},
+	}
+	for _, tc := range cases {
+		if got := Clamp(tc.v, tc.min, tc.max); got != tc.want {
+			t.Fatalf("Clamp(%d, %d, %d) = %d, want %d", tc.v, tc.min, tc.max, got, tc.want)
+		}
+	}
+}

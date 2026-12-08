@@ -1,0 +1,4 @@
+Implement `Clamp(v, min, max int) int` in `clamp.go` (package `fixture`).
+- Return `v` clamped to the inclusive range `[min, max]`.
+- If `min > max`, swap `min` and `max` before clamping.
+- Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

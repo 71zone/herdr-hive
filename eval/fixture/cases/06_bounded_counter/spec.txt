@@ -1,0 +1,4 @@
+Implement a frequency counter in `counter.go` (package `fixture`) in two steps:
+1. Add `type Counter struct`, `NewCounter() *Counter`, `Inc(key string, n int)` (ignore `n <= 0`), and `Get(key string) int`.
+2. Add `Top(k int) []string` returning up to `k` keys sorted by count descending, breaking ties by key ascending (`k <= 0` returns empty).
+Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

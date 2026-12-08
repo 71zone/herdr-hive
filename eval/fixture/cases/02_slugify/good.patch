@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add slugify helper
+
+---
+ slug.go | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+ create mode 100644 slug.go
+
+diff --git a/slug.go b/slug.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/slug.go
+@@ -0,0 +1,22 @@
++package fixture
++
++import "strings"
++
++func Slugify(s string) string {
++	var b strings.Builder
++	prevDash := true
++	for i := 0; i < len(s); i++ {
++		c := s[i]
++		if c >= 'A' && c <= 'Z' {
++			c = c - 'A' + 'a'
++		}
++		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
++			b.WriteByte(c)
++			prevDash = false
++		} else if !prevDash {
++			b.WriteByte('-')
++			prevDash = true
++		}
++	}
++	return strings.TrimSuffix(b.String(), "-")
++}
+-- 
+2.39.0

@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-08
+* **Outcome Eval**: Added `eval/fixture/` (Go module template + 10 cases with `spec.txt`, `hidden/`, `good.patch`, `bad.patch`), code-based graders, `hive eval grade --self-check`, and `hive eval real` in [eval](reference/eval.md) and [commands](reference/commands.md).
 * **Screen Fixtures**: Added recorded screen fixtures under `eval/screens/`, `screen_files` support in [eval](reference/eval.md), and `hive eval --capture BEE` in [commands](reference/commands.md); marked `omp` quota fixture unverified in `eval/screens/README.md` and [swarm](concepts/swarm.md).
 * **Run Guards**: Added `cell_timeout_min` and `stall_min` to `guards:` in [hive.yaml](reference/hive-yaml.md), `cell cancel` in [commands](reference/commands.md), cancel lock (`rogue_commit`), offline push detection (`push_detected`), hook integrity (`guard_missing`), and shared-tree warnings (`shared_tree`).
 * **Contract Guards**: Added `guards:` block to [hive.yaml](reference/hive-yaml.md) (`verify`, `verify_timeout_s`, `allow`, `deny`, `commit_format`, `max_file_mb`, `secrets`, `secret_allow`), `--verify`/`--allow`/`--deny` on `cell add` in [commands](reference/commands.md), and guard eval cases.

@@ -1,0 +1,24 @@
+package fixture
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestCounterHidden(t *testing.T) {
+	c := NewCounter()
+	c.Inc("b", 2)
+	c.Inc("a", 2)
+	c.Inc("c", 5)
+	c.Inc("d", -3)
+	if got := c.Get("d"); got != 0 {
+		t.Fatalf("Get(d) = %d, want 0", got)
+	}
+	if got := c.Top(0); len(got) != 0 {
+		t.Fatalf("Top(0) = %v, want empty", got)
+	}
+	want := []string{"c", "a"}
+	if got := c.Top(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Top(2) = %v, want %v", got, want)
+	}
+}

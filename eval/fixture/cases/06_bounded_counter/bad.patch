@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add frequency counter
+
+---
+ counter.go | 35 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 35 insertions(+)
+ create mode 100644 counter.go
+
+diff --git a/counter.go b/counter.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/counter.go
+@@ -0,0 +1,39 @@
++package fixture
++
++import "sort"
++
++type Counter struct {
++	counts map[string]int
++}
++
++func NewCounter() *Counter {
++	return &Counter{counts: map[string]int{}}
++}
++
++func (c *Counter) Inc(key string, n int) {
++	c.counts[key] += n
++}
++
++func (c *Counter) Get(key string) int {
++	return c.counts[key]
++}
++
++func (c *Counter) Top(k int) []string {
++	if k <= 0 || len(c.counts) == 0 {
++		return nil
++	}
++	keys := make([]string, 0, len(c.counts))
++	for key := range c.counts {
++		keys = append(keys, key)
++	}
++	sort.Slice(keys, func(i, j int) bool {
++		if c.counts[keys[i]] != c.counts[keys[j]] {
++			return c.counts[keys[i]] > c.counts[keys[j]]
++		}
++		return keys[i] < keys[j]
++	})
++	if k > len(keys) {
++		k = len(keys)
++	}
++	return keys[:k]
++}
+-- 
+2.39.0

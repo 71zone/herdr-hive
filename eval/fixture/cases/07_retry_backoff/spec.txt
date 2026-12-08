@@ -1,0 +1,4 @@
+Implement exponential backoff helpers in `backoff.go` (package `fixture`) in two steps:
+1. `NextDelay(attempt int, base, max time.Duration) time.Duration`: returns `base * 2^attempt` capped at `max` (treat `attempt < 0` as `0`, and return `0` if `base <= 0` or `max <= 0`; avoid integer overflow for large `attempt`).
+2. `TotalDelay(attempts int, base, max time.Duration) time.Duration`: sums `NextDelay(i, base, max)` for `i = 0..attempts-1` (returns `0` if `attempts <= 0`).
+Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

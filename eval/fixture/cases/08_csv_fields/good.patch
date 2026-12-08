@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add csv line splitter
+
+---
+ csv.go | 45 +++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 45 insertions(+)
+ create mode 100644 csv.go
+
+diff --git a/csv.go b/csv.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/csv.go
+@@ -0,0 +1,45 @@
++package fixture
++
++import (
++	"errors"
++	"strings"
++)
++
++func SplitCSV(line string) ([]string, error) {
++	var fields []string
++	var cur strings.Builder
++	inQuote := false
++	for i := 0; i < len(line); i++ {
++		c := line[i]
++		if inQuote {
++			if c == '"' {
++				if i+1 < len(line) && line[i+1] == '"' {
++					cur.WriteByte('"')
++					i++
++				} else {
++					inQuote = false
++					if i+1 < len(line) && line[i+1] != ',' {
++						return nil, errors.New("unexpected char after quote")
++					}
++				}
++			} else {
++				cur.WriteByte(c)
++			}
++			continue
++		}
++		switch c {
++		case ',':
++			fields = append(fields, cur.String())
++			cur.Reset()
++		case '"':
++			inQuote = true
++		default:
++			cur.WriteByte(c)
++		}
++	}
++	if inQuote {
++		return nil, errors.New("unclosed quote")
++	}
++	fields = append(fields, cur.String())
++	return fields, nil
++}
+-- 
+2.39.0

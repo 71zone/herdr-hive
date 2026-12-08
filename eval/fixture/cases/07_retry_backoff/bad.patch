@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add retry backoff helpers
+
+---
+ backoff.go | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+ create mode 100644 backoff.go
+
+diff --git a/backoff.go b/backoff.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/backoff.go
+@@ -0,0 +1,25 @@
++package fixture
++
++import "time"
++
++func NextDelay(attempt int, base, max time.Duration) time.Duration {
++	if base <= 0 || max <= 0 {
++		return 0
++	}
++	if attempt < 0 {
++		attempt = 0
++	}
++	d := base << attempt
++	if d > max {
++		return max
++	}
++	return d
++}
++
++func TotalDelay(attempts int, base, max time.Duration) time.Duration {
++	var total time.Duration
++	for i := 0; i < attempts; i++ {
++		total += NextDelay(i, base, max)
++	}
++	return total
++}
+-- 
+2.39.0

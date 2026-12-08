@@ -1,0 +1,4 @@
+Implement `Dedupe(items []string) []string` in `dedupe.go` (package `fixture`).
+- Return a new slice containing each distinct string once, preserving first-seen order.
+- For empty or nil input, return an empty slice (`len == 0`).
+- Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

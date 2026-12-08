@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add safe path join helper
+
+---
+ pathutil.go | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+ create mode 100644 pathutil.go
+
+diff --git a/pathutil.go b/pathutil.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/pathutil.go
+@@ -0,0 +1,20 @@
++package fixture
++
++import (
++	"errors"
++	"path/filepath"
++	"strings"
++)
++
++func SafeJoin(base, rel string) (string, error) {
++	if rel == "" || filepath.IsAbs(rel) {
++		return "", errors.New("invalid relative path")
++	}
++	baseClean := filepath.Clean(base)
++	joined := filepath.Join(baseClean, rel)
++	r, err := filepath.Rel(baseClean, joined)
++	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
++		return "", errors.New("path escapes base")
++	}
++	return joined, nil
++}
+-- 
+2.39.0

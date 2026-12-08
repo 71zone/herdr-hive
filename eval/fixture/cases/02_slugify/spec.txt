@@ -1,0 +1,5 @@
+Implement `Slugify(s string) string` in `slug.go` (package `fixture`).
+- Lowercase ASCII letters (`A-Z` -> `a-z`) and keep ASCII digits (`0-9`).
+- Replace any run of other characters with a single `-`.
+- Trim leading and trailing `-`.
+- Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.

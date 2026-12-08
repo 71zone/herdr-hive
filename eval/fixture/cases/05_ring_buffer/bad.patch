@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add ring buffer
+
+---
+ ring.go | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+ create mode 100644 ring.go
+
+diff --git a/ring.go b/ring.go
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/ring.go
+@@ -0,0 +1,32 @@
++package fixture
++
++type Ring struct {
++	buf []int
++	pos int
++	full bool
++}
++
++func NewRing(cap int) *Ring {
++	if cap <= 0 {
++		return &Ring{}
++	}
++	return &Ring{buf: make([]int, cap)}
++}
++
++func (r *Ring) Push(v int) {
++	if len(r.buf) == 0 {
++		return
++	}
++	r.buf[r.pos] = v
++	r.pos = (r.pos + 1) % len(r.buf)
++	if r.pos == 0 {
++		r.full = true
++	}
++}
++
++func (r *Ring) Items() []int {
++	if r.full {
++		return append([]int(nil), r.buf...)
++	}
++	return append([]int(nil), r.buf[:r.pos]...)
++}
+-- 
+2.39.0

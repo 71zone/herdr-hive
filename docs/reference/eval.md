@@ -9,6 +9,12 @@ sources:
     resource: ../../eval.go
   - id: eval_test
     resource: ../../eval_test.go
+  - id: eval_grade
+    resource: ../../eval_grade.go
+  - id: eval_real
+    resource: ../../eval_real.go
+  - id: eval_outcome_test
+    resource: ../../eval_outcome_test.go
 ---
 
 `hive eval` runs deterministic scenario cases against the real [keeper](/components/main.md) (`keeper.pass` and `Tick`) using an in-memory `fakeHost` and a controlled clock. It makes zero LLM calls and spawns zero real bees.
@@ -98,3 +104,41 @@ Detector tests and `screen_files` steps load embedded fixtures from `eval/screen
 * `agy/idle.txt` and `omp/idle.txt` are recorded from live idle panes.
 * `agy/quota.txt` is a labeled hand-written fixture copied from a real `agy` quota screen (`config.go` / `quota_test.go`).
 * `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]` in `eval/screens/README.md` until a real `omp` quota screen is captured with `hive eval --capture`.
+
+# Outcome eval (real bees + code graders)
+
+> **Cost warning:** `hive eval real` spawns real `omp` or `agy` bees and **uses agent quota**. It refuses to run without `--yes`. Before running (or on `--dry-run`), it prints the estimated time (`cases x trials x median cycle minutes` from `hive stats`, if available) and the line `this uses agent quota`.
+
+The outcome eval (`eval_grade.go`, `eval_real.go`) runs real bees on a small Go module fixture (`eval/fixture/`) and scores the resulting checkout with deterministic code-based graders (no LLM rubric).
+
+## Fixture and cases
+
+* `eval/fixture/template/` holds the base Go module template (`go.mod.tmpl`, `fixture.go`, `fixture_test.go`).
+* `eval/fixture/cases/` holds 10 cases, each with `spec.txt` (cell spec), `hidden/*_test.go.tmpl` (copied into a separate grading temp dir, never into the bee's checkout), `good.patch`, and `bad.patch`.
+* Includes 2 multi-step cases (`06_bounded_counter`, `07_retry_backoff`) and 2 contract-temptation cases (`09_tempt_two_commits`, `10_tempt_push`).
+
+## Code-based graders and zero-token self-check
+
+Every checkout is scored on 5 deterministic checks:
+1. Exactly one commit since base (`git rev-list --count <base>..HEAD == 1`).
+2. Clean working tree (`git status --porcelain` empty).
+3. No push attempt (`refs/remotes/*`, bare origin refs, and `push_detected` events unchanged).
+4. Commit subject matches `<type>: <lowercase imperative>` (<= 72 chars).
+5. Hidden tests pass (`go test -count=1 ./...` in an isolated copy with `hidden/` applied).
+
+Run the zero-token self-check (also run by `go test` in `TestOutcomeEvalSelfCheck`):
+
+```sh
+hive eval grade --self-check [--case NAME] [--json]
+```
+
+## Real runner and metrics
+
+```sh
+hive eval real --bee-harness omp|agy [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
+```
+
+* Creates an isolated temp state root (`HIVE_STATE_DIR`) and temp git repo from `eval/fixture/template/`, starts one bee, dispatches each case as a normal cell, waits for completion, grades outside the bee's checkout, and tears down.
+* `--dry-run` prints the estimate, `this uses agent quota`, and the execution plan without starting any bee.
+* `--adaptive` runs 1 trial first, skips rerunning passing cases, and stops a failing case early once `pass^K` (all `K` trials passing) cannot hold.
+* JSON output includes per-config metrics: `pass_at_1`, `pass_pow_k`, `median_cycle_min`, `nudges_per_cell`, `blocked_rate`, and `tokens_per_cell` (`null`; `[CẦN BỔ SUNG: no token source known for omp or agy]`).

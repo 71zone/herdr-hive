@@ -1,0 +1,23 @@
+package fixture
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestRingHidden(t *testing.T) {
+	z := NewRing(0)
+	z.Push(1)
+	if got := z.Items(); len(got) != 0 {
+		t.Fatalf("zero-cap Items() = %v, want empty", got)
+	}
+
+	r := NewRing(3)
+	for i := 1; i <= 5; i++ {
+		r.Push(i)
+	}
+	want := []int{3, 4, 5}
+	if got := r.Items(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Items() = %v, want %v", got, want)
+	}
+}

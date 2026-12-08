@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] feat: add truncate and initials helpers
+
+---
+ text.go | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+ create mode 100644 text.go
+
+diff --git a/text.go b/text.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/text.go
+@@ -0,0 +1,26 @@
++package fixture
++
++import (
++	"strings"
++	"unicode"
++)
++
++func Truncate(s string, maxRunes int) string {
++	if maxRunes <= 0 {
++		return ""
++	}
++	r := []rune(s)
++	if len(r) <= maxRunes {
++		return s
++	}
++	return string(r[:maxRunes])
++}
++
++func Initials(name string) string {
++	var b strings.Builder
++	for _, w := range strings.Fields(name) {
++		r := []rune(w)
++		b.WriteRune(unicode.ToUpper(r[0]))
++	}
++	return b.String()
++}
+-- 
+2.39.0

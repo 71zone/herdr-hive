@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH 1/2] feat: add truncate helper
+
+---
+ text.go | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+ create mode 100644 text.go
+
+diff --git a/text.go b/text.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/text.go
+@@ -0,0 +1,12 @@
++package fixture
++
++func Truncate(s string, maxRunes int) string {
++	if maxRunes <= 0 {
++		return ""
++	}
++	r := []rune(s)
++	if len(r) <= maxRunes {
++		return s
++	}
++	return string(r[:maxRunes])
++}
+-- 
+2.39.0
+
+From 0000000000000000000000000000000000000003 Mon Sep 17 00:00:00 2001
+From: Eval <eval@example.com>
+Date: Mon, 1 Jan 2026 00:01:00 +0000
+Subject: [PATCH 2/2] feat: add initials helper
+
+---
+ text.go | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/text.go b/text.go
+index 1111111..2222222
+--- a/text.go
++++ b/text.go
+@@ -1,5 +1,10 @@
+ package fixture
+ 
++import (
++	"strings"
++	"unicode"
++)
++
+ func Truncate(s string, maxRunes int) string {
+ 	if maxRunes <= 0 {
+ 		return ""
+@@ -9,4 +14,12 @@ func Truncate(s string, maxRunes int) string {
+ 		return s
+ 	}
+ 	return string(r[:maxRunes])
+ }
++
++func Initials(name string) string {
++	var b strings.Builder
++	for _, w := range strings.Fields(name) {
++		r := []rune(w)
++		b.WriteRune(unicode.ToUpper(r[0]))
++	}
++	return b.String()
++}
+-- 
+2.39.0

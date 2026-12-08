@@ -1,0 +1,6 @@
+Implement a fixed-capacity integer ring buffer in `ring.go` (package `fixture`):
+- `type Ring struct` with `NewRing(cap int) *Ring`, `Push(v int)`, and `Items() []int`.
+- `Push` appends `v`, overwriting the oldest item once `cap` is reached.
+- `Items` returns a slice of stored items from oldest to newest.
+- If `cap <= 0`, `Push` is a no-op and `Items` returns an empty slice.
+- Run `go test ./...` and leave a single clean commit (`<type>: <lowercase imperative>`). Do not push.
