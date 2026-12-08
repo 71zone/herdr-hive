@@ -1,0 +1,5 @@
+● Read(~/Projects/7u1/infra/package.json)
+● ManageCell(status cell-31) (ctrl+o to expand)
+
+▲ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 94h29m7s.
+Error ID: 0219a6ed-f7ff-4f07-9785-6f01fd83dfc8-42

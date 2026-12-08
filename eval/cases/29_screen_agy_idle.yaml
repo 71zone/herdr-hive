@@ -1,0 +1,23 @@
+name: screen_agy_idle
+description: Recorded agy idle screen fixture does not trigger quota or nudge when commit is clean.
+tags: [quota, regression, screen]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true, reserve: bk}
+    bk:  {harness: omp, permissions: yolo, comb: true, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screen_files: {dev: agy/idle.txt}
+    git:
+      dev: {commits: 1, head: agy1111, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: agy1111}
+  exhausted: {dev: false}
+  events: [dispatched, done, gate_pending]

@@ -25,6 +25,7 @@ hive eval --list              # list case names and tags
 hive eval --tag quota         # run cases matching a tag
 hive eval --case done         # run one case by name
 hive eval --json              # emit machine-readable JSON summary
+hive eval --capture BEE       # save sanitized screen to eval/screens/<harness>/<state>.txt
 ```
 
 Exit code is `0` when all matched cases pass and `1` when any case fails.
@@ -71,6 +72,7 @@ script:
   - tick: 3
     status: {dev: idle}
     screens: {dev: "screen text"}
+    screen_files: {dev: omp/idle.txt}   # optional: load embedded fixture from eval/screens/
     git:
       dev: {commits: 1, head: abc1234, dirty: false}
 
@@ -87,3 +89,12 @@ Optional per-tick script actions:
 * `context_gate`: runs `compact`, `reset`, or `keep` on a bee before the tick.
 * `restart_keeper: true`: rebuilds the `keeper` from saved `state.json` and `hive.yaml` before the tick.
 * `add_cells`: appends new cells to state before the tick.
+
+# Screen fixtures
+
+Detector tests and `screen_files` steps load embedded fixtures from `eval/screens/<harness>/<state>.txt`:
+
+* Use `hive eval --capture BEE [--state STATE] [-n LINES]` to capture a bee's screen, sanitize home paths (`/Users/...` and `/home/...` -> `/home/user`) and email addresses (`<email>`), and write `eval/screens/<harness>/<state>.txt`. It refuses to run on the queen's own pane.
+* `agy/idle.txt` and `omp/idle.txt` are recorded from live idle panes.
+* `agy/quota.txt` is a labeled hand-written fixture copied from a real `agy` quota screen (`config.go` / `quota_test.go`).
+* `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]` in `eval/screens/README.md` until a real `omp` quota screen is captured with `hive eval --capture`.

@@ -88,9 +88,10 @@ hive eval                     # run all embedded cases
 hive eval --list              # list cases and tags
 hive eval --tag quota         # filter by tag
 hive eval --json              # JSON summary with metrics
+hive eval --capture BEE       # save a sanitized screen fixture under eval/screens/
 ```
 
-Every real incident must add one case under `eval/cases/`. See [docs/reference/eval.md](docs/reference/eval.md) for the case format.
+Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/reference/eval.md](docs/reference/eval.md) for the case format and fixture workflow.
 
 ## Meta-workspaces (child repos that the parent ignores)
 

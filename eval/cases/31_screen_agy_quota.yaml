@@ -1,0 +1,22 @@
+name: screen_agy_quota
+description: Labeled agy quota screen fixture triggers quota_hit and swarms to reserve.
+tags: [quota, swarm, fault, screen]
+fault_tick: 2
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true, reserve: bk}
+    bk:  {harness: omp, permissions: yolo, comb: true, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: idle}
+    screen_files: {dev: agy/quota.txt}
+  - tick: 3
+    status: {bk: idle}
+expect:
+  cells:
+    1: {status: running, bee: bk, from: dev}
+  exhausted: {dev: true}
+  events: [dispatched, quota_hit, swarm, dispatched]

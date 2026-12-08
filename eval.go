@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed eval/cases/*.yaml
+//go:embed eval/cases/*.yaml eval/screens/*/*.txt
 var evalCasesFS embed.FS
 
 type EvalCase struct {
@@ -76,6 +76,7 @@ type EvalStep struct {
 	Advance       string             `yaml:"advance,omitempty"`
 	Status        map[string]string  `yaml:"status,omitempty"`
 	Screens       map[string]string  `yaml:"screens,omitempty"`
+	ScreenFiles   map[string]string  `yaml:"screen_files,omitempty"`
 	Git           map[string]EvalGit `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
 	ContextGate   []EvalGateAction   `yaml:"context_gate,omitempty"`
@@ -541,6 +542,13 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				f.status[agent] = status
 			}
 		}
+		for bee, rel := range step.ScreenFiles {
+			b, err := evalCasesFS.ReadFile("eval/screens/" + filepath.ToSlash(rel))
+			if err != nil {
+				return fail("tick %d: screen_files[%s] (%s): %v", tickNum, bee, rel, err)
+			}
+			f.screens[evalAgentName(stSnap, bee)] = string(b)
+		}
 		for bee, screen := range step.Screens {
 			f.screens[evalAgentName(stSnap, bee)] = screen
 		}
@@ -929,13 +937,39 @@ func runningCellSubBase(st *State, bee, sub, fallback string) string {
 }
 
 func cmdEval(args []string) error {
-	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
-	tag := fs.String("tag", "", "filter cases by tag")
-	name := fs.String("case", "", "filter cases by name")
-	list := fs.Bool("list", false, "list available cases")
-	asJSON := fs.Bool("json", false, "output JSON")
-	if err := fs.Parse(args); err != nil {
+	c := newCommon("eval")
+	tag := c.fs.String("tag", "", "filter cases by tag")
+	name := c.fs.String("case", "", "filter cases by name")
+	list := c.fs.Bool("list", false, "list available cases")
+	asJSON := c.fs.Bool("json", false, "output JSON")
+	capture := c.fs.String("capture", "", "capture sanitized screen fixture for BEE")
+	state := c.fs.String("state", "", "fixture state name (default: bee status or captured)")
+	lines := c.fs.Int("n", 40, "number of lines to capture")
+	pos, err := c.parse(args)
+	if err != nil {
 		return err
+	}
+	if *capture != "" {
+		if len(pos) > 0 {
+			return fmt.Errorf("unexpected arguments: %v", pos)
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		outPath, err := captureScreen(realHost{}, cfg, st, os.Getenv("HERDR_PANE_ID"), *capture, *state, *lines)
+		if err != nil {
+			return err
+		}
+		fmt.Println(outPath)
+		return nil
+	}
+	if len(pos) > 0 {
+		return fmt.Errorf("unexpected arguments: %v", pos)
 	}
 	cases, err := loadEvalCases()
 	if err != nil {
@@ -999,4 +1033,77 @@ func cmdEval(args []string) error {
 		os.Exit(1)
 	}
 	return nil
+}
+
+var (
+	macHomeRe   = regexp.MustCompile(`/Users/[^/\s:'"` + "`" + `)]+`)
+	linuxHomeRe = regexp.MustCompile(`/home/[^/\s:'"` + "`" + `)]+`)
+	emailRe     = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+)
+
+// sanitizeScreen removes home directory paths and email addresses from
+// captured pane output so fixtures are safe for a public repository.
+func sanitizeScreen(s, homeDir string) string {
+	if homeDir != "" && homeDir != "/" {
+		s = strings.ReplaceAll(s, homeDir, "/home/user")
+	}
+	s = macHomeRe.ReplaceAllString(s, "/home/user")
+	s = linuxHomeRe.ReplaceAllString(s, "/home/user")
+	s = emailRe.ReplaceAllString(s, "<email>")
+	return s
+}
+
+func captureScreen(h Host, cfg *Config, st *State, selfPane, bee, state string, lines int) (string, error) {
+	if bee == "" {
+		return "", fmt.Errorf("usage: hive eval --capture BEE [--state STATE] [-n LINES]")
+	}
+	if bee == "queen" {
+		return "", fmt.Errorf("refusing to capture the queen's own pane")
+	}
+	w, err := beeOf(st, bee)
+	if err != nil {
+		return "", err
+	}
+	if selfPane != "" && w.Pane == selfPane {
+		return "", fmt.Errorf("refusing to capture the queen's own pane (%s)", selfPane)
+	}
+	if q, ok := st.Bees["queen"]; ok && q.Pane != "" && w.Pane == q.Pane {
+		return "", fmt.Errorf("refusing to capture the queen's own pane (%s)", q.Pane)
+	}
+	if selfPane != "" && w.Pane == "" {
+		if info, err := h.AgentInfo(w.Agent); err == nil && info != nil && info.PaneID == selfPane {
+			return "", fmt.Errorf("refusing to capture the queen's own pane (%s)", selfPane)
+		}
+	}
+	if lines <= 0 {
+		lines = 40
+	}
+	raw, err := h.AgentRead(w.Agent, lines)
+	if err != nil {
+		return "", err
+	}
+	if state == "" {
+		if status, err := h.AgentStatus(w.Agent); err == nil && (status == "idle" || status == "working") {
+			state = status
+		} else {
+			state = "captured"
+		}
+	}
+	if strings.ContainsAny(state, `/\`) || state == "." || state == ".." || strings.Contains(state, "..") {
+		return "", fmt.Errorf("invalid state name %q", state)
+	}
+	home, _ := os.UserHomeDir()
+	sanitized := sanitizeScreen(raw, home)
+	if sanitized != "" && !strings.HasSuffix(sanitized, "\n") {
+		sanitized += "\n"
+	}
+	rel := filepath.Join("eval", "screens", w.Harness, state+".txt")
+	outPath := filepath.Join(cfg.Repo, rel)
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, []byte(sanitized), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
 }

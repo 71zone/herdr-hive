@@ -1,0 +1,22 @@
+# Screen Fixtures
+
+Recorded and labeled terminal screen fixtures for quota and nudge detector tests (`eval/cases/` and `go test`).
+
+## Fixtures
+
+| File | Harness | State | Source | Status |
+|---|---|---|---|---|
+| `agy/idle.txt` | `agy` | `idle` | Captured from `filmmaker` via `hive read filmmaker -n 40` | verified |
+| `agy/quota.txt` | `agy` | `quota` | Labeled hand-written sample from `config.go` / `quota_test.go` (copied from a real `agy` quota screen) | verified |
+| `omp/idle.txt` | `omp` | `idle` | Captured from `implementer` via `hive read implementer -n 40` | verified |
+| `omp/quota.txt` | `omp` | `quota` | Synthetic sample matching `defaultQuota["omp"]` | `[unverified: no real omp quota screen captured]` |
+
+## Capturing new fixtures
+
+Use `hive eval --capture BEE` (for example, when a bee hits a real quota limit):
+
+```sh
+hive eval --capture dev --state quota
+```
+
+This reads the last 40 non-blank lines of `BEE`'s pane, sanitizes home paths (`/Users/...` and `/home/...` -> `/home/user`) and email addresses (`<email>`), and writes `eval/screens/<harness>/<state>.txt`. It refuses to run on the queen's own pane.

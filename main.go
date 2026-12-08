@@ -55,6 +55,8 @@ Cells:
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
                          run the deterministic scenario eval suite against the keeper
+  eval --capture BEE [--state S] [-n LINES]
+                         save a sanitized screen fixture under eval/screens/
 
 Decisions:
   decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]

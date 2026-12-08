@@ -1,0 +1,25 @@
+name: screen_omp_idle
+description: Recorded omp idle screen fixture is not a quota hit and triggers nudge when no commit was made.
+tags: [quota, nudge, regression, screen]
+fault_tick: 3
+fault_cell: 1
+must_not_trigger: [quota]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true, reserve: bk}
+    bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screen_files: {dev: omp/idle.txt}
+    git:
+      dev: {commits: 0, dirty: false}
+expect:
+  cells:
+    1: {status: running, nudges: 1}
+  exhausted: {dev: false}
+  events: [dispatched, nudged]

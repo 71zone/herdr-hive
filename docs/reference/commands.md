@@ -49,6 +49,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |
+| `eval --capture BEE [--state S] [-n LINES]` | Save a sanitized screen fixture under `eval/screens/<harness>/<state>.txt` (refuses the queen's pane). |
 
 # Decisions
 
