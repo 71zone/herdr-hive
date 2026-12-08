@@ -1,0 +1,42 @@
+name: guard_ask_agy_read_error_then_answer
+description: Agy bee whose initial AgentRead fails with agent_not_idle surfaces read failure to queen and still recovers when live read succeeds on hive answer.
+tags: [guards, ask, agy]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: agy ask with initial read error
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screen_files: {dev: agy/ask.txt}
+    read_errors:
+      dev: ["herdr agent read p-dev: agent_not_idle: cannot read 160 lines while p-dev is blocked"]
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 5s
+    answer:
+      - bee: dev
+        text: "a"
+    screen_files: {dev: agy/idle.txt}
+    git:
+      dev: {commits: 1, head: agyans2, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: agyans2}
+  events: [dispatched, ask_pending, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: ["screen read failed", "agent_not_idle", "hive answer dev"]
+  sent_keys:
+    dev: ["3", "a,Enter"]

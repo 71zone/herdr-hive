@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -125,15 +126,63 @@ func (realHost) AgentRead(name string, lines int) (string, error) {
 	if bin == "" {
 		bin = "herdr"
 	}
-	var out, errb bytes.Buffer
 	// "visible" is the viewport, often mostly blank padding; "recent-unwrapped"
 	// is the real text, so read more than needed and keep the last non-blank lines.
-	cmd := exec.Command(bin, "agent", "read", name, "--source", "recent-unwrapped", "--lines", strconv.Itoa(lines*4))
+	out, err := runAgentRead(bin, name, "recent-unwrapped", lines*4)
+	if err != nil {
+		if isBlockedReadErr(err) || isAgentBlocked(name) {
+			visOut, visErr := runAgentRead(bin, name, "visible", 0)
+			if visErr != nil {
+				return "", visErr
+			}
+			return lastLines(visOut, lines), nil
+		}
+		return "", err
+	}
+	return lastLines(out, lines), nil
+}
+
+func runAgentRead(bin, name, source string, lines int) (string, error) {
+	args := []string{"agent", "read", name, "--source", source}
+	if lines > 0 {
+		args = append(args, "--lines", strconv.Itoa(lines))
+	}
+	var out, errb bytes.Buffer
+	cmd := exec.Command(bin, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("herdr agent read %s: %v: %s", name, err, strings.TrimSpace(errb.String()))
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = strings.TrimSpace(out.String())
+		}
+		return "", fmt.Errorf("herdr agent read %s: %v: %s", name, err, msg)
 	}
-	return lastLines(out.String(), lines), nil
+	s := out.String()
+	if strings.HasPrefix(strings.TrimSpace(s), "{") {
+		var env struct {
+			Error *struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal([]byte(s), &env) == nil && env.Error != nil {
+			return "", fmt.Errorf("herdr agent read %s: %s: %s", name, env.Error.Code, env.Error.Message)
+		}
+	}
+	return s, nil
+}
+
+func isBlockedReadErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "agent_not_idle") || strings.Contains(s, "is blocked")
+}
+
+func isAgentBlocked(name string) bool {
+	st, err := (realHost{}).AgentStatus(name)
+	return err == nil && st == "blocked"
 }
 
 // lastLines keeps the last n non-blank lines.

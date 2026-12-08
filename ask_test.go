@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +24,11 @@ func TestParseAskScreen(t *testing.T) {
 		t.Fatalf("omp options=%v, want [a b]", opts)
 	}
 
-	agyScreen := "Question\n────────────────\nQuestion 1/1: ping?\n\n> 1. a\n  2. b\n  3. Write-in...\n\n  ↑/↓ Navigate · enter Select · esc Skip\n"
+	agyBytes, err := os.ReadFile(filepath.Join("eval", "screens", "agy", "ask.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agyScreen := string(agyBytes)
 	aq, aopts := parseAskScreen("agy", agyScreen)
 	if aq != "ping?" {
 		t.Fatalf("agy question=%q, want %q", aq, "ping?")
@@ -230,5 +236,72 @@ func TestAskTimeoutPausedAndNoNudgeStall(t *testing.T) {
 	}
 	if st.Cells[0].Status != CellRunning {
 		t.Fatalf("cell must stay running while asking, got %s", st.Cells[0].Status)
+	}
+}
+
+
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	defer func() { os.Stderr = old }()
+	fn()
+	w.Close()
+	b, _ := io.ReadAll(r)
+	r.Close()
+	return string(b)
+}
+
+func TestAskReadErrorsLoggedAndSurfaced(t *testing.T) {
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-agy"] = "blocked"
+	f.readErrs = map[string][]error{
+		"p-agy": {
+			fmt.Errorf("herdr agent read p-agy: exit status 1: socket closed"),
+			fmt.Errorf("herdr agent read p-agy: exit status 1: pane gone"),
+		},
+	}
+
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+	cfg.applyDefaults()
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", Harness: "omp", CWD: "/repo"},
+			"agy":   {Bee: "agy", Agent: "p-agy", Harness: "agy", CWD: "/wt/agy", Comb: "/wt/agy"},
+		},
+		Cells: []*Cell{
+			{ID: 1, Title: "read err test", Bee: "agy", Status: CellRunning, Base: "base", Dispatched: t0},
+		},
+		NextQuestionID: 1,
+	}
+
+	stderrTick := captureStderr(t, func() {
+		Tick(f, cfg, st, t0.Add(3*time.Second))
+		Tick(f, cfg, st, t0.Add(15*time.Second))
+	})
+	if !strings.Contains(stderrTick, "socket closed") {
+		t.Fatalf("expected ask proxy read error logged to stderr, got %q", stderrTick)
+	}
+	qp := f.promptsTo("p-queen")
+	if len(qp) != 1 || !strings.Contains(qp[0], "screen read failed: herdr agent read p-agy: exit status 1: socket closed") {
+		t.Fatalf("expected read error surfaced to queen, got %v", qp)
+	}
+
+	var ansErr error
+	stderrAns := captureStderr(t, func() {
+		ansErr = answerBee(f, st, "agy", "a", 0, t0.Add(20*time.Second))
+	})
+	if !strings.Contains(stderrAns, "pane gone") {
+		t.Fatalf("expected answer read error logged to stderr, got %q", stderrAns)
+	}
+	if ansErr == nil || !strings.Contains(ansErr.Error(), "pane gone") || !strings.Contains(ansErr.Error(), "could not locate agy Write-in option") {
+		t.Fatalf("expected answerBee error to surface read error, got %v", ansErr)
 	}
 }

@@ -28,6 +28,7 @@ type fakeHost struct {
 	ran       []string
 	daemons   []string
 	screens   map[string]string     // agent -> visible screen text
+	readErrs  map[string][]error    // agent -> queued errors for next AgentRead calls
 	infos       map[string]*agentInfo // pane id or name -> info
 	renames     []string
 	verifyRes   map[string]fakeVerifyResult // key: "dir|cmd" or cmd
@@ -152,7 +153,14 @@ func (f *fakeHost) PaneRun(pane, command string) error {
 	return nil
 }
 
-func (f *fakeHost) AgentRead(name string, lines int) (string, error) { return f.screens[name], nil }
+func (f *fakeHost) AgentRead(name string, lines int) (string, error) {
+	if errs := f.readErrs[name]; len(errs) > 0 {
+		err := errs[0]
+		f.readErrs[name] = errs[1:]
+		return "", err
+	}
+	return f.screens[name], nil
+}
 
 func (f *fakeHost) AgentInfo(target string) (*agentInfo, error) {
 	if a, ok := f.infos[target]; ok {

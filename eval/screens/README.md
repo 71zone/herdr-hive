@@ -6,6 +6,7 @@ Recorded and labeled terminal screen fixtures for quota and nudge detector tests
 
 | File | Harness | State | Source | Status |
 |---|---|---|---|---|
+| `agy/ask.txt` | `agy` | `ask` | Captured from `filmmaker` via `herdr agent read --source visible` | verified |
 | `agy/idle.txt` | `agy` | `idle` | Captured from `filmmaker` via `hive read filmmaker -n 40` | verified |
 | `agy/quota.txt` | `agy` | `quota` | Labeled hand-written sample from `config.go` / `quota_test.go` (copied from a real `agy` quota screen) | verified |
 | `agy/working_bgtask.txt` | `agy` | `working_bgtask` | Copied from a real `agy` screen with a running background command and sanitized | verified |

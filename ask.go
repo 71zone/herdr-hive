@@ -143,7 +143,10 @@ func (k *tick) checkAskProxy(w *Bee, t *Cell) {
 		if k.now.Sub(t.BlockedSince) < k.cfg.AskAfter() {
 			return
 		}
-		raw, _ := k.h.AgentRead(w.Agent, askScreenLines)
+		raw, readErr := k.h.AgentRead(w.Agent, askScreenLines)
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "hive: ask proxy: read %s: %v\n", w.Agent, readErr)
+		}
 		home, _ := os.UserHomeDir()
 		sanitized := sanitizeScreen(raw, home)
 		question, options := parseAskScreen(w.Harness, sanitized)
@@ -166,6 +169,9 @@ func (k *tick) checkAskProxy(w *Bee, t *Cell) {
 		qText := q.Question
 		if qText == "" {
 			qText = lastLines(q.Screen, 6)
+		}
+		if qText == "" && readErr != nil {
+			qText = fmt.Sprintf("(screen read failed: %v)", readErr)
 		}
 		optsText := "none"
 		if len(q.Options) > 0 {
@@ -232,13 +238,19 @@ func answerBee(h Host, st *State, bee, text string, decisionID int, now time.Tim
 		return fmt.Errorf("no verified answer key sequence for harness %q", w.Harness)
 	}
 	screen := q.Screen
-	if live, err := h.AgentRead(w.Agent, askScreenLines); err == nil && strings.TrimSpace(live) != "" {
+	live, readErr := h.AgentRead(w.Agent, askScreenLines)
+	if readErr != nil {
+		fmt.Fprintf(os.Stderr, "hive: answer: read %s: %v\n", w.Agent, readErr)
+	} else if strings.TrimSpace(live) != "" {
 		screen = live
 	}
 	preKeys, err := seq.preKeys(screen)
 	if err != nil {
 		if screen != "" {
 			fmt.Fprintln(os.Stderr, screen)
+		}
+		if readErr != nil {
+			return fmt.Errorf("%w (live screen read failed: %v)", err, readErr)
 		}
 		return err
 	}

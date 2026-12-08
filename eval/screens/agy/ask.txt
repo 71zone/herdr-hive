@@ -1,0 +1,60 @@
+  Then reply `done`.
+
+  Rules: do only this cell. When finished, leave the working tree clean with exactly ONE new git commit (message `<type>: <lowercase imperative>`). Do not push. Then reply `done`.
+
+? ping?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: ping?
+
+> 1. a
+  2. b
+  3. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                                                                                                                                                          auto · Gemini 4 Hydrogen · medium

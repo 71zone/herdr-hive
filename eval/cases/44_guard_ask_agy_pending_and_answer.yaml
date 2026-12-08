@@ -1,0 +1,40 @@
+name: guard_ask_agy_pending_and_answer
+description: Agy bee blocked >=10s parses agy/ask.txt question and options, emits ask_pending, prompts queen, and sends 3 + text + Enter on hive answer.
+tags: [guards, ask, agy]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - id: 1
+    title: agy ask question and continue
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    advance: 1s
+    status: {dev: blocked}
+    screen_files: {dev: agy/ask.txt}
+  - tick: 4
+    advance: 10s
+    status: {dev: blocked}
+  - tick: 5
+    advance: 5s
+    answer:
+      - bee: dev
+        text: "a"
+    screen_files: {dev: agy/idle.txt}
+    git:
+      dev: {commits: 1, head: agyans1, dirty: false}
+expect:
+  cells:
+    1: {status: done, nudges: 0, commit: agyans1}
+  events: [dispatched, ask_pending, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: ["ping?", "Options: a, b", "hive answer dev"]
+  sent_keys:
+    dev: ["3", "a,Enter"]

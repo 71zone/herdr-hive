@@ -24,7 +24,7 @@ The engine and the commands talk to the world only through `Host`. `realHost` ru
 | `AgentStart` | `herdr agent start NAME --kind K --pane P -- args` |
 | `AgentStatus` | `herdr agent get`, field `agent_status` |
 | `AgentPrompt` | `herdr agent prompt NAME TEXT` |
-| `AgentRead` | `herdr agent read --source recent-unwrapped --lines 4n`, keeps the last `n` non-blank lines |
+| `AgentRead` | `herdr agent read --source recent-unwrapped --lines 4n` (falling back to `--source visible` on `agent_not_idle` or when blocked), keeps the last `n` non-blank lines |
 | `AgentInfo`, `AgentRename` | `herdr agent get`, `herdr agent rename` |
 | `Git` | `git -C dir args`, output trimmed |
 | `PaneRun` | `herdr pane run` |

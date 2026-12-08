@@ -75,8 +75,9 @@ type EvalStep struct {
 	Tick          int                `yaml:"tick,omitempty"`
 	Advance       string             `yaml:"advance,omitempty"`
 	Status        map[string]string  `yaml:"status,omitempty"`
-	Screens       map[string]string  `yaml:"screens,omitempty"`
-	ScreenFiles   map[string]string  `yaml:"screen_files,omitempty"`
+	Screens       map[string]string   `yaml:"screens,omitempty"`
+	ScreenFiles   map[string]string   `yaml:"screen_files,omitempty"`
+	ReadErrors    map[string][]string `yaml:"read_errors,omitempty"`
 	Git           map[string]EvalGit `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
 	ContextGate   []EvalGateAction    `yaml:"context_gate,omitempty"`
@@ -126,6 +127,7 @@ type EvalExpect struct {
 	ContextGate map[string]string      `yaml:"context_gate,omitempty"`
 	BeeState    map[string]string      `yaml:"bee_state,omitempty"`
 	Prompts     []EvalPromptExpect     `yaml:"prompts,omitempty"`
+	SentKeys    map[string][]string    `yaml:"sent_keys,omitempty"`
 }
 
 type EvalCellExpect struct {
@@ -588,6 +590,15 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		for bee, screen := range step.Screens {
 			f.screens[evalAgentName(stSnap, bee)] = screen
 		}
+		for bee, msgs := range step.ReadErrors {
+			if f.readErrs == nil {
+				f.readErrs = map[string][]error{}
+			}
+			agent := evalAgentName(stSnap, bee)
+			for _, m := range msgs {
+				f.readErrs[agent] = append(f.readErrs[agent], fmt.Errorf("%s", m))
+			}
+		}
 		for key, g := range step.Git {
 			applyEvalGit(f, stSnap, key, g)
 		}
@@ -773,6 +784,20 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		}
 		if pe.Exact != nil && !slices.Equal(got, pe.Exact) {
 			res.Errors = append(res.Errors, fmt.Sprintf("bee %q prompts=%v, want %v", pe.Bee, got, pe.Exact))
+		}
+	}
+
+	for bee, want := range c.Expect.SentKeys {
+		agent := evalAgentName(st, bee)
+		prefix := agent + ":"
+		var got []string
+		for _, sk := range f.sentKeys {
+			if strings.HasPrefix(sk, prefix) {
+				got = append(got, strings.TrimPrefix(sk, prefix))
+			}
+		}
+		if !slices.Equal(got, want) {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q sent_keys=%v, want %v", bee, got, want))
 		}
 	}
 
