@@ -29,7 +29,7 @@ sources:
 
 # Set for every bee tab
 
-`HIVE_STATE_DIR`, `HIVE_CONFIG` (when known), a `PATH` that starts with the hive binary's directory, and the three `GIT_CONFIG_*` variables of the [push guard](/concepts/push-guard.md).
+`HIVE_BEE`, `HIVE_STATE_DIR`, `HIVE_CONFIG` (when known), a `PATH` that starts with the hive binary's directory, `HIVE_PUSH_GUARD=1` (worker bees only, never queen), and the three `GIT_CONFIG_*` variables of the [push guard](/concepts/push-guard.md) when no repo in the workspace uses `lefthook` or `husky`.
 
 # Installer only
 

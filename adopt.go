@@ -152,7 +152,7 @@ func cmdAdopt(args []string) error {
 	if _, err := adopt(realHost{}, adoptOpts{Pane: os.Getenv("HERDR_PANE_ID"), Name: *name, Repo: *repo, ConfigPath: cfgPath}); err != nil {
 		return err
 	}
-	fmt.Print("\nNext: add bees with `hive bee add`, then `hive up`. Briefing:\n\n")
+	fmt.Print("\nNext: run `hive guard status` (if a hook framework is detected without a guard, run `hive guard install` and tell the human which file changed), add bees with `hive bee add`, then `hive up`. Briefing:\n\n")
 	fmt.Print(briefText)
 	return nil
 }

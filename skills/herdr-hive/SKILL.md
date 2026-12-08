@@ -13,18 +13,19 @@ Terms: queen = the orchestrating agent (this session). Bee = one worker agent wi
 
 1. Check you run in a Herdr pane (`echo $HERDR_PANE_ID` is not empty) and that `hive` is on PATH. If not, tell the human and stop.
 2. Run `hive adopt` in the project repo. It creates `hive.yaml` when missing, registers this session as the queen, and starts the keeper (the loop that dispatches cells). Add `--name P` or `--repo DIR` only if the default project name or repo is wrong.
-3. Run `hive config schema` once. It lists every allowed key.
-4. Interview the human with your question tool (OMP `ask`, Claude `AskUserQuestion`). Use as few forms as possible, one or two. Propose defaults and preselect them. Cover:
+3. Run `hive guard status`. If a hook framework (`lefthook` or `husky`) is detected in the repo or any child repo and the guard is missing, run `hive guard install` (for `husky`, ask the human before passing `--tracked`) and tell the human which file changed.
+4. Run `hive config schema` once. It lists every allowed key.
+5. Interview the human with your question tool (OMP `ask`, Claude `AskUserQuestion`). Use as few forms as possible, one or two. Propose defaults and preselect them. Cover:
    - Which bees the project needs (for example researcher, implementer, reviewer) and what each one does.
    - The harness of each bee: `omp` or `agy`.
    - Which bees write code. Give those `--comb`, so they work on their own branch.
    - A reserve for each bee that matters. The reserve should use a different harness, so a quota stop on one harness does not stop both. Make reserves `--dormant`.
    - Whether forage starts on.
    Ask nothing else that the repo or defaults can answer. Never ask about the queen's model: it is this session.
-5. For each bee, run `hive bee add NAME --harness H [--model M] [--comb] [--dormant] [--reserve R]`. Add a reserve bee before the bee that points to it. The command validates and refuses a bad file.
-6. Run `hive config check`, then `hive up`, then `hive status`. Show the human the table.
-7. If the human wants forage on, run `hive forage on`.
-8. Run `hive brief` and follow it from now on. It tells you how to queue cells, decide, and report.
+6. For each bee, run `hive bee add NAME --harness H [--model M] [--comb] [--dormant] [--reserve R]`. Add a reserve bee before the bee that points to it. The command validates and refuses a bad file.
+7. Run `hive config check`, then `hive guard status` (install if a framework repo is still missing a guard and tell the human which file changed), then `hive up`, then `hive status`. Show the human the table.
+8. If the human wants forage on, run `hive forage on`.
+9. Run `hive brief` and follow it from now on. It tells you how to queue cells, decide, and report.
 
 ## Rules
 

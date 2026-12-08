@@ -110,16 +110,19 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 	if err := add(c.Repo, path); err != nil {
 		return "", "", nil, err
 	}
+	copyLocalLefthook(c.Repo, path)
 	for _, r := range children {
 		repo := filepath.Join(c.Repo, r)
 		if _, err := h.Git(repo, "rev-parse", "--verify", "HEAD"); err != nil {
 			fmt.Fprintf(os.Stderr, "hive: %s has no commit yet; the comb does not include it\n", r)
 			continue
 		}
-		if err := add(repo, filepath.Join(path, r)); err != nil {
+		childWT := filepath.Join(path, r)
+		if err := add(repo, childWT); err != nil {
 			removeComb(h, c.Repo, path, subs, true)
 			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
 		}
+		copyLocalLefthook(repo, childWT)
 		subs = append(subs, r)
 	}
 	return path, branch, subs, nil
@@ -168,30 +171,80 @@ func workspaceID(c *Config) (string, error) {
 
 var startRetryDelay = 500 * time.Millisecond
 
-const prePushHook = "#!/bin/sh\necho 'hive: git push is blocked for agents' >&2\nexit 1\n"
+const prePushHook = `#!/bin/sh
+if [ "${HIVE_PUSH_GUARD:-}" = "1" ]; then
+  echo 'hive: git push is blocked for agents' >&2
+  exit 1
+fi
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+orig_hooks=$(git config --get core.hooksPath 2>/dev/null || true)
+if [ -n "$orig_hooks" ]; then
+  case "$orig_hooks" in
+    /*) ;;
+    *)
+      top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+      orig_hooks="$top/$orig_hooks"
+      ;;
+  esac
+  orig="$orig_hooks/pre-push"
+else
+  common=$(git rev-parse --git-common-dir 2>/dev/null || true)
+  if [ -n "$common" ]; then
+    orig="$common/hooks/pre-push"
+  fi
+fi
+if [ -n "${orig:-}" ] && [ -x "$orig" ] && [ "$orig" != "$0" ]; then
+  exec "$orig" "$@"
+fi
+exit 0
+`
 
-// pushGuardEnv makes every git process in the bee's tab use a pre-push hook
-// that always fails. It is injected through git's environment config, so no
-// repo config is touched. An agent can still unset it on purpose.
-func pushGuardEnv() ([]string, error) {
+func copyLocalLefthook(srcRepo, dstDir string) {
+	b, err := os.ReadFile(filepath.Join(srcRepo, lefthookLocalFile))
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dstDir, lefthookLocalFile), b, 0o644)
+}
+
+func ensurePlainPrePushHook() (string, error) {
 	dir := filepath.Join(stateRoot(), "hooks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "pre-push"), []byte(prePushHook), 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// pushGuardEnv builds the push guard environment for a tab. Worker bees get
+// HIVE_PUSH_GUARD=1 (the queen and humans never do). When no repo in the
+// workspace uses lefthook or husky, it also injects core.hooksPath pointing to
+// hive's pre-push script, which chains to any existing project pre-push hook.
+func pushGuardEnv(h Host, c *Config, bee string, subs []string) ([]string, error) {
+	var env []string
+	if bee != "queen" {
+		env = append(env, "HIVE_PUSH_GUARD=1")
+	}
+	if workspaceHasFramework(h, c, subs) {
+		return env, nil
+	}
+	dir, err := ensurePlainPrePushHook()
+	if err != nil {
 		return nil, err
 	}
-	return []string{
+	return append(env,
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=core.hooksPath",
-		"GIT_CONFIG_VALUE_0=" + dir,
-	}, nil
+		"GIT_CONFIG_VALUE_0="+dir,
+	), nil
 }
 
 // hiveEnv lets an agent run `hive` from its tab: the binary on PATH, and the
 // config and state locations that this process uses.
-func hiveEnv(configPath string) []string {
-	env := []string{"HIVE_STATE_DIR=" + stateRoot()}
+func hiveEnv(configPath, bee string) []string {
+	env := []string{"HIVE_STATE_DIR=" + stateRoot(), "HIVE_BEE=" + bee}
 	if configPath != "" {
 		env = append(env, "HIVE_CONFIG="+configPath)
 	}
@@ -257,12 +310,12 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 			return nil, false, err
 		}
 	}
-	env, err := pushGuardEnv()
+	env, err := pushGuardEnv(h, c, bee, subs)
 	if err != nil {
 		undoWT()
 		return nil, false, err
 	}
-	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath)...))
+	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath, bee)...))
 	if err != nil {
 		undoWT()
 		return nil, false, err

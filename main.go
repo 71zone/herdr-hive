@@ -71,6 +71,9 @@ Maintenance:
 Config:
   config check           validate hive.yaml
   config schema          print the JSON schema of hive.yaml
+  guard status           show push guard status per repo
+  guard install [--tracked]  install push guard for lefthook or husky
+  guard uninstall        remove hive push guard from repo hooks
 
 Flags:
   -c, --config FILE      hive.yaml (default: $HIVE_CONFIG, else the nearest one above the current directory)
@@ -133,6 +136,8 @@ func main() {
 		err = cmdEval(args)
 	case "config":
 		err = cmdConfig(args)
+	case "guard":
+		err = cmdGuard(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -218,6 +223,11 @@ func cmdUp(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	names := make([]string, 0, len(cfg.Bees))
 	for n, r := range cfg.Bees {
 		if !r.Dormant {
@@ -256,6 +266,11 @@ func cmdSpawn(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
 	}
 	return Mutate(cfg.Project, path, true, func(st *State) error {
 		w, started, err := Spawn(realHost{}, cfg, st, pos[0])
@@ -404,6 +419,11 @@ func cmdContextGate(mode string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		return contextGateAct(realHost{}, st, pos[0], mode)
 	}); err != nil {
@@ -480,6 +500,11 @@ func cmdRevive(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		return reviveBee(st, pos[0])
 	}); err != nil {
@@ -525,6 +550,11 @@ func cmdRm(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
 		w, err := beeOf(st, pos[0])
 		if err != nil {
@@ -542,6 +572,11 @@ func cmdDown(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
 	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
 		for _, name := range sortedBees(st) {
@@ -637,6 +672,11 @@ func cmdCellAdd(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	if _, ok := cfg.Bees[*to]; !ok {
 		return fmt.Errorf("--to %q: not a bee bee in %s", *to, path)
 	}
@@ -671,6 +711,11 @@ func cmdRun(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
 	}
 	if pid := keeperPID(cfg.Project); pid != 0 {
 		return fmt.Errorf("a keeper is already running for %s (pid %d)", cfg.Project, pid)
@@ -861,6 +906,11 @@ func cmdDecide(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	var options []string
 	for _, o := range strings.Split(*opts, ",") {
 		if o = strings.TrimSpace(o); o != "" {
@@ -903,6 +953,11 @@ func cmdAnswer(args []string) error {
 	if err != nil {
 		return err
 	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
 		d, err := Answer(st, id, pos[1], *note, time.Now().UTC())
 		if err != nil {
@@ -925,6 +980,11 @@ func cmdForage(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
 	}
 	if pos[0] == "status" {
 		st, err := View(cfg.Project)
@@ -978,6 +1038,11 @@ func cmdHarvest(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
 	}
 	evs := readEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"))
 	run := func(st *State) error {
