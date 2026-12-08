@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/71zone/herdr-hive/compare/v0.6.1...v0.6.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* write keeper pid before startup checks ([d1a762a](https://github.com/71zone/herdr-hive/commit/d1a762a5978637d25841d40f0301a52572cdffe2))
+
 ## [0.6.1](https://github.com/71zone/herdr-hive/compare/v0.6.0...v0.6.1) (2026-12-08)
 
 
