@@ -1,0 +1,18 @@
+name: dirty_tree
+description: Uncommitted changes trigger a nudge even with one commit.
+tags: [verify, nudge, fault]
+fault_tick: 3
+fault_cell: 1
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: abc1234, dirty: true}
+expect:
+  cells:
+    1: {status: running, nudges: 1, note_contains: "uncommitted changes"}
+  events: [dispatched, nudged]

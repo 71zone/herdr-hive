@@ -1,0 +1,24 @@
+name: meta_workspace
+description: Meta-workspace with two touched child repos produces one commit per touched repo and ignores untouched repos.
+tags: [meta-workspace, verify]
+must_not_trigger: [quota, nudge]
+config:
+  repos: [api, web, docs]
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: false}
+      dev/api: {commits: 1, head: api1111, dirty: false}
+      dev/web: {commits: 1, head: web2222, dirty: false}
+      dev/docs: {commits: 0, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: "api:api1111 web:web2222"}
+  events: [dispatched, done]

@@ -52,6 +52,8 @@ Cells:
   cell add TITLE --to BEE [--after ID]... [--spec FILE]
   cell list
   keeper                 foreground loop: dispatch cells, check commits, remind or block
+  eval [--tag T] [--case NAME] [--list] [--json]
+                         run the deterministic scenario eval suite against the keeper
 
 Decisions:
   decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]
@@ -124,6 +126,8 @@ func main() {
 		fmt.Print(briefText)
 	case "keeper":
 		err = cmdRun(args)
+	case "eval":
+		err = cmdEval(args)
 	case "config":
 		err = cmdConfig(args)
 	case "help", "-h", "--help":

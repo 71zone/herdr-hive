@@ -1,0 +1,21 @@
+name: grace_period
+description: Bee idle inside the 45s start grace is not nudged.
+tags: [grace, verify]
+must_not_trigger: [quota, nudge]
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    advance: 20s
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: false}
+  - tick: 3
+    advance: 20s
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: false}
+expect:
+  cells:
+    1: {status: running, nudges: 0}
+  events: [dispatched]

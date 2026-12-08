@@ -1,0 +1,67 @@
+name: context_gate_clear
+description: compact, reset, and keep clear the gate and send the right harness commands for omp and agy.
+tags: [context-gate, dispatch]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    omp_bee: {harness: omp, permissions: yolo, comb: true}
+    agy_bee: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: omp c1, bee: omp_bee}
+  - {id: 2, title: omp c2, bee: omp_bee}
+  - {id: 3, title: omp c3, bee: omp_bee}
+  - {id: 4, title: agy c1, bee: agy_bee}
+  - {id: 5, title: agy c2, bee: agy_bee}
+  - {id: 6, title: agy c3, bee: agy_bee}
+script:
+  - tick: 1
+    status: {omp_bee: idle, agy_bee: idle}
+  - tick: 2
+    status: {omp_bee: working, agy_bee: working}
+  - tick: 3
+    status: {omp_bee: idle, agy_bee: idle}
+    git:
+      omp_bee: {commits: 1, head: o111111, dirty: false}
+      agy_bee: {commits: 1, head: a111111, dirty: false}
+  - tick: 4
+    context_gate:
+      - {bee: omp_bee, mode: compact}
+      - {bee: agy_bee, mode: compact}
+    status: {omp_bee: idle, agy_bee: idle}
+  - tick: 5
+    status: {omp_bee: working, agy_bee: working}
+  - tick: 6
+    status: {omp_bee: idle, agy_bee: idle}
+    git:
+      omp_bee: {commits: 1, head: o222222, dirty: false}
+      agy_bee: {commits: 1, head: a222222, dirty: false}
+  - tick: 7
+    context_gate:
+      - {bee: omp_bee, mode: reset}
+      - {bee: agy_bee, mode: reset}
+    status: {omp_bee: idle, agy_bee: idle}
+  - tick: 8
+    status: {omp_bee: working, agy_bee: working}
+  - tick: 9
+    status: {omp_bee: idle, agy_bee: idle}
+    git:
+      omp_bee: {commits: 1, head: o333333, dirty: false}
+      agy_bee: {commits: 1, head: a333333, dirty: false}
+  - tick: 10
+    context_gate:
+      - {bee: omp_bee, mode: keep}
+      - {bee: agy_bee, mode: keep}
+expect:
+  cells:
+    1: {status: done, commit: o111111}
+    2: {status: done, commit: o222222}
+    3: {status: done, commit: o333333}
+    4: {status: done, commit: a111111}
+    5: {status: done, commit: a222222}
+    6: {status: done, commit: a333333}
+  context_gate: {omp_bee: "", agy_bee: ""}
+  prompts:
+    - bee: omp_bee
+      contains: ["/compact", "/new"]
+    - bee: agy_bee
+      contains: ["/compact", "/clear"]

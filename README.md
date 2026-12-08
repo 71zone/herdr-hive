@@ -77,6 +77,19 @@ hive harvest                                # decisions made while you were away
 
 Config schema: `hive config schema` (also `schema/hive.schema.json`).
 
+## Eval
+
+Run the deterministic keeper scenario eval (offline, zero LLM calls):
+
+```sh
+hive eval                     # run all embedded cases
+hive eval --list              # list cases and tags
+hive eval --tag quota         # filter by tag
+hive eval --json              # JSON summary with metrics
+```
+
+Every real incident must add one case under `eval/cases/`. See [docs/reference/eval.md](docs/reference/eval.md) for the case format.
+
 ## Meta-workspaces (child repos that the parent ignores)
 
 If `repo` is a workspace that only holds child git repos and lists them in `.gitignore`, a plain git worktree would not contain them. Set `repos` in `hive.yaml`:

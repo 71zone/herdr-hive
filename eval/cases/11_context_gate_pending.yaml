@@ -1,0 +1,26 @@
+name: context_gate_pending
+description: A bee with a pending context gate does not receive the next cell.
+tags: [context-gate, dispatch]
+must_not_trigger: [quota, nudge]
+cells:
+  - {id: 1, title: first cell, bee: dev}
+  - {id: 2, title: second cell, bee: dev}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: cg11111, dirty: false}
+  - tick: 4
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: done, commit: cg11111}
+    2: {status: todo}
+  context_gate: {dev: pending}
+  events: [dispatched, done]

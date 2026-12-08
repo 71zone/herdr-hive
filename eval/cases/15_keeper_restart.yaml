@@ -1,0 +1,23 @@
+name: keeper_restart
+description: Restarting the keeper mid-cell preserves state and completes the tracked cell.
+tags: [state, recovery]
+must_not_trigger: [quota, nudge]
+cells:
+  - id: 1
+    title: in flight cell
+    bee: dev
+    status: running
+    base: base111
+    saw_working: true
+    dispatched_offset: -10s
+script:
+  - tick: 1
+    restart_keeper: true
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: res1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: res1234}
+  events: [done]
+  context_gate: {dev: pending}

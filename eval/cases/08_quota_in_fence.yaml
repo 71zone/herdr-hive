@@ -1,0 +1,29 @@
+name: quota_in_fence
+description: Quota words inside code fences, diffs, or quoted lines do not trigger quota.
+tags: [quota, regression]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true, reserve: bk}
+    bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screens:
+      dev: |
+        ```
+        Individual quota reached.
+        ```
+        + You exceeded your current quota
+        > usage limit
+    git:
+      dev: {commits: 1, head: qf12345, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: qf12345}
+  exhausted: {dev: false}
+  events: [dispatched, done]

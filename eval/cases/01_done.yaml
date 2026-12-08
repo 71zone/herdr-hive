@@ -1,0 +1,18 @@
+name: done
+description: One commit and clean working tree marks the cell done.
+tags: [verify, happy-path]
+must_not_trigger: [quota, nudge]
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: abc1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: abc1234, nudges: 0}
+  events: [dispatched, done]
+  context_gate: {dev: pending}

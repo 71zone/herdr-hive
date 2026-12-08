@@ -1,0 +1,27 @@
+name: two_bees_finish
+description: Two bees finishing in the same tick are both handled without cross effects.
+tags: [concurrency, verify]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    b1: {harness: omp, permissions: yolo, comb: true}
+    b2: {harness: agy, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: task one, bee: b1}
+  - {id: 2, title: task two, bee: b2}
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: working}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1: {commits: 1, head: aaa1111, dirty: false}
+      b2: {commits: 1, head: bbb2222, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: aaa1111}
+    2: {status: done, commit: bbb2222}
+  context_gate: {b1: pending, b2: pending}
+  events: [dispatched, dispatched, done, done]

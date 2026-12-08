@@ -1,0 +1,24 @@
+name: plain_rate_limit
+description: Plain rate limit text is transient and does not trigger quota.
+tags: [quota, regression]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true, reserve: bk}
+    bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screens:
+      dev: "429 rate limit exceeded, retrying in 5s"
+    git:
+      dev: {commits: 1, head: rl12345, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: rl12345}
+  exhausted: {dev: false}
+  events: [dispatched, done]

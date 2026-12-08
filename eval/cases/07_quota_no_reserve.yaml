@@ -1,0 +1,20 @@
+name: quota_no_reserve
+description: Quota hit without a reserve blocks the cell and marks the bee exhausted.
+tags: [quota, fault]
+fault_tick: 2
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: idle}
+    screens:
+      dev: "Individual quota reached."
+expect:
+  cells:
+    1: {status: blocked, note_contains: "no reserve configured"}
+  exhausted: {dev: true}
+  events: [dispatched, blocked]

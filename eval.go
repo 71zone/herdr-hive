@@ -1,0 +1,870 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+//go:embed eval/cases/*.yaml
+var evalCasesFS embed.FS
+
+type EvalCase struct {
+	Name           string             `yaml:"name"`
+	Description    string             `yaml:"description,omitempty"`
+	Tags           []string           `yaml:"tags,omitempty"`
+	Config         EvalConfig         `yaml:"config,omitempty"`
+	Bees           map[string]EvalBee `yaml:"bees,omitempty"`
+	Cells          []EvalCell         `yaml:"cells,omitempty"`
+	FaultTick      int                `yaml:"fault_tick,omitempty"`
+	FaultCell      int                `yaml:"fault_cell,omitempty"`
+	MustNotTrigger []string           `yaml:"must_not_trigger,omitempty"`
+	Script         []EvalStep         `yaml:"script"`
+	Ticks          int                `yaml:"ticks,omitempty"`
+	Expect         EvalExpect         `yaml:"expect"`
+}
+
+type EvalConfig struct {
+	Bees        map[string]BeeSpec  `yaml:"bees,omitempty"`
+	Repos       []string            `yaml:"repos,omitempty"`
+	Quota       map[string][]string `yaml:"quota,omitempty"`
+	ContextGate *bool               `yaml:"context_gate,omitempty"`
+}
+
+type EvalBee struct {
+	Harness     string   `yaml:"harness,omitempty"`
+	CWD         string   `yaml:"cwd,omitempty"`
+	Comb        string   `yaml:"comb,omitempty"`
+	Branch      string   `yaml:"branch,omitempty"`
+	Subs        []string `yaml:"subs,omitempty"`
+	Status      string   `yaml:"status,omitempty"`
+	Exhausted   bool     `yaml:"exhausted,omitempty"`
+	ContextGate string   `yaml:"context_gate,omitempty"`
+}
+
+type EvalCell struct {
+	ID               int               `yaml:"id"`
+	Title            string            `yaml:"title"`
+	Bee              string            `yaml:"bee"`
+	After            []int             `yaml:"after,omitempty"`
+	Status           string            `yaml:"status,omitempty"`
+	Base             string            `yaml:"base,omitempty"`
+	SubBases         map[string]string `yaml:"sub_bases,omitempty"`
+	SawWorking       bool              `yaml:"saw_working,omitempty"`
+	Nudges           int               `yaml:"nudges,omitempty"`
+	DispatchedOffset string            `yaml:"dispatched_offset,omitempty"`
+}
+
+type EvalStep struct {
+	Tick          int                `yaml:"tick,omitempty"`
+	Advance       string             `yaml:"advance,omitempty"`
+	Status        map[string]string  `yaml:"status,omitempty"`
+	Screens       map[string]string  `yaml:"screens,omitempty"`
+	Git           map[string]EvalGit `yaml:"git,omitempty"`
+	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
+	ContextGate   []EvalGateAction   `yaml:"context_gate,omitempty"`
+	RestartKeeper bool               `yaml:"restart_keeper,omitempty"`
+	AddCells      []EvalCell         `yaml:"add_cells,omitempty"`
+}
+
+type EvalGit struct {
+	Commits int    `yaml:"commits"`
+	Head    string `yaml:"head,omitempty"`
+	Dirty   bool   `yaml:"dirty,omitempty"`
+}
+
+type EvalGateAction struct {
+	Bee  string `yaml:"bee"`
+	Mode string `yaml:"mode"`
+}
+
+type EvalExpect struct {
+	Cells       map[int]EvalCellExpect `yaml:"cells,omitempty"`
+	Events      []string               `yaml:"events,omitempty"`
+	Exhausted   map[string]bool        `yaml:"exhausted,omitempty"`
+	ContextGate map[string]string      `yaml:"context_gate,omitempty"`
+	Prompts     []EvalPromptExpect     `yaml:"prompts,omitempty"`
+}
+
+type EvalCellExpect struct {
+	Status       string `yaml:"status,omitempty"`
+	Nudges       *int   `yaml:"nudges,omitempty"`
+	Bee          string `yaml:"bee,omitempty"`
+	From         string `yaml:"from,omitempty"`
+	Commit       string `yaml:"commit,omitempty"`
+	NoteContains string `yaml:"note_contains,omitempty"`
+}
+
+type EvalPromptExpect struct {
+	Bee      string   `yaml:"bee"`
+	Contains []string `yaml:"contains,omitempty"`
+	Exact    []string `yaml:"exact,omitempty"`
+}
+
+type EvalFaultDetection struct {
+	Case         string `json:"case"`
+	FaultTick    int    `json:"fault_tick"`
+	DetectedTick int    `json:"detected_tick"`
+	Ticks        int    `json:"ticks"`
+}
+
+type EvalCaseResult struct {
+	Name          string   `json:"name"`
+	Tags          []string `json:"tags,omitempty"`
+	Pass          bool     `json:"pass"`
+	Ticks         int      `json:"ticks"`
+	FaultTick     int      `json:"fault_tick,omitempty"`
+	DetectedTick  int      `json:"detected_tick,omitempty"`
+	TicksToDetect *int     `json:"ticks_to_detect,omitempty"`
+	CascadeRadius int      `json:"cascade_radius"`
+	FalsePositive bool     `json:"false_positive"`
+	Errors        []string `json:"errors,omitempty"`
+}
+
+type EvalSummary struct {
+	Total           int                  `json:"total"`
+	Passed          int                  `json:"passed"`
+	Failed          int                  `json:"failed"`
+	PassRate        float64              `json:"pass_rate"`
+	FaultDetections []EvalFaultDetection `json:"fault_detections,omitempty"`
+	CascadeRadius   int                  `json:"cascade_radius"`
+	FalsePositives  int                  `json:"false_positives"`
+	Cases           []EvalCaseResult     `json:"cases"`
+}
+
+func loadEvalCases() ([]EvalCase, error) {
+	entries, err := fs.ReadDir(evalCasesFS, "eval/cases")
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	var cases []EvalCase
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		b, err := evalCasesFS.ReadFile("eval/cases/" + e.Name())
+		if err != nil {
+			return nil, err
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		var c EvalCase
+		if err := dec.Decode(&c); err != nil {
+			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		if c.Name == "" {
+			c.Name = strings.TrimSuffix(e.Name(), ".yaml")
+		}
+		cases = append(cases, c)
+	}
+	return cases, nil
+}
+
+func filterEvalCases(cases []EvalCase, tag, name string) []EvalCase {
+	if tag == "" && name == "" {
+		return cases
+	}
+	var out []EvalCase
+	for _, c := range cases {
+		if name != "" && c.Name != name {
+			continue
+		}
+		if tag != "" && !slices.Contains(c.Tags, tag) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func runEvalSuite(cases []EvalCase, wrapHost func(*fakeHost) Host) EvalSummary {
+	sum := EvalSummary{Total: len(cases)}
+	for _, c := range cases {
+		res := runEvalCase(c, wrapHost)
+		sum.Cases = append(sum.Cases, res)
+		if res.Pass {
+			sum.Passed++
+		} else {
+			sum.Failed++
+		}
+		if res.TicksToDetect != nil {
+			sum.FaultDetections = append(sum.FaultDetections, EvalFaultDetection{
+				Case:         res.Name,
+				FaultTick:    res.FaultTick,
+				DetectedTick: res.DetectedTick,
+				Ticks:        *res.TicksToDetect,
+			})
+		}
+		sum.CascadeRadius += res.CascadeRadius
+		if res.FalsePositive {
+			sum.FalsePositives++
+		}
+	}
+	if sum.Total > 0 {
+		sum.PassRate = float64(sum.Passed) / float64(sum.Total)
+	}
+	return sum
+}
+
+func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
+	res := EvalCaseResult{Name: c.Name, Tags: c.Tags}
+	fail := func(msg string, args ...any) EvalCaseResult {
+		res.Pass = false
+		res.Errors = append(res.Errors, fmt.Sprintf(msg, args...))
+		return res
+	}
+
+	tmpDir, err := os.MkdirTemp("", "hive-eval-*")
+	if err != nil {
+		return fail("mkdtemp: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	prevStateDir, hadStateDir := os.LookupEnv("HIVE_STATE_DIR")
+	prevAgy, hadAgy := os.LookupEnv("AGY_SETTINGS")
+	prevWS, hadWS := os.LookupEnv("HERDR_WORKSPACE_ID")
+	prevDelay := startRetryDelay
+	defer func() {
+		restoreEnv("HIVE_STATE_DIR", prevStateDir, hadStateDir)
+		restoreEnv("AGY_SETTINGS", prevAgy, hadAgy)
+		restoreEnv("HERDR_WORKSPACE_ID", prevWS, hadWS)
+		startRetryDelay = prevDelay
+	}()
+
+	startRetryDelay = 0
+	os.Setenv("HIVE_STATE_DIR", filepath.Join(tmpDir, "state"))
+	agyPath := filepath.Join(tmpDir, "agy.json")
+	os.Setenv("AGY_SETTINGS", agyPath)
+	os.Setenv("HERDR_WORKSPACE_ID", "eval-ws")
+	if err := os.WriteFile(agyPath, []byte("{}"), 0o644); err != nil {
+		return fail("write agy settings: %v", err)
+	}
+
+	repoDir := filepath.Join(tmpDir, "repo")
+	if err := os.MkdirAll(repoDir, 0o755); err != nil {
+		return fail("mkdir repo: %v", err)
+	}
+	for _, r := range c.Config.Repos {
+		if r != "auto" {
+			if err := os.MkdirAll(filepath.Join(repoDir, r, ".git"), 0o755); err != nil {
+				return fail("mkdir subrepo %s: %v", r, err)
+			}
+		}
+	}
+
+	cfgPath := filepath.Join(repoDir, "hive.yaml")
+	if err := writeEvalConfig(cfgPath, repoDir, filepath.Join(tmpDir, "combs"), c.Config); err != nil {
+		return fail("write config: %v", err)
+	}
+	cfg, err := LoadConfig(cfgPath)
+	if err != nil {
+		return fail("load config: %v", err)
+	}
+
+	f := newFake()
+	f.screens = map[string]string{}
+	f.gitOut["rev-parse HEAD"] = "base111"
+	f.status["eval-queen"] = "idle"
+
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+	if err := Mutate(cfg.Project, cfgPath, true, func(st *State) error {
+		st.Bees["queen"] = &Bee{Bee: "queen", Agent: "eval-queen", Harness: cfg.Queen.Harness, CWD: cfg.Repo}
+		if len(c.Bees) > 0 {
+			for name, eb := range c.Bees {
+				harness := eb.Harness
+				if harness == "" {
+					if spec, ok := cfg.Bees[name]; ok {
+						harness = spec.Harness
+					} else {
+						harness = "omp"
+					}
+				}
+				cwd := eb.CWD
+				if cwd == "" {
+					cwd = "/wt/" + name
+				}
+				comb := eb.Comb
+				if comb == "" && cwd != cfg.Repo {
+					comb = cwd
+				}
+				branch := eb.Branch
+				if branch == "" && comb != "" {
+					branch = "hive/" + name + "-1"
+				}
+				agent := "eval-" + name
+				st.Bees[name] = &Bee{
+					Bee: name, Agent: agent, Harness: harness,
+					CWD: cwd, Comb: comb, Branch: branch, Subs: eb.Subs,
+					Exhausted: eb.Exhausted, ContextGate: eb.ContextGate,
+				}
+				status := eb.Status
+				if status == "" {
+					status = "idle"
+				}
+				f.status[agent] = status
+				for _, sub := range eb.Subs {
+					f.dirOut[filepath.Join(cwd, sub)+"|rev-parse HEAD"] = sub + "-base"
+				}
+			}
+		} else {
+			names := make([]string, 0, len(cfg.Bees))
+			for n, spec := range cfg.Bees {
+				if !spec.Dormant {
+					names = append(names, n)
+				}
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				spec := cfg.Bees[name]
+				agent := "eval-" + name
+				cwd := "/wt/" + name
+				comb := cwd
+				branch := "hive/" + name + "-1"
+				if !spec.Comb {
+					cwd, comb, branch = cfg.Repo, "", ""
+				}
+				subs, _ := cfg.SubRepos()
+				st.Bees[name] = &Bee{
+					Bee: name, Agent: agent, Harness: spec.Harness,
+					CWD: cwd, Comb: comb, Branch: branch, Subs: subs,
+				}
+				f.status[agent] = "idle"
+				for _, sub := range subs {
+					f.dirOut[filepath.Join(cwd, sub)+"|rev-parse HEAD"] = sub + "-base"
+				}
+			}
+		}
+
+		maxID := 0
+		if len(c.Cells) > 0 {
+			for _, ec := range c.Cells {
+				cell := toStateCell(ec, now)
+				st.Cells = append(st.Cells, cell)
+				if cell.ID > maxID {
+					maxID = cell.ID
+				}
+			}
+		} else {
+			defaultBee := firstWorkerBee(st)
+			st.Cells = []*Cell{{ID: 1, Title: "eval cell", Bee: defaultBee, Status: CellTodo, Created: now}}
+			maxID = 1
+		}
+		st.NextCellID = maxID + 1
+		return nil
+	}); err != nil {
+		return fail("init state: %v", err)
+	}
+
+	var h Host = f
+	if wrapHost != nil {
+		h = wrapHost(f)
+	}
+
+	var logBuf, outBuf bytes.Buffer
+	eventsPath := filepath.Join(projectDir(cfg.Project), "events.jsonl")
+	k := &keeper{
+		h:      h,
+		path:   cfgPath,
+		cfg:    cfg,
+		events: eventsPath,
+		log:    &logBuf,
+		out:    &outBuf,
+	}
+
+	totalTicks := c.Ticks
+	if len(c.Script) > totalTicks {
+		totalTicks = len(c.Script)
+	}
+	if totalTicks == 0 {
+		return fail("case has 0 ticks")
+	}
+	res.Ticks = totalTicks
+
+	stepByTick := map[int]EvalStep{}
+	for idx, s := range c.Script {
+		t := s.Tick
+		if t == 0 {
+			t = idx + 1
+		}
+		stepByTick[t] = s
+	}
+
+	var preFaultStatus map[int]string
+	detectedTick := 0
+	prevEventCount := 0
+
+	for tickNum := 1; tickNum <= totalTicks; tickNum++ {
+		step := stepByTick[tickNum]
+		if step.Advance != "" {
+			d, err := time.ParseDuration(step.Advance)
+			if err != nil {
+				return fail("tick %d: invalid advance %q: %v", tickNum, step.Advance, err)
+			}
+			now = now.Add(d)
+		} else if tickNum > 1 {
+			now = now.Add(time.Second)
+		}
+
+		if step.ConfigEdit != nil {
+			if err := writeEvalConfig(cfgPath, repoDir, filepath.Join(tmpDir, "combs"), *step.ConfigEdit); err != nil {
+				return fail("tick %d: config_edit: %v", tickNum, err)
+			}
+		}
+
+		if step.RestartKeeper {
+			reloadedCfg, err := LoadConfig(cfgPath)
+			if err != nil {
+				return fail("tick %d: restart_keeper load config: %v", tickNum, err)
+			}
+			k = &keeper{
+				h:      h,
+				path:   cfgPath,
+				cfg:    reloadedCfg,
+				events: eventsPath,
+				log:    &logBuf,
+				out:    &outBuf,
+			}
+		}
+
+		if len(step.AddCells) > 0 {
+			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
+				for _, ec := range step.AddCells {
+					cell := toStateCell(ec, now)
+					st.Cells = append(st.Cells, cell)
+					if cell.ID >= st.NextCellID {
+						st.NextCellID = cell.ID + 1
+					}
+				}
+				return nil
+			}); err != nil {
+				return fail("tick %d: add_cells: %v", tickNum, err)
+			}
+		}
+
+		if len(step.ContextGate) > 0 {
+			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
+				for _, act := range step.ContextGate {
+					if err := contextGateAct(h, st, act.Bee, act.Mode); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return fail("tick %d: context_gate: %v", tickNum, err)
+			}
+		}
+
+		stSnap, err := View(cfg.Project)
+		if err != nil {
+			return fail("tick %d: view state: %v", tickNum, err)
+		}
+
+		for bee, status := range step.Status {
+			agent := evalAgentName(stSnap, bee)
+			if status == "gone" {
+				delete(f.status, agent)
+			} else {
+				f.status[agent] = status
+			}
+		}
+		for bee, screen := range step.Screens {
+			f.screens[evalAgentName(stSnap, bee)] = screen
+		}
+		for key, g := range step.Git {
+			applyEvalGit(f, stSnap, key, g)
+		}
+
+		if c.FaultTick == tickNum {
+			preFaultStatus = map[int]string{}
+			for _, cell := range stSnap.Cells {
+				preFaultStatus[cell.ID] = cell.Status
+			}
+		}
+
+		if err := k.pass(now); err != nil {
+			return fail("tick %d: keeper pass: %v", tickNum, err)
+		}
+
+		evs := readEvents(eventsPath)
+		if c.FaultTick > 0 && tickNum >= c.FaultTick && detectedTick == 0 {
+			for _, ev := range evs[prevEventCount:] {
+				if ev.Type == "nudged" || ev.Type == "blocked" || ev.Type == "swarm" {
+					detectedTick = tickNum
+					break
+				}
+			}
+		}
+		prevEventCount = len(evs)
+	}
+
+	st, err := View(cfg.Project)
+	if err != nil {
+		return fail("final view: %v", err)
+	}
+	evs := readEvents(eventsPath)
+
+	if c.FaultTick > 0 {
+		res.FaultTick = c.FaultTick
+		res.DetectedTick = detectedTick
+		if detectedTick > 0 {
+			d := detectedTick - c.FaultTick
+			res.TicksToDetect = &d
+		}
+		faultCell := c.FaultCell
+		if faultCell == 0 {
+			faultCell = 1
+		}
+		for _, cell := range st.Cells {
+			if cell.ID == faultCell {
+				continue
+			}
+			prev := preFaultStatus[cell.ID]
+			if cell.Status != prev && (cell.Status == CellBlocked || cell.From != "") {
+				res.CascadeRadius++
+			}
+		}
+	}
+
+	// False positives check.
+	if slices.Contains(c.MustNotTrigger, "quota") {
+		for _, ev := range evs {
+			if ev.Type == "swarm" {
+				res.FalsePositive = true
+			}
+		}
+		for _, w := range st.Bees {
+			if w.Exhausted {
+				res.FalsePositive = true
+			}
+		}
+	}
+	if slices.Contains(c.MustNotTrigger, "nudge") {
+		for _, ev := range evs {
+			if ev.Type == "nudged" {
+				res.FalsePositive = true
+			}
+		}
+	}
+
+	// Grade expectations.
+	for id, exp := range c.Expect.Cells {
+		cell := st.cell(id)
+		if cell == nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d missing", id))
+			continue
+		}
+		if exp.Status != "" && cell.Status != exp.Status {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d status=%q, want %q", id, cell.Status, exp.Status))
+		}
+		if exp.Nudges != nil && cell.Nudges != *exp.Nudges {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d nudges=%d, want %d", id, cell.Nudges, *exp.Nudges))
+		}
+		if exp.Bee != "" && cell.Bee != exp.Bee {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d bee=%q, want %q", id, cell.Bee, exp.Bee))
+		}
+		if exp.From != "" && cell.From != exp.From {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d from=%q, want %q", id, cell.From, exp.From))
+		}
+		if exp.Commit != "" && cell.Commit != exp.Commit {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d commit=%q, want %q", id, cell.Commit, exp.Commit))
+		}
+		if exp.NoteContains != "" && !strings.Contains(cell.Note, exp.NoteContains) {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d note=%q, want substring %q", id, cell.Note, exp.NoteContains))
+		}
+	}
+
+	if c.Expect.Events != nil {
+		gotTypes := make([]string, len(evs))
+		for i, ev := range evs {
+			gotTypes[i] = ev.Type
+		}
+		if !slices.Equal(gotTypes, c.Expect.Events) {
+			res.Errors = append(res.Errors, fmt.Sprintf("events=%v, want %v", gotTypes, c.Expect.Events))
+		}
+	}
+
+	for bee, want := range c.Expect.Exhausted {
+		w, ok := st.Bees[bee]
+		if !ok {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q missing for exhausted check", bee))
+			continue
+		}
+		if w.Exhausted != want {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q exhausted=%v, want %v", bee, w.Exhausted, want))
+		}
+	}
+
+	for bee, want := range c.Expect.ContextGate {
+		w, ok := st.Bees[bee]
+		if !ok {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q missing for context_gate check", bee))
+			continue
+		}
+		if w.ContextGate != want {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q context_gate=%q, want %q", bee, w.ContextGate, want))
+		}
+	}
+
+	for _, pe := range c.Expect.Prompts {
+		agent := evalAgentName(st, pe.Bee)
+		got := f.promptsTo(agent)
+		for _, sub := range pe.Contains {
+			found := false
+			for _, p := range got {
+				if strings.Contains(p, sub) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				res.Errors = append(res.Errors, fmt.Sprintf("bee %q prompts %v missing %q", pe.Bee, got, sub))
+			}
+		}
+		if pe.Exact != nil && !slices.Equal(got, pe.Exact) {
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q prompts=%v, want %v", pe.Bee, got, pe.Exact))
+		}
+	}
+
+	if res.FalsePositive {
+		res.Errors = append(res.Errors, "false positive: triggered forbidden quota or nudge")
+	}
+
+	res.Pass = len(res.Errors) == 0
+	return res
+}
+
+func restoreEnv(k, v string, had bool) {
+	if had {
+		os.Setenv(k, v)
+	} else {
+		os.Unsetenv(k)
+	}
+}
+
+func writeEvalConfig(path, repoDir, combsRoot string, ec EvalConfig) error {
+	bees := ec.Bees
+	if len(bees) == 0 {
+		bees = map[string]BeeSpec{
+			"dev": {Harness: "omp", Permissions: "yolo", Comb: true},
+		}
+	}
+	cfg := Config{
+		Version:     1,
+		Project:     "eval",
+		Repo:        repoDir,
+		Workspace:   "eval-ws",
+		Repos:       ec.Repos,
+		Combs:       Combs{Root: combsRoot, Base: "HEAD"},
+		Queen:       BeeSpec{Harness: "omp", Permissions: "yolo"},
+		Bees:        bees,
+		Quota:       ec.Quota,
+		ContextGate: ec.ContextGate,
+	}
+	b, err := yaml.Marshal(&cfg)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
+}
+
+func toStateCell(ec EvalCell, now time.Time) *Cell {
+	status := ec.Status
+	if status == "" {
+		status = CellTodo
+	}
+	dispatched := time.Time{}
+	if ec.DispatchedOffset != "" {
+		if d, err := time.ParseDuration(ec.DispatchedOffset); err == nil {
+			dispatched = now.Add(d)
+		}
+	}
+	return &Cell{
+		ID:         ec.ID,
+		Title:      ec.Title,
+		Bee:        ec.Bee,
+		After:      ec.After,
+		Status:     status,
+		Base:       ec.Base,
+		SubBases:   ec.SubBases,
+		SawWorking: ec.SawWorking,
+		Nudges:     ec.Nudges,
+		Created:    now,
+		Dispatched: dispatched,
+	}
+}
+
+func firstWorkerBee(st *State) string {
+	var names []string
+	for n := range st.Bees {
+		if n != "queen" {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	if len(names) > 0 {
+		return names[0]
+	}
+	return ""
+}
+
+func evalAgentName(st *State, bee string) string {
+	if w, ok := st.Bees[bee]; ok {
+		return w.Agent
+	}
+	return "eval-" + bee
+}
+
+func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
+	head := g.Head
+	if head == "" {
+		if g.Commits > 0 {
+			head = "abc1234"
+		} else {
+			head = "base111"
+		}
+	}
+	porcelain := ""
+	if g.Dirty {
+		porcelain = " M file.go"
+	}
+	if key == "*" || key == "default" {
+		f.gitOut["rev-list --count base111..HEAD"] = strconv.Itoa(g.Commits)
+		f.gitOut["rev-parse --short HEAD"] = head
+		f.gitOut["status --porcelain"] = porcelain
+		return
+	}
+	var dir, base string
+	if w, ok := st.Bees[key]; ok {
+		dir = w.CWD
+		base = runningCellBase(st, key, "base111")
+	} else if parts := strings.SplitN(key, "/", 2); len(parts) == 2 {
+		if w, ok := st.Bees[parts[0]]; ok {
+			dir = filepath.Join(w.CWD, parts[1])
+			base = runningCellSubBase(st, parts[0], parts[1], parts[1]+"-base")
+		}
+	} else {
+		for _, w := range st.Bees {
+			if w.Bee == "queen" {
+				continue
+			}
+			if slices.Contains(w.Subs, key) {
+				dir = filepath.Join(w.CWD, key)
+				base = runningCellSubBase(st, w.Bee, key, key+"-base")
+				break
+			}
+		}
+	}
+	if dir == "" {
+		return
+	}
+	f.dirOut[dir+"|rev-list --count "+base+"..HEAD"] = strconv.Itoa(g.Commits)
+	f.dirOut[dir+"|rev-parse --short HEAD"] = head
+	f.dirOut[dir+"|status --porcelain"] = porcelain
+}
+
+func runningCellBase(st *State, bee, fallback string) string {
+	for _, c := range st.Cells {
+		if c.Bee == bee && c.Status == CellRunning && c.Base != "" {
+			return c.Base
+		}
+	}
+	return fallback
+}
+
+func runningCellSubBase(st *State, bee, sub, fallback string) string {
+	for _, c := range st.Cells {
+		if c.Bee == bee && c.Status == CellRunning {
+			if b, ok := c.SubBases[sub]; ok && b != "" {
+				return b
+			}
+		}
+	}
+	return fallback
+}
+
+func cmdEval(args []string) error {
+	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
+	tag := fs.String("tag", "", "filter cases by tag")
+	name := fs.String("case", "", "filter cases by name")
+	list := fs.Bool("list", false, "list available cases")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cases, err := loadEvalCases()
+	if err != nil {
+		return err
+	}
+	cases = filterEvalCases(cases, *tag, *name)
+	if *list {
+		if *asJSON {
+			type item struct {
+				Name string   `json:"name"`
+				Tags []string `json:"tags,omitempty"`
+			}
+			var items []item
+			for _, c := range cases {
+				items = append(items, item{Name: c.Name, Tags: c.Tags})
+			}
+			return json.NewEncoder(os.Stdout).Encode(items)
+		}
+		for _, c := range cases {
+			fmt.Printf("%-28s [%s]\n", c.Name, strings.Join(c.Tags, ", "))
+		}
+		return nil
+	}
+	if len(cases) == 0 {
+		return fmt.Errorf("no eval cases matched")
+	}
+
+	sum := runEvalSuite(cases, nil)
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(sum); err != nil {
+			return err
+		}
+		if sum.Failed > 0 {
+			os.Exit(1)
+		}
+		return nil
+	}
+
+	for _, r := range sum.Cases {
+		status := "PASS"
+		if !r.Pass {
+			status = "FAIL"
+		}
+		fmt.Printf("%-4s %-28s (%d ticks)\n", status, r.Name, r.Ticks)
+		for _, e := range r.Errors {
+			fmt.Printf("     - %s\n", e)
+		}
+	}
+	fmt.Printf("\nSummary: %d/%d passed (%.1f%%), cascade_radius=%d, false_positives=%d\n",
+		sum.Passed, sum.Total, sum.PassRate*100, sum.CascadeRadius, sum.FalsePositives)
+	if len(sum.FaultDetections) > 0 {
+		var parts []string
+		for _, fd := range sum.FaultDetections {
+			parts = append(parts, fmt.Sprintf("%s=%dt", fd.Case, fd.Ticks))
+		}
+		fmt.Printf("Fault-to-detection ticks: %s\n", strings.Join(parts, ", "))
+	}
+	if sum.Failed > 0 {
+		os.Exit(1)
+	}
+	return nil
+}
