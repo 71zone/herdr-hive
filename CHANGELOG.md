@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/71zone/herdr-hive/compare/v0.6.0...v0.6.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* extend keeper start poll and switch gate experiment to agy ([963c0d1](https://github.com/71zone/herdr-hive/commit/963c0d1a29677fa2d1ff89e1b444653f2770821a))
+* fall back to visible screen when blocked bee read fails ([6317426](https://github.com/71zone/herdr-hive/commit/6317426bbc05daf0fa9930b119872ca59affeb69))
+
 ## [0.6.0](https://github.com/71zone/herdr-hive/compare/v0.5.0...v0.6.0) (2026-12-08)
 
 
