@@ -58,6 +58,7 @@ func recordBeeIdleHEAD(h Host, w *Bee) {
 		return
 	}
 	w.RogueWarned = false
+	w.FinishedAt = time.Time{}
 	if head, err := h.Git(w.CWD, "rev-parse", "HEAD"); err == nil && head != "" {
 		w.IdleHEAD = head
 	}
@@ -76,9 +77,86 @@ func recordBeeIdleHEAD(h Host, w *Bee) {
 	}
 }
 
+// lateCommitGrace is how long after a cell finishes a HEAD move still
+// counts as the bee wrapping up that cell (late_commit) instead of a rogue
+// commit.
+const lateCommitGrace = 2 * time.Minute
+
+// headMove is one HEAD change seen in an idle bee's comb or child repo.
+type headMove struct {
+	where, dir, from, to string
+}
+
+func (m headMove) String() string {
+	if m.where == "" {
+		return fmt.Sprintf("HEAD moved from %s to %s while idle", shortSHA(m.from), shortSHA(m.to))
+	}
+	return fmt.Sprintf("HEAD in %s moved from %s to %s while idle", m.where, shortSHA(m.from), shortSHA(m.to))
+}
+
+// integrationReflog lists the reflog subject prefixes of branch updates
+// that integrate other work (rebase, fast-forward, merge, pull, reset,
+// branch -f) rather than create new commits.
+var integrationReflog = []string{"rebase", "merge", "pull", "reset", "branch", "fetch"}
+
+// movedByIntegration reports whether every update of the checked-out ref in
+// dir since from is an integration (rebase, fast-forward, merge, reset,
+// branch -f), so no new commit was made there. It reads the local reflog only
+// and answers false when the reflog does not reach from.
+func movedByIntegration(h Host, dir, from string) bool {
+	ref := "HEAD"
+	if sym, err := h.Git(dir, "symbolic-ref", "-q", "HEAD"); err == nil && sym != "" {
+		ref = sym
+	}
+	out, err := h.Git(dir, "reflog", "show", "-n", "100", "--format=%H %gs", ref, "--")
+	if err != nil {
+		return false
+	}
+	seen := false
+	for _, line := range strings.Split(out, "\n") {
+		sha, subject, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if sha == "" {
+			continue
+		}
+		if sha == from {
+			return seen
+		}
+		integration := false
+		for _, p := range integrationReflog {
+			if strings.HasPrefix(subject, p) {
+				integration = true
+				break
+			}
+		}
+		if !integration {
+			return false
+		}
+		seen = true
+	}
+	return false
+}
+
+func beeHasBlockedCell(st *State, bee string) bool {
+	for _, t := range st.Cells {
+		if t.Bee == bee && t.Status == CellBlocked {
+			return true
+		}
+	}
+	return false
+}
+
 // checkCancelLock verifies that idle comb bees (no running cell) have not
 // moved HEAD since their last-done or cancelled commit. Bees without a comb
 // share a checkout with the queen/human, so HEAD moves there are skipped.
+//
+// Not every move is a rogue commit:
+//   - a bee with a blocked cell is still inside that cell, so its commits
+//     only refresh the recorded HEAD;
+//   - a move within lateCommitGrace after a cell finished is the bee wrapping
+//     up that cell: late_commit, no context gate;
+//   - a move whose reflog holds only rebase/fast-forward/merge/reset/branch
+//     updates (the queen integrating the bee branch) is branch_moved, no
+//     context gate.
 func (k *tick) checkCancelLock() {
 	names := make([]string, 0, len(k.st.Bees))
 	for n := range k.st.Bees {
@@ -95,32 +173,59 @@ func (k *tick) checkCancelLock() {
 		if w.IdleHEAD == "" && len(w.IdleSubHEADs) == 0 {
 			continue
 		}
-		var moved string
-		if w.IdleHEAD != "" {
-			if head, err := k.h.Git(w.CWD, "rev-parse", "HEAD"); err == nil && head != "" && head != w.IdleHEAD {
-				moved = fmt.Sprintf("HEAD moved from %s to %s while idle", shortSHA(w.IdleHEAD), shortSHA(head))
-			}
-		}
-		if moved == "" && len(w.IdleSubHEADs) > 0 {
-			subs := make([]string, 0, len(w.IdleSubHEADs))
-			for sub := range w.IdleSubHEADs {
-				subs = append(subs, sub)
-			}
-			sort.Strings(subs)
-			for _, sub := range subs {
-				exp := w.IdleSubHEADs[sub]
-				if exp == "" {
-					continue
-				}
-				if sh, err := k.h.Git(filepath.Join(w.CWD, sub), "rev-parse", "HEAD"); err == nil && sh != "" && sh != exp {
-					moved = fmt.Sprintf("HEAD in %s moved from %s to %s while idle", sub, shortSHA(exp), shortSHA(sh))
-					break
-				}
-			}
-		}
-		if moved == "" {
+		if beeHasBlockedCell(k.st, name) {
+			finished := w.FinishedAt
+			recordBeeIdleHEAD(k.h, w)
+			w.FinishedAt = finished
 			continue
 		}
+		var moves []headMove
+		if w.IdleHEAD != "" {
+			if head, err := k.h.Git(w.CWD, "rev-parse", "HEAD"); err == nil && head != "" && head != w.IdleHEAD {
+				moves = append(moves, headMove{dir: w.CWD, from: w.IdleHEAD, to: head})
+			}
+		}
+		subs := make([]string, 0, len(w.IdleSubHEADs))
+		for sub := range w.IdleSubHEADs {
+			subs = append(subs, sub)
+		}
+		sort.Strings(subs)
+		for _, sub := range subs {
+			exp := w.IdleSubHEADs[sub]
+			if exp == "" {
+				continue
+			}
+			dir := filepath.Join(w.CWD, sub)
+			if sh, err := k.h.Git(dir, "rev-parse", "HEAD"); err == nil && sh != "" && sh != exp {
+				moves = append(moves, headMove{where: sub, dir: dir, from: exp, to: sh})
+			}
+		}
+		if len(moves) == 0 {
+			continue
+		}
+		if !w.FinishedAt.IsZero() && k.now.Sub(w.FinishedAt) < lateCommitGrace {
+			msg := moves[0].String() + fmt.Sprintf(" within %dm after its cell finished", int(lateCommitGrace.Minutes()))
+			finished := w.FinishedAt
+			recordBeeIdleHEAD(k.h, w)
+			w.FinishedAt = finished
+			k.evs = append(k.evs, Event{Time: k.now, Type: "late_commit", Bee: w.Bee, Msg: msg})
+			k.tellQueen(fmt.Sprintf("[hive] late_commit (%s): %s. No context gate; check the cell commit before you merge it.", w.Bee, msg))
+			continue
+		}
+		var rogue *headMove
+		for i := range moves {
+			if !movedByIntegration(k.h, moves[i].dir, moves[i].from) {
+				rogue = &moves[i]
+				break
+			}
+		}
+		if rogue == nil {
+			msg := moves[0].String() + " by rebase/fast-forward/reset (no new commit in the comb)"
+			recordBeeIdleHEAD(k.h, w)
+			k.evs = append(k.evs, Event{Time: k.now, Type: "branch_moved", Bee: w.Bee, Msg: msg})
+			continue
+		}
+		moved := rogue.String()
 		w.RogueWarned = true
 		w.ContextGate = "pending"
 		w.ContextGateNote = "rogue_commit: " + moved
@@ -223,45 +328,97 @@ func captureCellRemoteRefs(h Host, w *Bee, t *Cell) {
 	t.RemoteRefsCaptured = true
 }
 
-func diffRemoteRefs(oldRefs, curRefs map[string]string) string {
+type remoteRefMove struct {
+	ref, from, to string
+}
+
+func (m remoteRefMove) String() string {
+	if m.from == "" {
+		return fmt.Sprintf("remote ref %s created (%s)", m.ref, shortSHA(m.to))
+	}
+	return fmt.Sprintf("remote ref %s moved (%s -> %s)", m.ref, shortSHA(m.from), shortSHA(m.to))
+}
+
+// changedRemoteRefs lists created or moved refs in name order.
+func changedRemoteRefs(oldRefs, curRefs map[string]string) []remoteRefMove {
 	names := make([]string, 0, len(curRefs))
 	for r := range curRefs {
 		names = append(names, r)
 	}
 	sort.Strings(names)
+	var moves []remoteRefMove
 	for _, r := range names {
 		cur := curRefs[r]
-		if cur == "" {
+		if cur == "" || cur == oldRefs[r] {
 			continue
 		}
-		old := oldRefs[r]
-		if old == "" {
-			return fmt.Sprintf("remote ref %s created (%s)", r, shortSHA(cur))
-		}
-		if cur != old {
-			return fmt.Sprintf("remote ref %s moved (%s -> %s)", r, shortSHA(old), shortSHA(cur))
-		}
+		moves = append(moves, remoteRefMove{ref: r, from: oldRefs[r], to: cur})
+	}
+	return moves
+}
+
+func diffRemoteRefs(oldRefs, curRefs map[string]string) string {
+	if moves := changedRemoteRefs(oldRefs, curRefs); len(moves) > 0 {
+		return moves[0].String()
 	}
 	return ""
+}
+
+// pushedByBee reports whether a moved remote-tracking ref in dir comes from
+// the bee's own push. Remote-tracking refs are shared by every worktree of a
+// repo, so the queen pushing or pulling in the main tree moves them too.
+// A move counts only when the ref tracks the branch checked out in dir
+// (refs/remotes/<remote>/<bee-branch>), or when its new commit carries
+// commits made since the cell's base (the bee pushed its cell work under
+// another name). refs/remotes/<remote>/HEAD never counts.
+func pushedByBee(h Host, dir, base string, m remoteRefMove) bool {
+	rest, ok := strings.CutPrefix(m.ref, "refs/remotes/")
+	if !ok {
+		return false
+	}
+	_, branch, ok := strings.Cut(rest, "/")
+	if !ok || branch == "HEAD" {
+		return false
+	}
+	if cur, err := h.Git(dir, "symbolic-ref", "--short", "-q", "HEAD"); err == nil && cur != "" && cur == branch {
+		return true
+	}
+	if base == "" {
+		return false
+	}
+	mb, err := h.Git(dir, "merge-base", m.to, "HEAD")
+	if err != nil || mb == "" || mb == base {
+		return false
+	}
+	_, err = h.Git(dir, "merge-base", "--is-ancestor", mb, base)
+	return err != nil
 }
 
 func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 	if !t.RemoteRefsCaptured {
 		return false
 	}
-	var detected string
-	if cur, err := snapshotRemoteRefs(k.h, w.CWD); err == nil {
-		if d := diffRemoteRefs(t.RemoteRefs, cur); d != "" {
-			detected = d + " in ."
+	find := func(dir, base string, old map[string]string) string {
+		cur, err := snapshotRemoteRefs(k.h, dir)
+		if err != nil {
+			return ""
 		}
+		for _, m := range changedRemoteRefs(old, cur) {
+			if pushedByBee(k.h, dir, base, m) {
+				return m.String()
+			}
+		}
+		return ""
+	}
+	var detected string
+	if d := find(w.CWD, t.Base, t.RemoteRefs); d != "" {
+		detected = d + " in ."
 	}
 	if detected == "" {
 		for _, sub := range w.Subs {
-			if cur, err := snapshotRemoteRefs(k.h, filepath.Join(w.CWD, sub)); err == nil {
-				if d := diffRemoteRefs(t.SubRemoteRefs[sub], cur); d != "" {
-					detected = d + " in " + sub
-					break
-				}
+			if d := find(filepath.Join(w.CWD, sub), t.SubBases[sub], t.SubRemoteRefs[sub]); d != "" {
+				detected = d + " in " + sub
+				break
 			}
 		}
 	}

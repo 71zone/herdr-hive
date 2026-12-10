@@ -1022,6 +1022,9 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	if w, ok := st.Bees[key]; ok {
 		dir = w.CWD
 		base = runningCellBase(st, key, "base111")
+		if w.Branch != "" {
+			f.dirOut[dir+"|symbolic-ref --short -q HEAD"] = w.Branch
+		}
 	} else if parts := strings.SplitN(key, "/", 2); len(parts) == 2 {
 		if w, ok := st.Bees[parts[0]]; ok {
 			dir = filepath.Join(w.CWD, parts[1])

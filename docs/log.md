@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-10
+* **Keeper Noise**: `push_detected` counts only the bee branch's remote ref or a ref carrying the cell's commits; cancel lock adds `late_commit` and `branch_moved` and stays quiet for commits in a blocked cell ([hive.yaml](reference/hive-yaml.md)); `hive keep|reset|compact` wait up to 15 s for a `working` bee ([commands](reference/commands.md)).
+
 ## 2026-12-08
 * **Auto-Answers & Raw Keys**: Added `hive answer BEE --keys KEY...`, `hive ask list`, `hive ask show ID`, and `guards.auto_answers` (with hard-coded safety list and `ask_auto` event) in [commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md), and `schema/hive.schema.json`.
 * **Policy Experiments**: Added `hive eval compare`, `hive eval plan`, `eval/experiments/gate_policy_chain.yaml`, and [Eval Design](../eval-design.md) linking scenario eval, stats, recorded screens, outcome eval, and compare.

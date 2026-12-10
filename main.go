@@ -461,6 +461,11 @@ func cmdContextGate(mode string, args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
+	if st, err := View(cfg.Project); err == nil {
+		if w, err := beeOf(st, pos[0]); err == nil && !beeBusy(st, pos[0]) {
+			waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
+		}
+	}
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		return contextGateAct(realHost{}, st, pos[0], mode)
 	}); err != nil {
@@ -476,6 +481,27 @@ func cmdContextGate(mode string, args []string) error {
 	}
 	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
 	return nil
+}
+
+// A bee often reads "working" for a few seconds after it reports done.
+// hive keep|reset|compact poll that long before they give up.
+var (
+	gateWaitTimeout  = 15 * time.Second
+	gateWaitInterval = 500 * time.Millisecond
+)
+
+// waitBeeSettled polls the agent status while it reads "working", up to
+// timeout. It returns the last status seen; contextGateAct reports the error
+// when the bee is still not idle or done.
+func waitBeeSettled(h Host, agent string, timeout, interval time.Duration) string {
+	deadline := time.Now().Add(timeout)
+	for {
+		status, err := h.AgentStatus(agent)
+		if err != nil || status != "working" || !time.Now().Before(deadline) {
+			return status
+		}
+		time.Sleep(interval)
+	}
 }
 
 func contextGateAct(h Host, st *State, name, mode string) error {

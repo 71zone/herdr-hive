@@ -354,6 +354,7 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 	t.Status, t.Commit, t.Note = CellDone, sha, ""
 	recordBeeIdleHEAD(k.h, w)
+	w.FinishedAt = k.now
 	k.emitDone(t, sha)
 	if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
 		w.ContextGate = "pending"

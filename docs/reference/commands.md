@@ -31,9 +31,9 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `up` | Start the queen (or reuse an adopted queen) and every non-dormant bee, and the [keeper](/concepts/keeper.md). If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
 | `spawn BEE` | Start one bee, also a dormant one. |
 | `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked). |
-| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). |
-| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). |
-| `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). |
+| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done`. |
+| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
+| `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
 | `status` | Bees and cells. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
 | `answer BEE (TEXT \| --decision ID \| --keys KEY...)` | Answer a bee waiting on a prompt (`asking` in `hive status`), directly with text, with the chosen option of a `hive decide` decision, or with raw herdr key names (`--keys`) without Escape or typed text. |

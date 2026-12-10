@@ -284,7 +284,8 @@ func TestPushDetectionAndNoNetwork(t *testing.T) {
 		f.status["p-queen"] = "idle"
 		f.status["p-dev"] = "idle"
 		f.gitOut["rev-parse HEAD"] = "base111"
-		f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = "refs/remotes/origin/main base111"
+		f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = "refs/remotes/origin/hive/dev base111"
+		f.gitOut["symbolic-ref --short -q HEAD"] = "hive/dev"
 		cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
 		cfg.applyDefaults()
 		st := &State{
@@ -298,7 +299,7 @@ func TestPushDetectionAndNoNetwork(t *testing.T) {
 		Tick(f, cfg, st, t0)
 
 		f.status["p-dev"] = "working"
-		f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = "refs/remotes/origin/main pushed999"
+		f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = "refs/remotes/origin/hive/dev pushed999"
 		evs := Tick(f, cfg, st, t0.Add(time.Minute))
 		if st.Cells[0].Status != CellBlocked || !strings.Contains(st.Cells[0].Note, "push detected") {
 			t.Fatalf("expected push_detected block, got status=%s note=%q", st.Cells[0].Status, st.Cells[0].Note)

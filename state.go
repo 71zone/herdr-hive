@@ -30,6 +30,7 @@ type Bee struct {
 	IdleHEAD        string            `json:"idle_head,omitempty"`
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
+	FinishedAt      time.Time         `json:"finished_at,omitempty"` // when its last cell finished; starts the late_commit window
 }
 
 const (
