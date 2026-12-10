@@ -113,6 +113,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit".
 - Bees without a comb already work in the real directories; `repos` makes hive check the children too.
 - A child with no commit yet is left out of new combs (it prints a note). Child repos added later appear in combs created afterwards.
+- `hive rm BEE --comb` removes every comb worktree from its owning repository and deletes that comb branch in each repo. It refuses dirty worktrees unless `--force` is set.
 
 ## Limits
 

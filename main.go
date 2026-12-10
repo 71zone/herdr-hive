@@ -643,13 +643,13 @@ func cmdDown(args []string) error {
 func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 	if wt && w.Comb != "" {
 		real, _ := filepath.EvalSymlinks(w.Comb) // resolve before the directory disappears
-		if err := removeComb(h, cfg.Repo, w.Comb, w.Subs, force); err != nil {
+		if err := removeComb(h, cfg.Repo, w.Comb, w.Subs, force, w.Branch); err != nil {
 			return err
 		}
 		if w.Harness == "agy" {
 			agyTrust(false, w.Comb, real)
 		}
-		fmt.Printf("removed comb %s (branch %s kept)\n", w.Comb, w.Branch)
+		fmt.Printf("removed comb %s (branch %s removed)\n", w.Comb, w.Branch)
 	} else if w.Comb != "" {
 		fmt.Printf("kept comb %s (branch %s)\n", w.Comb, w.Branch)
 	}

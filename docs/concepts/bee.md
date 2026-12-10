@@ -32,7 +32,7 @@ A bee is one coding agent that does [cells](/concepts/cell.md). It has a name (`
 - `hive up` starts the queen and every bee that is not `dormant`.
 - `hive spawn BEE` starts one bee, dormant ones too.
 - A swarm starts a dormant reserve by itself ([swarm](/concepts/swarm.md)).
-- `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb. The branch is always kept.
+- `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb and its `hive/<bee>-<UTC>` branch in every repo. Dirty combs require `--force`.
 - `hive down` closes every bee tab and stops the keeper. Combs and cells are kept.
 
 # Harness flags

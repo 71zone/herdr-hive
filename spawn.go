@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -112,7 +113,7 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 	}
 	copyLocalLefthook(c.Repo, path)
 	if err := ensureCombLefthookGuard(h, path); err != nil {
-		_ = removeComb(h, c.Repo, path, nil, true)
+		_ = removeComb(h, c.Repo, path, nil, true, branch)
 		return "", "", nil, fmt.Errorf("lefthook guard for comb: %w", err)
 	}
 	for _, r := range children {
@@ -123,32 +124,128 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 		}
 		childWT := filepath.Join(path, r)
 		if err := add(repo, childWT); err != nil {
-			removeComb(h, c.Repo, path, subs, true)
+			removeComb(h, c.Repo, path, subs, true, branch)
 			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
 		}
 		subs = append(subs, r)
 		copyLocalLefthook(repo, childWT)
 		if err := ensureCombLefthookGuard(h, childWT); err != nil {
-			_ = removeComb(h, c.Repo, path, subs, true)
+			_ = removeComb(h, c.Repo, path, subs, true, branch)
 			return "", "", nil, fmt.Errorf("lefthook guard for %s: %w", r, err)
 		}
 	}
 	return path, branch, subs, nil
 }
 
-// removeComb removes the child worktrees first, then the main one.
-func removeComb(h Host, repo, path string, subs []string, force bool) error {
+// removeComb removes child worktrees first, then the main worktree and its branch
+// in every repository that owns part of the comb.
+func removeComb(h Host, repo, path string, subs []string, force bool, branches ...string) error {
+	branch := ""
+	if len(branches) > 0 {
+		branch = branches[0]
+	} else if got, err := h.Git(path, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		branch = got
+	}
+	if !force {
+		for _, sub := range subs {
+			wt := filepath.Join(path, sub)
+			if _, err := os.Stat(wt); err == nil {
+				status, err := h.Git(wt, "status", "--porcelain")
+				if err != nil {
+					return err
+				}
+				if status != "" {
+					return fmt.Errorf("worktree %s has uncommitted changes", wt)
+				}
+			}
+		}
+		if _, err := os.Stat(path); err == nil {
+			status, err := h.Git(path, "status", "--porcelain")
+			if err != nil {
+				return err
+			}
+			if status != "" {
+				return fmt.Errorf("worktree %s has uncommitted changes", path)
+			}
+		}
+	}
 	args := []string{"worktree", "remove"}
 	if force {
 		args = append(args, "--force")
 	}
-	for _, r := range subs {
-		if _, err := h.Git(filepath.Join(repo, r), append(args, filepath.Join(path, r))...); err != nil {
+	for i := range subs {
+		owner, wt := filepath.Join(repo, subs[i]), filepath.Join(path, subs[i])
+		if _, err := h.Git(owner, append(args, wt)...); err != nil {
+			if _, pruneErr := h.Git(owner, "worktree", "prune"); pruneErr != nil {
+				return pruneErr
+			}
+			registered, checkErr := worktreeRegistered(h, owner, wt)
+			if checkErr != nil {
+				return checkErr
+			}
+			if registered {
+				return err
+			}
+			if err := os.RemoveAll(wt); err != nil {
+				return err
+			}
+		}
+		if err := deleteCombBranch(h, owner, branch); err != nil {
 			return err
 		}
 	}
-	_, err := h.Git(repo, append(args, path)...)
+	if _, err := h.Git(repo, append(args, path)...); err != nil {
+		if _, pruneErr := h.Git(repo, "worktree", "prune"); pruneErr != nil {
+			return pruneErr
+		}
+		registered, checkErr := worktreeRegistered(h, repo, path)
+		if checkErr != nil {
+			return checkErr
+		}
+		if registered {
+			return err
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	if err := deleteCombBranch(h, repo, branch); err != nil {
+		return err
+	}
+	return os.RemoveAll(path)
+}
+
+func deleteCombBranch(h Host, repo, branch string) error {
+	if branch == "" {
+		return nil
+	}
+	if _, err := h.Git(repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return nil
+	}
+	_, err := h.Git(repo, "branch", "-D", branch)
 	return err
+}
+
+func worktreeRegistered(h Host, repo, path string) (bool, error) {
+	out, err := h.Git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	want, err := filepath.Abs(path)
+	if err != nil {
+		return false, err
+	}
+	want = filepath.Clean(want)
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "worktree ") {
+			continue
+		}
+		got, err := filepath.Abs(strings.TrimPrefix(line, "worktree "))
+		if err == nil && filepath.Clean(got) == want {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func agentArgs(r BeeSpec) []string {
@@ -376,7 +473,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	}
 	undoWT := func() {
 		if createdWT {
-			removeComb(h, c.Repo, wtPath, subs, true)
+			removeComb(h, c.Repo, wtPath, subs, true, branch)
 		}
 	}
 	if r.Harness == "agy" {

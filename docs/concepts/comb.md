@@ -27,6 +27,6 @@ In a [meta-workspace](/concepts/meta-workspace.md) the parent repo cannot hold i
 
 # Removal
 
-`removeComb` removes child worktrees first, then the main one. `hive rm BEE --comb` and a failed spawn use it. The branch stays. For agy bees hive also removes the comb path from agy's trusted workspaces.
+`removeComb` removes each child worktree from its owning child repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. For agy bees hive also removes the comb path from agy's trusted workspaces.
 
 [^spawn]: createComb and removeComb

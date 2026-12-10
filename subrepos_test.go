@@ -62,11 +62,18 @@ func TestCombGetsAWorktreePerChildRepoAndRemovesThemFirst(t *testing.T) {
 		}
 	}
 	f.dirCalls = nil
-	if err := removeComb(f, root, path, subs, true); err != nil {
+	if err := removeComb(f, root, path, subs, true, branch); err != nil {
 		t.Fatal(err)
 	}
-	last := f.dirCalls[len(f.dirCalls)-1]
-	if len(f.dirCalls) != 3 || !strings.HasPrefix(last, root+": worktree remove") {
+	lastRemove := ""
+	removes := 0
+	for _, call := range f.dirCalls {
+		if strings.Contains(call, ": worktree remove") {
+			removes++
+			lastRemove = call
+		}
+	}
+	if removes != 3 || !strings.HasPrefix(lastRemove, root+": worktree remove") {
 		t.Fatalf("remove order: %q", f.dirCalls)
 	}
 }
@@ -200,12 +207,97 @@ func TestRealCombIncludesGitignoredChildRepo(t *testing.T) {
 	if st, _ := h.Git(path, "status", "--porcelain"); st != "" {
 		t.Fatalf("comb should look clean to the parent repo, got %q", st)
 	}
-	if err := removeComb(h, root, path, subs, false); err != nil {
+	if err := removeComb(h, root, path, subs, false, branch); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("comb still there: %v", err)
 	}
+}
+
+type recordingGitHost struct {
+	Host
+	calls []string
+}
+
+func (h *recordingGitHost) Git(dir string, args ...string) (string, error) {
+	h.calls = append(h.calls, dir+": "+strings.Join(args, " "))
+	return h.Host.Git(dir, args...)
+}
+
+func TestRealCombRemovalRemovesEveryOwnedWorktreeAndBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root := t.TempDir()
+	initRepo := func(dir, name string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, dir, "init", "-q", "-b", "main")
+		if dir == root {
+			if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("/api/\n/web/\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "README"), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, dir, "add", ".")
+		gitIn(t, dir, "commit", "-q", "-m", "initial")
+	}
+	initRepo(root, "wrapper")
+	for _, name := range []string{"api", "web"} {
+		initRepo(filepath.Join(root, name), name)
+	}
+	cfg := &Config{Repo: root, Repos: []string{"auto"}, Combs: Combs{Root: t.TempDir(), Base: "HEAD"}}
+	path, branch, subs, err := createComb(realHost{}, cfg, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("createComb worktrees: wrapper=%s children=%v", path, subs)
+	for _, repo := range append([]string{root}, childPaths(root, subs)...) {
+		out, err := (realHost{}).Git(repo, "worktree", "list", "--porcelain")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("worktrees owned by %s: %s", repo, out)
+	}
+	h := &recordingGitHost{Host: realHost{}}
+	dirty := filepath.Join(path, "uncommitted")
+	if err := os.WriteFile(dirty, []byte("dirty"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeComb(h, root, path, subs, false, branch); err == nil {
+		t.Fatal("removal accepted uncommitted changes without --force")
+	}
+	if err := os.Remove(dirty); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(path, subs[0])); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeComb(h, root, path, subs, false, branch); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("removeComb git calls: %v", h.calls)
+	for _, repo := range append([]string{root}, childPaths(root, subs)...) {
+		if _, err := (realHost{}).Git(repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+			t.Errorf("branch %s remains in %s", branch, repo)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("comb still exists after removal: %v", err)
+	}
+}
+
+func childPaths(root string, subs []string) []string {
+	paths := make([]string, len(subs))
+	for i, sub := range subs {
+		paths[i] = filepath.Join(root, sub)
+	}
+	return paths
 }
 
 func TestChildRepoAddedAfterDispatchCountsAsCommit(t *testing.T) {
