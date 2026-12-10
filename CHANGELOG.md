@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/71zone/herdr-hive/compare/v0.7.1...v0.7.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* remove combs of meta workspaces from each owning repo ([e09bf1a](https://github.com/71zone/herdr-hive/commit/e09bf1a5adba0a185a694594f10313676a271fee))
+
 ## [0.7.1](https://github.com/71zone/herdr-hive/compare/v0.7.0...v0.7.1) (2026-12-08)
 
 
