@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/71zone/herdr-hive/compare/v0.7.2...v0.8.0) (2026-12-10)
+
+
+### Features
+
+* add cell resume and per-cell timeout ([acb90d5](https://github.com/71zone/herdr-hive/commit/acb90d51294b97edeb1f40ecccb144977c809c32))
+* add external repos and complete cli errors ([dc38415](https://github.com/71zone/herdr-hive/commit/dc38415241fbd775040d37736f77c1888e040ab7))
+
+
+### Bug Fixes
+
+* quiet keeper push and rogue_commit false positives ([67901ea](https://github.com/71zone/herdr-hive/commit/67901eae9aaf659e210cfa0781e892c9f609ea7d))
+
 ## [0.7.2](https://github.com/71zone/herdr-hive/compare/v0.7.1...v0.7.2) (2026-12-10)
 
 
