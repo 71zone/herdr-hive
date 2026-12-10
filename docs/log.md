@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-10
+* **Cell Resume & Timeout**: Added `hive cell resume ID` and `hive cell add --timeout MIN` in [commands](reference/commands.md); `guards.cell_timeout_min` no longer blocks a `working` bee, only a stalled or idle one past the limit ([hive.yaml](reference/hive-yaml.md), [cell](concepts/cell.md)).
 * **Keeper Noise**: `push_detected` counts only the bee branch's remote ref or a ref carrying the cell's commits; cancel lock adds `late_commit` and `branch_moved` and stays quiet for commits in a blocked cell ([hive.yaml](reference/hive-yaml.md)); `hive keep|reset|compact` wait up to 15 s for a `working` bee ([commands](reference/commands.md)).
 
 ## 2026-12-08

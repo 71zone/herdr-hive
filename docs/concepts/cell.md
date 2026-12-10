@@ -24,8 +24,10 @@ stateDiagram-v2
   todo --> running: keeper dispatches
   running --> running: nudge (max 2)
   running --> done: 1 commit, clean tree
-  running --> blocked: 3rd failure, agent gone, git error
+  running --> blocked: 3rd failure, agent gone, git error, guard, timeout
   todo --> blocked: no usable reserve
+  blocked --> running: hive cell resume (dispatched)
+  blocked --> todo: hive cell resume (never dispatched)
   running --> todo: swarm to reserve
   todo --> todo: swarm to reserve
 ```
@@ -60,6 +62,8 @@ At least one repo must be touched. A done cell stores the commit id, or `<repo>:
 - A bee that is idle and never showed `working` is given 45 seconds after dispatch before the keeper treats it as finished.
 - A bee blocked on a prompt (status not idle/done/working) is left alone; the human sees it in the tab.
 - On a problem the keeper sends `[hive] <problem> Fix that now, then reply done.` and counts a nudge. After 2 nudges the next failure blocks the cell.
+- Cell timeout: `guards.cell_timeout_min` (default 30), or `hive cell add --timeout MIN` for one cell. At 80% the queen gets one notice. Past the limit the keeper does not block a bee that reads `working`; it blocks the cell only when the stall guard has fired or the bee is idle without a good commit (no nudge then). A finished cell past the limit is still verified and marked `done`.
+- `hive cell resume ID` undoes a block: the note clears, the timeout clock restarts, the stall, busy, hook and nudge state resets, and the push snapshot is taken again. It refuses a cell that is not blocked, or whose bee is gone, dead, exhausted, or runs another cell.
 
 # Fields
 

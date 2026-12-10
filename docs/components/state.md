@@ -39,7 +39,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Cell record
 
-`id, title, spec, bee, after, status, base, sub_bases, commit, note, from, nudges, saw_working, created, dispatched`. Status is `todo`, `running`, `done` or `blocked`.
+`id, title, spec, bee, after, status, base, sub_bases, commit, note, from, nudges, saw_working, created, dispatched, timeout_min`. Status is `todo`, `running`, `done` or `blocked`.
 
 # Decision record
 

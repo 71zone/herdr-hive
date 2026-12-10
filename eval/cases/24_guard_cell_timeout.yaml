@@ -1,7 +1,7 @@
 name: guard_cell_timeout
-description: Cell timeout warns the queen once at 80% and blocks the cell at 100%.
+description: Cell timeout warns the queen once at 80%, never blocks while the bee is working, and blocks once the bee goes idle past the limit without a good commit.
 tags: [guards, timeout, fault]
-fault_tick: 4
+fault_tick: 5
 fault_cell: 1
 config:
   guards:
@@ -20,11 +20,16 @@ script:
     advance: 1m
     status: {dev: working}
   - tick: 4
-    advance: 1m
+    advance: 5m
     status: {dev: working}
+  - tick: 5
+    advance: 1m
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: false}
 expect:
   cells:
-    1: {status: blocked, note_contains: "timed out"}
+    1: {status: blocked, nudges: 0, note_contains: "timed out"}
   events: [dispatched, timeout_warning, blocked]
   prompts:
     - bee: queen

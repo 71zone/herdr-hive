@@ -57,7 +57,7 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.max_file_mb` | `5` | Max size in MB for added files (`0` disables). |
 | `guards.secrets` | `true` | Scan added lines for private keys, AWS/GitHub/Slack tokens, and `.env` files. Reports name only file and rule, never matched text. |
 | `guards.secret_allow` | `[]` | Globs of paths skipped by the secret scanner. |
-| `guards.cell_timeout_min` | `30` | Minutes before a running cell is marked `blocked` (tells queen once at 80%; `0` disables). |
+| `guards.cell_timeout_min` | `30` | Minutes a cell may run (tells queen once at 80%; `0` disables; `hive cell add --timeout MIN` overrides it per cell). Past the limit the cell is `blocked` only when the bee is stalled (stall guard fired, see `stall_min`) or idle without a good commit; a `working` bee keeps its cell. |
 | `guards.stall_min` | `10` | Minutes of unchanged screen text before telling queen once (`0` disables; never blocks). |
 | `guards.busy` | `agy: ["(?i)\\b\\d+ task\\(s\\)"]` | Per-harness regexes matched against the last 15 screen lines (after code-fence/quote filtering) to skip nudges and freeze the start grace while a background task runs (`busy` event emitted once per cell). `omp` has no default (`[unverified: no omp busy indicator captured]`). Busy detection depends on a screen pattern and can miss other harnesses. |
 | `guards.quiet_s` | `30` | Seconds of unchanged screen text required before sending a nudge (`0` disables). |

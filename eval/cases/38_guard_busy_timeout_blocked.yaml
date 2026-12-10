@@ -32,4 +32,4 @@ script:
 expect:
   cells:
     1: {status: blocked, nudges: 0, note_contains: "timed out"}
-  events: [dispatched, busy, timeout_warning, blocked]
+  events: [dispatched, busy, timeout_warning, stall, blocked]

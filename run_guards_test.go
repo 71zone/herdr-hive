@@ -160,10 +160,11 @@ func TestCancelLockSkipsNonCombBee(t *testing.T) {
 }
 
 func TestCellTimeoutAndOff(t *testing.T) {
-	t.Run("warns_at_80_blocks_at_100", func(t *testing.T) {
+	t.Run("warns_at_80_blocks_only_when_stalled", func(t *testing.T) {
 		f := newFake()
 		f.status["p-queen"] = "idle"
 		f.status["p-dev"] = "working"
+		f.screens = map[string]string{"p-dev": "thinking..."}
 		ten := 10
 		cfg := &Config{Version: 1, Project: "p", Repo: "/repo", Guards: Guards{CellTimeoutMin: &ten}}
 		cfg.applyDefaults()
@@ -187,8 +188,18 @@ func TestCellTimeoutAndOff(t *testing.T) {
 			t.Fatalf("expected no duplicate timeout_warning at 90%%, got %+v", evs)
 		}
 		evs = Tick(f, cfg, st, t0.Add(10*time.Minute))
-		if st.Cells[0].Status != CellBlocked || !strings.Contains(st.Cells[0].Note, "timed out") {
-			t.Fatalf("expected blocked at 100%%, got status=%s note=%q", st.Cells[0].Status, st.Cells[0].Note)
+		if st.Cells[0].Status != CellRunning || len(evs) != 0 {
+			t.Fatalf("working bee must keep its cell at 100%%, got status=%s note=%q evs=%+v", st.Cells[0].Status, st.Cells[0].Note, evs)
+		}
+		// The screen has not changed since the 8m sample: the stall guard
+		// fires at 18m, and only then does the timeout block the cell.
+		evs = Tick(f, cfg, st, t0.Add(18*time.Minute))
+		if st.Cells[0].Status != CellRunning || len(evs) != 1 || evs[0].Type != "stall" {
+			t.Fatalf("expected only a stall notice, got status=%s evs=%+v", st.Cells[0].Status, evs)
+		}
+		evs = Tick(f, cfg, st, t0.Add(18*time.Minute+3*time.Second))
+		if st.Cells[0].Status != CellBlocked || !strings.Contains(st.Cells[0].Note, "timed out") || !strings.Contains(st.Cells[0].Note, "stalled") {
+			t.Fatalf("expected blocked stalled cell, got status=%s note=%q", st.Cells[0].Status, st.Cells[0].Note)
 		}
 		if len(evs) != 1 || evs[0].Type != "blocked" {
 			t.Fatalf("expected blocked event, got %+v", evs)

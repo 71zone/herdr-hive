@@ -42,22 +42,22 @@ const (
 )
 
 type Cell struct {
-	ID         int               `json:"id"`
-	Title      string            `json:"title"`
-	Spec       string            `json:"spec,omitempty"`
-	Bee        string            `json:"bee"`
-	After      []int             `json:"after,omitempty"`
-	Status     string            `json:"status"`
-	Base       string            `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
-	SubBases   map[string]string `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
-	Commit     string            `json:"commit,omitempty"`    // the one commit the cell produced
-	Note       string            `json:"note,omitempty"`      // why blocked, or last nudge
-	From       string            `json:"from,omitempty"`      // bee it was moved from after a quota swarm
-	Nudges        int               `json:"nudges,omitempty"`
-	SawWorking    bool              `json:"saw_working,omitempty"`
-	Verify        *string           `json:"verify,omitempty"`
-	Allow         []string          `json:"allow,omitempty"`
-	Deny          []string          `json:"deny,omitempty"`
+	ID                 int                          `json:"id"`
+	Title              string                       `json:"title"`
+	Spec               string                       `json:"spec,omitempty"`
+	Bee                string                       `json:"bee"`
+	After              []int                        `json:"after,omitempty"`
+	Status             string                       `json:"status"`
+	Base               string                       `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
+	SubBases           map[string]string            `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
+	Commit             string                       `json:"commit,omitempty"`    // the one commit the cell produced
+	Note               string                       `json:"note,omitempty"`      // why blocked, or last nudge
+	From               string                       `json:"from,omitempty"`      // bee it was moved from after a quota swarm
+	Nudges             int                          `json:"nudges,omitempty"`
+	SawWorking         bool                         `json:"saw_working,omitempty"`
+	Verify             *string                      `json:"verify,omitempty"`
+	Allow              []string                     `json:"allow,omitempty"`
+	Deny               []string                     `json:"deny,omitempty"`
 	VerifyStatus       string                       `json:"verify_status,omitempty"`
 	VerifyStarted      time.Time                    `json:"verify_started,omitempty"`
 	TimeoutWarned      bool                         `json:"timeout_warned,omitempty"`
@@ -70,6 +70,7 @@ type Cell struct {
 	RemoteRefsCaptured bool                         `json:"remote_refs_captured,omitempty"`
 	HookWarned         bool                         `json:"hook_warned,omitempty"`
 	Created            time.Time                    `json:"created"`
+	TimeoutMin         int                          `json:"timeout_min,omitempty"` // hive cell add --timeout; 0 = guards.cell_timeout_min
 	Dispatched         time.Time                    `json:"dispatched,omitempty"`
 	GraceSince         time.Time                    `json:"grace_since,omitempty"`
 	BlockedSince       time.Time                    `json:"blocked_since,omitempty"`
@@ -115,11 +116,11 @@ type State struct {
 	Cells      []*Cell         `json:"cells"`
 	NextCellID int             `json:"next_cell_id"`
 
-	Forage           bool           `json:"forage"`
-	Decisions        []*Decision    `json:"decisions"`
-	NextDecisionID   int            `json:"next_decision_id"`
-	Questions        []*BeeQuestion `json:"questions,omitempty"`
-	NextQuestionID   int            `json:"next_question_id,omitempty"`
+	Forage               bool            `json:"forage"`
+	Decisions            []*Decision     `json:"decisions"`
+	NextDecisionID       int             `json:"next_decision_id"`
+	Questions            []*BeeQuestion  `json:"questions,omitempty"`
+	NextQuestionID       int             `json:"next_question_id,omitempty"`
 	HarvestSeen          time.Time       `json:"harvest_seen,omitempty"`
 	SharedTreeWarned     string          `json:"shared_tree_warned,omitempty"`
 	SharedTreeWarnedBees map[string]bool `json:"shared_tree_warned_bees,omitempty"`

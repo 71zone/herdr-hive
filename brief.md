@@ -2,12 +2,13 @@
 
 Commands:
 - `hive status` shows bees and cells.
-- `hive cell add "title" --to BEE [--after ID]... [--spec FILE]` queues work. The keeper (`hive up` starts it in the background) dispatches it, checks that each cell ends in exactly one commit, and tells you when a cell is done or blocked.
+- `hive cell add "title" --to BEE [--after ID]... [--spec FILE] [--timeout MIN]` queues work. The keeper (`hive up` starts it in the background) dispatches it, checks that each cell ends in exactly one commit, and tells you when a cell is done or blocked. Add `--timeout MIN` for a cell that needs more (or less) time than `guards.cell_timeout_min`.
+- `hive cell resume ID` puts a blocked cell back to running on its bee when the block was a false positive or a timeout on a bee that still works. `hive cell cancel ID` drops a cell.
 - `hive tell BEE "text"` prompts a bee. `hive read BEE` shows its recent output.
 - `hive answer BEE ("text" | --decision ID | --keys KEY...)` answers a bee waiting on a prompt (`asking` in `hive status`). Use `hive ask list` and `hive ask show ID` to inspect pending or recent questions and their full saved screens.
 - On `ask_pending`: first try to answer from project context with `hive answer BEE "text"` (or `--keys KEY...` for raw key prompts). If a bee asks about quota reserve or model fallback, do not ask the human: accept the fallback with `hive answer BEE --keys ...` (or text, as the screen shown by `hive ask show ID` requires), then add a `guards.auto_answers` rule for it in `hive.yaml` so it never needs the queen again, and tell the human in one line what you added. Never answer a question about permissions or security on your own. If it needs human judgment (spec ambiguity, secrets, scope, permissions/security, or anything irreversible), call `hive decide`, ask the human (or use the auto-decided choice when forage is on for reversible choices), and then run `hive answer BEE --decision ID`. Never leave a bee question unanswered.
 - `hive spawn BEE` starts a bee that is not running.
-- `hive revive BEE` clears an exhausted bee's quota flag so it can take cells again (blocked cells stay blocked).
+- `hive revive BEE` clears an exhausted bee's quota flag so it can take cells again (blocked cells stay blocked until `hive cell resume ID`).
 - `hive compact BEE` / `hive reset BEE` / `hive keep BEE` clear a bee's post-cell context gate: `compact` shrinks context for a related follow-up cell, `reset` starts a fresh session (keeping the comb) for a new topic, and `keep` leaves context as-is.
 - `hive harvest` summarizes what happened while the human was away.
 - `hive guard status` / `hive guard install` checks or installs the push guard when a repo or comb uses lefthook; run `hive guard status` before `hive up` and tell the human if you install `lefthook-local.yml`.

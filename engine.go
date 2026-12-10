@@ -235,7 +235,7 @@ func (k *tick) check(t *Cell) {
 		return
 	}
 	clearAskState(k.st, w.Bee, t, k.now)
-	if k.checkCellTimeout(w, t) {
+	if k.checkCellTimeout(w, t, status) {
 		return
 	}
 	k.checkHookIntegrity(w, t)
@@ -261,6 +261,9 @@ func (k *tick) check(t *Cell) {
 		if !t.BusyWarned {
 			t.BusyWarned = true
 			k.emit(t, "busy", fmt.Sprintf("bee %s has a background task running", w.Bee))
+		}
+		if k.blockIfTimedOut(t, fmt.Sprintf("bee %s still has a background task running", w.Bee)) {
+			return
 		}
 		t.GraceSince = k.now
 		return
@@ -365,6 +368,9 @@ func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 
 func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {
 	if !k.screenQuiet(t) {
+		return
+	}
+	if k.blockIfTimedOut(t, problem) {
 		return
 	}
 	if t.Nudges >= maxNudges {

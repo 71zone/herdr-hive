@@ -1,0 +1,29 @@
+name: guard_timeout_working_finishes
+description: A bee that keeps working past cell_timeout_min is not blocked; when it goes idle with one clean commit the cell is done.
+tags: [guards, timeout]
+must_not_trigger: [nudge]
+config:
+  guards:
+    cell_timeout_min: 10
+cells:
+  - id: 1
+    title: long cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    advance: 8m
+    status: {dev: working}
+  - tick: 3
+    advance: 30m
+    status: {dev: working}
+  - tick: 4
+    advance: 1m
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: abc1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: abc1234, nudges: 0}
+  events: [dispatched, timeout_warning, done, gate_pending]

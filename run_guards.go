@@ -51,6 +51,53 @@ func cancelCell(h Host, st *State, id int, note string) (string, error) {
 	return t.Bee, nil
 }
 
+// resumeCell undoes a block. A cell blocked after dispatch goes back to
+// running on its bee; one blocked before dispatch goes back to todo. It
+// clears the block note and the guard state that raised it: the timeout
+// clock restarts, the stall, busy, hook and nudge counters reset, and the
+// push snapshot is taken again so remote refs that already moved do not
+// block the cell again. It returns the bee and the old block note.
+func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err error) {
+	t := st.cell(id)
+	if t == nil {
+		return "", "", fmt.Errorf("cell #%d: not found", id)
+	}
+	if t.Status != CellBlocked {
+		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked cell can resume", id, t.Status)
+	}
+	w, ok := st.Bees[t.Bee]
+	if !ok {
+		return "", "", fmt.Errorf("cell #%d: bee %q is not running; start it with `hive spawn %s` or cancel the cell", id, t.Bee, t.Bee)
+	}
+	if w.Exhausted {
+		return "", "", fmt.Errorf("cell #%d: bee %q is exhausted (%s); run `hive revive %s` first or cancel the cell", id, t.Bee, w.ExhaustedNote, t.Bee)
+	}
+	status, err := h.AgentStatus(w.Agent)
+	if err != nil {
+		return "", "", fmt.Errorf("cell #%d: bee %q is dead (agent %s: %v); cancel the cell", id, t.Bee, w.Agent, err)
+	}
+	for _, c := range st.Cells {
+		if c.Bee == t.Bee && c.Status == CellRunning {
+			return "", "", fmt.Errorf("cell #%d: bee %q already runs cell #%d", id, t.Bee, c.ID)
+		}
+	}
+	was = t.Note
+	t.Note = ""
+	t.Nudges = 0
+	t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.HookWarned = false, false, false, false
+	t.LastScreen, t.LastScreenAt = "", time.Time{}
+	t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
+	if t.Dispatched.IsZero() {
+		t.Status = CellTodo
+		return t.Bee, was, nil
+	}
+	t.Status = CellRunning
+	t.Dispatched, t.GraceSince = now, now
+	t.SawWorking = status == "working"
+	captureCellRemoteRefs(h, w, t)
+	return t.Bee, was, nil
+}
+
 // recordBeeIdleHEAD snapshots the bee's HEAD (and child repo HEADs) when it
 // has no running cell (after done, cancel, or `hive keep`).
 func recordBeeIdleHEAD(h Host, w *Bee) {
@@ -240,23 +287,59 @@ func (k *tick) checkCancelLock() {
 	}
 }
 
-func (k *tick) checkCellTimeout(w *Bee, t *Cell) bool {
-	timeout := k.cfg.CellTimeout()
+// cellTimeout is the cell's own limit (`hive cell add --timeout`) or
+// guards.cell_timeout_min. Zero or less disables the timeout.
+func (k *tick) cellTimeout(t *Cell) time.Duration {
+	if t.TimeoutMin > 0 {
+		return time.Duration(t.TimeoutMin) * time.Minute
+	}
+	return k.cfg.CellTimeout()
+}
+
+// timedOut returns the block note when the cell ran past its limit.
+func (k *tick) timedOut(t *Cell) (string, bool) {
+	timeout := k.cellTimeout(t)
+	if timeout <= 0 || t.Dispatched.IsZero() || k.now.Sub(t.Dispatched) < timeout {
+		return "", false
+	}
+	return fmt.Sprintf("cell timed out after %dm", int(timeout.Minutes())), true
+}
+
+// checkCellTimeout tells the queen once at 80% of the limit. Past the limit
+// it blocks the cell only when the bee is not making progress: a bee that
+// reads `working` keeps its cell until the stall guard flags it. Idle bees
+// past the limit are blocked where the keeper would otherwise wait or nudge
+// (see blockIfTimedOut), so a finished cell still gets verified.
+func (k *tick) checkCellTimeout(w *Bee, t *Cell, status string) bool {
+	timeout := k.cellTimeout(t)
 	if timeout <= 0 || t.Dispatched.IsZero() {
 		return false
 	}
-	elapsed := k.now.Sub(t.Dispatched)
-	if elapsed >= timeout {
-		k.block(t, fmt.Sprintf("cell timed out after %dm", int(timeout.Minutes())))
+	if note, over := k.timedOut(t); over && status == "working" && t.StallWarned {
+		k.block(t, note+" (bee stalled)")
 		return true
 	}
+	elapsed := k.now.Sub(t.Dispatched)
 	if elapsed*5 >= timeout*4 && !t.TimeoutWarned {
 		t.TimeoutWarned = true
-		msg := fmt.Sprintf("cell #%d (%s) at 80%% of %dm timeout (%s elapsed)", t.ID, w.Bee, int(timeout.Minutes()), elapsed.Round(time.Second))
+		msg := fmt.Sprintf("cell #%d (%s) at 80%% of %dm timeout (%s elapsed); no block while the bee is working", t.ID, w.Bee, int(timeout.Minutes()), elapsed.Round(time.Second))
 		k.emit(t, "timeout_warning", msg)
 		k.tellQueen("[hive] " + msg)
 	}
 	return false
+}
+
+// blockIfTimedOut blocks an idle cell that ran past its limit.
+func (k *tick) blockIfTimedOut(t *Cell, problem string) bool {
+	note, over := k.timedOut(t)
+	if !over {
+		return false
+	}
+	if problem != "" {
+		note += ": " + problem
+	}
+	k.block(t, note)
+	return true
 }
 
 // sampleScreen reads the tail of the bee's screen, updates LastScreen /

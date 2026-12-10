@@ -30,7 +30,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 |---|---|
 | `up` | Start the queen (or reuse an adopted queen) and every non-dormant bee, and the [keeper](/concepts/keeper.md). If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
 | `spawn BEE` | Start one bee, also a dormant one. |
-| `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked). |
+| `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked until `hive cell resume ID`). |
 | `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done`. |
 | `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
 | `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
@@ -47,8 +47,9 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 
 | Command | Effect |
 |---|---|
-| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]` | Queue a [cell](/concepts/cell.md). `--verify` runs in the bee's comb root (or the repo root for comb-less bees); relative paths resolve against it. |
+| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]` | Queue a [cell](/concepts/cell.md). `--timeout` sets this cell's limit in minutes (`0` = `guards.cell_timeout_min`). `--verify` runs in the bee's comb root (or the repo root for comb-less bees); relative paths resolve against it. |
 | `cell cancel ID [--note TEXT]` | Cancel a queued, running, or blocked cell (records `HEAD` on running cells for the comb-only cancel lock). |
+| `cell resume ID` | Unblock a blocked cell: back to `running` on its bee (or `todo` if it was never dispatched). Clears the block note, restarts the timeout clock, resets the stall, busy, hook and nudge state, and takes a new push snapshot, so the same cause does not block it again at once. Refuses when the cell is not blocked, or its bee is gone, dead, exhausted, or runs another cell. Writes a `resumed` event. |
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |

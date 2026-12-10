@@ -113,7 +113,7 @@
           "type": "integer",
           "minimum": 0,
           "default": 30,
-          "description": "Minutes before a running cell is blocked as timed out (warns queen once at 80%). Set to 0 to disable."
+          "description": "Minutes a cell may run (warns queen once at 80%). Past the limit the cell is blocked only when the bee is stalled or idle without a good commit; a working bee keeps its cell. hive cell add --timeout MIN overrides it per cell. Set to 0 to disable."
         },
         "stall_min": {
           "type": "integer",

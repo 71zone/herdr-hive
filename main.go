@@ -38,7 +38,7 @@ Setup (from a running agent session):
 Bees:
   up                     start the queen and every bee that is not dormant
   spawn BEE              start one bee (also dormant bees); no-op if it is alive
-  revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked)
+  revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked until hive cell resume)
   compact BEE            compact an idle bee's context and clear its context gate
   reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate
   keep BEE               leave an idle bee's context as-is and clear its context gate
@@ -53,8 +53,9 @@ Bees:
   down                   close every bee tab and forget the bees (combs and cells are kept)
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]
   cell cancel ID [--note TEXT]
+  cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched)
   cell list
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
@@ -592,7 +593,7 @@ func cmdRevive(args []string) error {
 	}}); err != nil {
 		return err
 	}
-	fmt.Printf("revived %s (cleared exhausted flag; any blocked cells stay blocked until re-queued)\n", pos[0])
+	fmt.Printf("revived %s (cleared exhausted flag; blocked cells stay blocked; run `hive cell resume ID` for each)\n", pos[0])
 	return nil
 }
 
@@ -693,13 +694,15 @@ func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 
 func cmdCell(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: hive cell add|list|cancel")
+		return fmt.Errorf("usage: hive cell add|list|cancel|resume")
 	}
 	switch args[0] {
 	case "add":
 		return cmdCellAdd(args[1:])
 	case "cancel":
 		return cmdCellCancel(args[1:])
+	case "resume":
+		return cmdCellResume(args[1:])
 	case "list":
 		c := newCommon("cell list")
 		if _, err := c.parse(args[1:]); err != nil {
@@ -760,6 +763,45 @@ func cmdCellCancel(args []string) error {
 	return nil
 }
 
+func cmdCellResume(args []string) error {
+	c := newCommon("cell resume")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive cell resume ID")
+	}
+	id, err := strconv.Atoi(pos[0])
+	if err != nil {
+		return fmt.Errorf("cell id %q: %w", pos[0], err)
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var bee, was, status string
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		var err error
+		bee, was, err = resumeCell(realHost{}, st, id, time.Now().UTC())
+		if err == nil {
+			status = st.cell(id).Status
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+		Time:   time.Now().UTC(),
+		Type:   "resumed",
+		CellID: id,
+		Bee:    bee,
+		Msg:    "was blocked: " + was,
+	}})
+	fmt.Printf("cell #%d resumed (%s, %s); was blocked: %s\n", id, bee, status, was)
+	return nil
+}
+
 type intList []int
 
 func (l *intList) String() string { return fmt.Sprint(*l) }
@@ -799,12 +841,16 @@ func cmdCellAdd(args []string) error {
 	c.fs.Var(&denyGlobs, "deny", "")
 	var after intList
 	c.fs.Var(&after, "after", "")
+	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]")
+	}
+	if *timeoutMin < 0 {
+		return fmt.Errorf("--timeout %d: must be >= 0 (0 = guards.cell_timeout_min)", *timeoutMin)
 	}
 	verifySet := false
 	c.fs.Visit(func(f *flag.Flag) {
@@ -839,15 +885,16 @@ func cmdCellAdd(args []string) error {
 			}
 		}
 		t := &Cell{
-			ID:      st.NextCellID,
-			Title:   pos[0],
-			Spec:    spec,
-			Bee:     *to,
-			After:   after,
-			Allow:   allowGlobs,
-			Deny:    denyGlobs,
-			Status:  CellTodo,
-			Created: time.Now().UTC(),
+			ID:         st.NextCellID,
+			Title:      pos[0],
+			Spec:       spec,
+			Bee:        *to,
+			After:      after,
+			Allow:      allowGlobs,
+			Deny:       denyGlobs,
+			Status:     CellTodo,
+			Created:    time.Now().UTC(),
+			TimeoutMin: *timeoutMin,
 		}
 		if verifySet {
 			v := *verifyCmd
