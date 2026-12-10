@@ -21,7 +21,7 @@ type Config struct {
 	Project   string              `yaml:"project"`
 	Repo      string              `yaml:"repo"`
 	Workspace string              `yaml:"workspace,omitempty"`
-	Repos     []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored
+	Repos     []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored; absolute or ~/ paths are external repos
 	Combs     Combs               `yaml:"combs,omitempty"`
 	Queen     BeeSpec             `yaml:"queen"`
 	Bees        map[string]BeeSpec  `yaml:"bees,omitempty"`
@@ -227,6 +227,9 @@ func LoadConfig(path string) (*Config, error) {
 
 func (c *Config) applyDefaults() {
 	c.Repo = expandHome(c.Repo)
+	for i, r := range c.Repos {
+		c.Repos[i] = expandHome(r)
+	}
 	if c.Combs.Root == "" {
 		c.Combs.Root = "~/Projects/.combs"
 	}
@@ -288,8 +291,14 @@ func (c *Config) Validate() error {
 		add("repo: must be an absolute path (or start with ~/)")
 	}
 	for _, r := range c.Repos {
-		if r != "auto" && (r == "" || filepath.IsAbs(r) || strings.HasPrefix(filepath.Clean(r), "..")) {
-			add("repos: %q must be \"auto\" or a path inside repo", r)
+		switch {
+		case r == "auto":
+		case filepath.IsAbs(r):
+			if c.Repo != "" && pathInside(c.Repo, r) {
+				add("repos: %q is inside repo; write it as a relative path", r)
+			}
+		case r == "" || strings.HasPrefix(filepath.Clean(r), ".."):
+			add("repos: %q must be \"auto\", a relative path inside repo, or an absolute path (or ~/...) of an external repo", r)
 		}
 	}
 	if !filepath.IsAbs(c.Combs.Root) {
@@ -580,7 +589,8 @@ func isNonErrorLine(trim string) bool {
 
 // SubRepos returns the child repositories under Repo that bees also work in,
 // as sorted relative paths. "auto" means every direct subdirectory that has
-// its own .git, even when the parent repo gitignores it.
+// its own .git, even when the parent repo gitignores it. External repos
+// (absolute entries) are listed by ExtRepos instead.
 func (c *Config) SubRepos() ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
@@ -591,6 +601,9 @@ func (c *Config) SubRepos() ([]string, error) {
 		}
 	}
 	for _, e := range c.Repos {
+		if filepath.IsAbs(e) {
+			continue
+		}
 		if e != "auto" {
 			e = filepath.Clean(e)
 			if !hasGit(filepath.Join(c.Repo, e)) {
@@ -611,6 +624,74 @@ func (c *Config) SubRepos() ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// ExtRepo is a repository outside Repo that a bee also works in. Repo is the
+// owning checkout; Dir is where the bee works on it (its comb worktree, or
+// Repo itself for a bee without a comb).
+type ExtRepo struct {
+	Repo string `json:"repo"`
+	Dir  string `json:"dir"`
+}
+
+// ExtRepos returns the external repositories of repos: (absolute entries),
+// keyed by their directory name, which must not clash with a child repo or
+// another external repo. Dir is the repository itself.
+func (c *Config) ExtRepos() (map[string]ExtRepo, error) {
+	var out map[string]ExtRepo
+	children, err := c.SubRepos()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range c.Repos {
+		if !filepath.IsAbs(e) {
+			continue
+		}
+		e = filepath.Clean(e)
+		if !hasGit(e) {
+			return nil, fmt.Errorf("repos: %s is not a git repository", e)
+		}
+		name := filepath.Base(e)
+		if prev, ok := out[name]; ok && prev.Repo != e {
+			return nil, fmt.Errorf("repos: external repos %s and %s share the name %q", prev.Repo, e, name)
+		}
+		if contains(children, name) {
+			return nil, fmt.Errorf("repos: external repo %s has the same name as child repo %q", e, name)
+		}
+		if out == nil {
+			out = map[string]ExtRepo{}
+		}
+		out[name] = ExtRepo{Repo: e, Dir: e}
+	}
+	return out, nil
+}
+
+// WorkRepos lists every repo besides the main one that a bee without a comb
+// works in: child repos (relative names) then external repos (their names, in
+// ext), each sorted.
+func (c *Config) WorkRepos() (subs []string, ext map[string]ExtRepo, err error) {
+	if subs, err = c.SubRepos(); err != nil {
+		return nil, nil, err
+	}
+	if ext, err = c.ExtRepos(); err != nil {
+		return nil, nil, err
+	}
+	return append(subs, sortedKeys(ext)...), ext, nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// pathInside reports whether p is root or below it.
+func pathInside(root, p string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(p))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func hasGit(dir string) bool {

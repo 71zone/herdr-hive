@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -42,7 +43,7 @@ Bees:
   compact BEE            compact an idle bee's context and clear its context gate
   reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate
   keep BEE               leave an idle bee's context as-is and clear its context gate
-  status                 bees (agent state, branch, last commit, dirty files) and cells
+  status                 bees (agent state, branch, newest commit across its repos, dirty files) and cells
   tell BEE TEXT...       send a prompt to a bee
   answer BEE (TEXT | --decision ID | --keys KEY...)
                          answer a bee's pending question (status asking)
@@ -81,6 +82,7 @@ Decisions:
   harvest [--since last|all|DURATION] [--peek]
   stats [--json] [--since DURATION] [--bee B]
   brief                  print the queen briefing
+  help [COMMAND]         print this usage, or one command's usage (also: hive COMMAND --help)
 
 Maintenance:
   update [--check] [--force]   replace this binary with the latest GitHub release (checksum verified)
@@ -104,6 +106,10 @@ func main() {
 		os.Exit(2)
 	}
 	cmd, args := os.Args[1], os.Args[2:]
+	if len(args) > 0 && isHelpFlag(args[0]) {
+		fmt.Print(commandHelp(cmd))
+		return
+	}
 	var err error
 	switch cmd {
 	case "update":
@@ -159,9 +165,22 @@ func main() {
 	case "guard":
 		err = cmdGuard(args)
 	case "help", "-h", "--help":
-		fmt.Print(usage)
+		if len(args) > 0 {
+			fmt.Print(commandHelp(args[0]))
+		} else {
+			fmt.Print(usage)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "hive: unknown command %q\n\n%s", cmd, usage)
+		os.Exit(2)
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Print(commandHelp(cmd))
+		return
+	}
+	var fe flagError
+	if errors.As(err, &fe) {
+		fmt.Fprintf(os.Stderr, "hive: %v\n\n%s", err, commandHelp(cmd))
 		os.Exit(2)
 	}
 	if err != nil {
@@ -170,6 +189,40 @@ func main() {
 	}
 }
 
+func isHelpFlag(a string) bool {
+	return a == "-h" || a == "--help" || a == "-help"
+}
+
+// commandHelp returns the usage lines of one command (with their indented
+// continuation lines) and the common flags; the full usage when the command
+// is not listed.
+func commandHelp(cmd string) string {
+	var b strings.Builder
+	lines := strings.Split(usage, "\n")
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
+		if l != "  "+cmd && !strings.HasPrefix(l, "  "+cmd+" ") {
+			continue
+		}
+		b.WriteString(l + "\n")
+		for i+1 < len(lines) && strings.HasPrefix(lines[i+1], "   ") {
+			i++
+			b.WriteString(lines[i] + "\n")
+		}
+	}
+	if b.Len() == 0 {
+		return usage
+	}
+	flags := usage[strings.Index(usage, "\nFlags:\n")+1:]
+	return "Usage: hive " + cmd + " ...\n" + b.String() + "\n" + flags
+}
+
+// flagError is a bad or unknown flag; main prints the command's usage with it.
+type flagError struct{ err error }
+
+func (e flagError) Error() string { return e.err.Error() }
+func (e flagError) Unwrap() error { return e.err }
+
 type common struct {
 	config, project string
 	fs              *flag.FlagSet
@@ -177,6 +230,7 @@ type common struct {
 
 func newCommon(name string) *common {
 	c := &common{fs: flag.NewFlagSet(name, flag.ContinueOnError)}
+	c.fs.SetOutput(io.Discard) // main prints the command's usage instead
 	c.fs.StringVar(&c.config, "c", "", "")
 	c.fs.StringVar(&c.config, "config", "", "")
 	c.fs.StringVar(&c.project, "p", "", "")
@@ -189,7 +243,10 @@ func (c *common) parse(args []string) ([]string, error) {
 	var pos []string
 	for {
 		if err := c.fs.Parse(args); err != nil {
-			return nil, err
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, err
+			}
+			return nil, flagError{err}
 		}
 		if c.fs.NArg() == 0 {
 			return pos, nil
@@ -344,23 +401,7 @@ func cmdStatus(args []string) error {
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
 		state := beeState(h, cfg, st, w)
-		branch, last := "-", "-" // a repo without commits has neither
-		if b, err := h.Git(w.CWD, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
-			branch = b
-		}
-		if l, err := h.Git(w.CWD, "log", "-1", "--format=%h %s"); err == nil {
-			last = l
-		}
-		dirty := "?"
-		if out, err := h.Git(w.CWD, "status", "--porcelain"); err == nil {
-			n := len(nonEmptyLines(out))
-			for _, r := range w.Subs {
-				if so, err := h.Git(filepath.Join(w.CWD, r), "status", "--porcelain"); err == nil {
-					n += len(nonEmptyLines(so))
-				}
-			}
-			dirty = strconv.Itoa(n)
-		}
+		branch, dirty, last := statusRepos(h, cfg, w)
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, w.Harness, state, branch, dirty, last)
 	}
 	if err := tw.Flush(); err != nil {
@@ -371,6 +412,59 @@ func cmdStatus(args []string) error {
 		printCells(st)
 	}
 	return nil
+}
+
+// statusRepos returns the branch of a bee's main repo, its dirty file count
+// summed over every repo it works in, and the newest commit among them. The
+// queen row reads the main repo (repo:) and its child and external repos, not
+// the queen's own cwd, which may be inside a child repo. A commit from a child
+// or external repo is labelled "<name>: ".
+func statusRepos(h Host, cfg *Config, w *Bee) (branch, dirty, last string) {
+	main, subs := w.CWD, w.Subs
+	sd := w.SubDir
+	if w.Bee == "queen" && cfg != nil && cfg.Repo != "" {
+		main = cfg.Repo
+		q := &Bee{CWD: cfg.Repo}
+		if s, ext, err := cfg.WorkRepos(); err == nil {
+			subs, q.Ext = s, ext
+		}
+		sd = q.SubDir
+	}
+	branch, last = "-", "-" // a repo without commits has neither
+	if b, err := h.Git(main, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		branch = b
+	}
+	var newest int64
+	for _, rel := range append([]string{""}, subs...) {
+		dir := main
+		if rel != "" {
+			dir = sd(rel)
+		}
+		l, err := h.Git(dir, "log", "-1", "--format=%ct %h %s")
+		if err != nil {
+			continue
+		}
+		ts, rest, _ := strings.Cut(l, " ")
+		t, err := strconv.ParseInt(ts, 10, 64)
+		if err != nil || (last != "-" && t <= newest) {
+			continue
+		}
+		newest, last = t, rest
+		if rel != "" {
+			last = rel + ": " + rest
+		}
+	}
+	dirty = "?"
+	if out, err := h.Git(main, "status", "--porcelain"); err == nil {
+		n := len(nonEmptyLines(out))
+		for _, r := range subs {
+			if so, err := h.Git(sd(r), "status", "--porcelain"); err == nil {
+				n += len(nonEmptyLines(so))
+			}
+		}
+		dirty = strconv.Itoa(n)
+	}
+	return branch, dirty, last
 }
 
 func printCells(st *State) {
@@ -670,7 +764,7 @@ func cmdDown(args []string) error {
 func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 	if wt && w.Comb != "" {
 		real, _ := filepath.EvalSymlinks(w.Comb) // resolve before the directory disappears
-		if err := removeComb(h, cfg.Repo, w.Comb, w.Subs, force, w.Branch); err != nil {
+		if err := removeComb(h, cfg.Repo, w.Comb, w.Subs, w.Ext, force, w.Branch); err != nil {
 			return err
 		}
 		if w.Harness == "agy" {
@@ -1152,11 +1246,22 @@ func cmdDecide(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive decide \"question\" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible)")
+	var options []string
+	for _, o := range strings.Split(*opts, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			options = append(options, o)
+		}
+	}
+	req := DecideReq{strings.Join(pos, " "), options, *rec, *reason, *undo, *rev, *high}
+	problems := decideProblems(req)
+	if len(pos) > 1 {
+		problems = append([]string{fmt.Sprintf("want one quoted question, got %d arguments", len(pos))}, problems...)
 	}
 	if *rev == *irr {
-		return fmt.Errorf("say exactly one of --reversible or --irreversible")
+		problems = append(problems, "say exactly one of --reversible or --irreversible")
+	}
+	if len(problems) > 0 {
+		return decideError(problems)
 	}
 	cfg, path, err := c.load()
 	if err != nil {
@@ -1167,14 +1272,8 @@ func cmdDecide(args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	var options []string
-	for _, o := range strings.Split(*opts, ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			options = append(options, o)
-		}
-	}
 	return Mutate(cfg.Project, path, false, func(st *State) error {
-		d, err := Decide(st, DecideReq{pos[0], options, *rec, *reason, *undo, *rev, *high}, time.Now().UTC())
+		d, err := Decide(st, req, time.Now().UTC())
 		if err != nil {
 			return err
 		}

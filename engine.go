@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -29,11 +28,18 @@ type Event struct {
 	Msg       string    `json:"msg"`
 }
 
-func cellPrompt(t *Cell) string {
+func cellPrompt(t *Cell, w *Bee) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[hive cell #%d] %s\n", t.ID, t.Title)
 	if t.Spec != "" {
 		fmt.Fprintf(&b, "\n%s\n", t.Spec)
+	}
+	if w != nil && len(w.Ext) > 0 {
+		b.WriteString("\nExternal repos: work on them here, not in their own checkouts:")
+		for _, name := range sortedKeys(w.Ext) {
+			fmt.Fprintf(&b, "\n- `%s`: %s", name, w.Ext[name].Dir)
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString("\nRules: do only this cell. When finished, leave the working tree clean with exactly ONE new git commit (message `<type>: <lowercase imperative>`). Do not push. Then reply `done`.")
 	return b.String()
@@ -196,17 +202,17 @@ func (k *tick) dispatch(t *Cell) {
 		k.block(t, "cannot read HEAD: "+err.Error())
 		return
 	}
-	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t)); err != nil {
-		return // retry next tick
-	}
 	if k.cfg != nil && w.Comb == "" {
-		if subs, err := k.cfg.SubRepos(); err == nil {
-			w.Subs = subs
+		if subs, ext, err := k.cfg.WorkRepos(); err == nil {
+			w.Subs, w.Ext = subs, ext
 		}
+	}
+	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w)); err != nil {
+		return // retry next tick
 	}
 	t.SubBases = nil
 	for _, r := range w.Subs {
-		sb, _ := k.h.Git(filepath.Join(w.CWD, r), "rev-parse", "HEAD") // no commit yet: ""
+		sb, _ := k.h.Git(w.SubDir(r), "rev-parse", "HEAD") // no commit yet: ""
 		if t.SubBases == nil {
 			t.SubBases = map[string]string{}
 		}
@@ -498,13 +504,19 @@ func (k *tick) reserveFor(bee string) (string, error) {
 func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []string, err error) {
 	subs := append([]string(nil), w.Subs...)
 	if k.cfg != nil && w.Comb == "" {
-		if cfgSubs, err := k.cfg.SubRepos(); err == nil {
+		if cfgSubs, ext, err := k.cfg.WorkRepos(); err == nil {
 			for _, cs := range cfgSubs {
 				if !contains(subs, cs) {
 					subs = append(subs, cs)
 				}
 			}
 			w.Subs = subs
+			for name, e := range ext {
+				if w.Ext == nil {
+					w.Ext = map[string]ExtRepo{}
+				}
+				w.Ext[name] = e
+			}
 		}
 	}
 	var problems, ids []string
@@ -512,7 +524,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []stri
 		dir, base := w.CWD, t.Base
 		if rel != "" {
 			base = t.SubBases[rel] // "" if child repo was added/created after dispatch
-			dir = filepath.Join(w.CWD, rel)
+			dir = w.SubDir(rel)
 		}
 		commits, head, dirty, err := verify(k.h, dir, base)
 		if err != nil {

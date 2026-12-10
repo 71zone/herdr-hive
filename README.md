@@ -107,12 +107,15 @@ If `repo` is a workspace that only holds child git repos and lists them in `.git
 ```yaml
 repo: ~/Projects/my-workspace
 repos: [auto]          # every direct subdirectory with its own .git; or list them: [web, api]
+# repos: [auto, ~/Projects/shared-lib]   # plus an external repo outside the workspace
 ```
 
 - Every comb then gets a worktree of each child repo at the same relative path, on the same branch name, so a bee sees and edits all of them. `hive adopt` sets `repos: [auto]` for you when it finds child repos.
 - A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit".
 - Bees without a comb already work in the real directories; `repos` makes hive check the children too.
 - A child with no commit yet is left out of new combs (it prints a note). Child repos added later appear in combs created afterwards.
+- An absolute path (or `~/...`) in `repos` adds an **external repo** that lives outside `repo`. A comb gives it a worktree next to the comb, at `<comb>--<name>`, on the comb branch; the cell prompt tells the bee that path. Its commits count for the cell, `hive status` shows them, and `hive rm BEE --comb` removes that worktree and branch too. A bee without a comb works in the external repo itself.
+- `hive status` shows the newest commit among a bee's repos; a commit from a child or external repo is labelled `<name>: <sha> <subject>`. The queen row reads the main repo (`repo`) and its child repos, not the queen's current directory.
 - `hive rm BEE --comb` removes every comb worktree from its owning repository and deletes that comb branch in each repo. It refuses dirty worktrees unless `--force` is set.
 
 ## Limits

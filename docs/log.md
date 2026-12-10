@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-10
+* **CLI Polish & External Repos**: `hive decide` reports every flag problem in one error; `hive COMMAND --help` and `hive help COMMAND` print usage and exit 0 ([commands](reference/commands.md)); `hive status` shows the newest commit across a bee's repos, labelled by repo, and reads the main repo for the queen row; `repos:` accepts external repo paths with comb worktrees at `<comb>--<name>` ([meta-workspace](concepts/meta-workspace.md), [comb](concepts/comb.md)).
 * **Cell Resume & Timeout**: Added `hive cell resume ID` and `hive cell add --timeout MIN` in [commands](reference/commands.md); `guards.cell_timeout_min` no longer blocks a `working` bee, only a stalled or idle one past the limit ([hive.yaml](reference/hive-yaml.md), [cell](concepts/cell.md)).
 * **Keeper Noise**: `push_detected` counts only the bee branch's remote ref or a ref carrying the cell's commits; cancel lock adds `late_commit` and `branch_moved` and stays quiet for commits in a blocked cell ([hive.yaml](reference/hive-yaml.md)); `hive keep|reset|compact` wait up to 15 s for a `working` bee ([commands](reference/commands.md)).
 

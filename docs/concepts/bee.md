@@ -41,7 +41,7 @@ A bee is one coding agent that does [cells](/concepts/cell.md). It has a name (`
 
 # State kept per bee
 
-Name, agent, harness, pane, tab, cwd, comb path, branch, child repos (`subs`), start time, `adopted`, `exhausted` and an exhausted note ([state](/components/state.md)). [^state]
+Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repos (`subs`, `ext`), start time, `adopted`, `exhausted` and an exhausted note ([state](/components/state.md)). [^state]
 
 [^spawn]: Spawn
 [^state]: Bee state

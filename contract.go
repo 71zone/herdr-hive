@@ -142,7 +142,7 @@ func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []string)
 		dir, base := w.CWD, t.Base
 		if rel != "" {
 			base = t.SubBases[rel]
-			dir = filepath.Join(w.CWD, rel)
+			dir = w.SubDir(rel)
 		}
 		if p, err := checkScope(h, cfg, t, rel, dir, base); err != nil {
 			return "", err

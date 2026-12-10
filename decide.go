@@ -27,19 +27,8 @@ type DecideReq struct {
 // human answers.
 func Decide(st *State, r DecideReq, now time.Time) (*Decision, error) {
 	r.Question = strings.TrimSpace(r.Question)
-	switch {
-	case r.Question == "":
-		return nil, fmt.Errorf("question is empty")
-	case len(r.Options) < 2:
-		return nil, fmt.Errorf("need at least two --options")
-	case hasDup(r.Options):
-		return nil, fmt.Errorf("--options has duplicates")
-	case !slices.Contains(r.Options, r.Recommend):
-		return nil, fmt.Errorf("--recommend %q is not one of --options", r.Recommend)
-	case strings.TrimSpace(r.Reason) == "":
-		return nil, fmt.Errorf("--reason is required: the harvest shows it to the human")
-	case r.Reversible && strings.TrimSpace(r.Undo) == "":
-		return nil, fmt.Errorf("--undo is required for a reversible decision: say how to reverse it")
+	if p := decideProblems(r); len(p) > 0 {
+		return nil, decideError(p)
 	}
 	d := &Decision{
 		ID: st.NextDecisionID, Time: now, Question: r.Question, Options: r.Options,
@@ -52,6 +41,40 @@ func Decide(st *State, r DecideReq, now time.Time) (*Decision, error) {
 	}
 	st.Decisions = append(st.Decisions, d)
 	return d, nil
+}
+
+const decideUsage = `usage: hive decide "question" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]`
+
+// decideProblems lists every problem with a decision request at once, so the
+// caller can fix all flags in one try.
+func decideProblems(r DecideReq) []string {
+	var p []string
+	if strings.TrimSpace(r.Question) == "" {
+		p = append(p, "question is empty")
+	}
+	switch {
+	case len(r.Options) < 2:
+		p = append(p, fmt.Sprintf("need at least two --options (got %d)", len(r.Options)))
+	case hasDup(r.Options):
+		p = append(p, "--options has duplicates")
+	}
+	switch {
+	case strings.TrimSpace(r.Recommend) == "":
+		p = append(p, "--recommend is required: one of --options")
+	case len(r.Options) > 0 && !slices.Contains(r.Options, r.Recommend):
+		p = append(p, fmt.Sprintf("--recommend %q is not one of --options", r.Recommend))
+	}
+	if strings.TrimSpace(r.Reason) == "" {
+		p = append(p, "--reason is required: the harvest shows it to the human")
+	}
+	if r.Reversible && strings.TrimSpace(r.Undo) == "" {
+		p = append(p, "--undo is required for a reversible decision: say how to reverse it")
+	}
+	return p
+}
+
+func decideError(problems []string) error {
+	return fmt.Errorf("decide: %d problem(s):\n  - %s\n%s", len(problems), strings.Join(problems, "\n  - "), decideUsage)
 }
 
 // Answer records the human's choice for a pending decision. A choice that is

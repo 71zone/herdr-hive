@@ -83,23 +83,30 @@ func agyTrust(add bool, paths ...string) error {
 // Prefers `git coworktree add` (APFS clone), falls back to `git worktree add`.
 // Every child repo of c.SubRepos() gets a worktree of its own at the same
 // relative path inside the comb, on the same branch name, because the parent
-// repo cannot hold them (it ignores them). Children without a commit are skipped.
-func createComb(h Host, c *Config, bee, base string) (path, branch string, subs []string, err error) {
+// repo cannot hold them (it ignores them). Every external repo of c.ExtRepos()
+// gets a worktree next to the comb, at <comb>--<name>, on the same branch
+// name. Repos without a commit are skipped. subs lists the child repos, then
+// the external repo names; ext maps each external name to its worktree.
+func createComb(h Host, c *Config, bee, base string) (path, branch string, subs []string, ext map[string]ExtRepo, err error) {
 	if base == "" {
 		base = c.Combs.Base
 	}
 	if _, err := h.Git(c.Repo, "rev-parse", "--verify", "HEAD"); err != nil {
-		return "", "", nil, fmt.Errorf("repo %s has no commit yet; combs need one", c.Repo)
+		return "", "", nil, nil, fmt.Errorf("repo %s has no commit yet; combs need one", c.Repo)
 	}
 	children, err := c.SubRepos()
 	if err != nil {
-		return "", "", nil, err
+		return "", "", nil, nil, err
+	}
+	externals, err := c.ExtRepos()
+	if err != nil {
+		return "", "", nil, nil, err
 	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	branch = fmt.Sprintf("hive/%s-%s", bee, stamp)
 	path = filepath.Join(c.Combs.Root, fmt.Sprintf("%s--%s-%s", filepath.Base(c.Repo), bee, stamp))
 	if err := os.MkdirAll(c.Combs.Root, 0o755); err != nil {
-		return "", "", nil, err
+		return "", "", nil, nil, err
 	}
 	add := func(repo, dir string) error {
 		if _, err := h.Git(repo, "coworktree", "add", "-b", branch, dir, base); err != nil {
@@ -109,46 +116,64 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 		return nil
 	}
 	if err := add(c.Repo, path); err != nil {
-		return "", "", nil, err
+		return "", "", nil, nil, err
 	}
 	copyLocalLefthook(c.Repo, path)
 	if err := ensureCombLefthookGuard(h, path); err != nil {
-		_ = removeComb(h, c.Repo, path, nil, true, branch)
-		return "", "", nil, fmt.Errorf("lefthook guard for comb: %w", err)
+		_ = removeComb(h, c.Repo, path, nil, nil, true, branch)
+		return "", "", nil, nil, fmt.Errorf("lefthook guard for comb: %w", err)
 	}
+	type part struct{ name, repo, dir string }
+	var parts []part
 	for _, r := range children {
-		repo := filepath.Join(c.Repo, r)
-		if _, err := h.Git(repo, "rev-parse", "--verify", "HEAD"); err != nil {
-			fmt.Fprintf(os.Stderr, "hive: %s has no commit yet; the comb does not include it\n", r)
+		parts = append(parts, part{r, filepath.Join(c.Repo, r), filepath.Join(path, r)})
+	}
+	for _, name := range sortedKeys(externals) {
+		parts = append(parts, part{name, externals[name].Repo, path + "--" + name})
+	}
+	for _, p := range parts {
+		if _, err := h.Git(p.repo, "rev-parse", "--verify", "HEAD"); err != nil {
+			fmt.Fprintf(os.Stderr, "hive: %s has no commit yet; the comb does not include it\n", p.name)
 			continue
 		}
-		childWT := filepath.Join(path, r)
-		if err := add(repo, childWT); err != nil {
-			removeComb(h, c.Repo, path, subs, true, branch)
-			return "", "", nil, fmt.Errorf("comb for %s: %w", r, err)
+		if err := add(p.repo, p.dir); err != nil {
+			removeComb(h, c.Repo, path, subs, ext, true, branch)
+			return "", "", nil, nil, fmt.Errorf("comb for %s: %w", p.name, err)
 		}
-		subs = append(subs, r)
-		copyLocalLefthook(repo, childWT)
-		if err := ensureCombLefthookGuard(h, childWT); err != nil {
-			_ = removeComb(h, c.Repo, path, subs, true, branch)
-			return "", "", nil, fmt.Errorf("lefthook guard for %s: %w", r, err)
+		subs = append(subs, p.name)
+		if _, isExt := externals[p.name]; isExt {
+			if ext == nil {
+				ext = map[string]ExtRepo{}
+			}
+			ext[p.name] = ExtRepo{Repo: p.repo, Dir: p.dir}
+		}
+		copyLocalLefthook(p.repo, p.dir)
+		if err := ensureCombLefthookGuard(h, p.dir); err != nil {
+			_ = removeComb(h, c.Repo, path, subs, ext, true, branch)
+			return "", "", nil, nil, fmt.Errorf("lefthook guard for %s: %w", p.name, err)
 		}
 	}
-	return path, branch, subs, nil
+	return path, branch, subs, ext, nil
 }
 
-// removeComb removes child worktrees first, then the main worktree and its branch
-// in every repository that owns part of the comb.
-func removeComb(h Host, repo, path string, subs []string, force bool, branches ...string) error {
+// removeComb removes child and external worktrees first, then the main
+// worktree and its branch in every repository that owns part of the comb.
+func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo, force bool, branches ...string) error {
 	branch := ""
 	if len(branches) > 0 {
 		branch = branches[0]
 	} else if got, err := h.Git(path, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 		branch = got
 	}
+	owned := func(sub string) (owner, wt string) {
+		if e, ok := ext[sub]; ok {
+			return e.Repo, e.Dir
+		}
+		return filepath.Join(repo, sub), filepath.Join(path, sub)
+	}
 	if !force {
 		for _, sub := range subs {
-			wt := filepath.Join(path, sub)
+			_, wt := owned(sub)
 			if _, err := os.Stat(wt); err == nil {
 				status, err := h.Git(wt, "status", "--porcelain")
 				if err != nil {
@@ -173,8 +198,8 @@ func removeComb(h Host, repo, path string, subs []string, force bool, branches .
 	if force {
 		args = append(args, "--force")
 	}
-	for i := range subs {
-		owner, wt := filepath.Join(repo, subs[i]), filepath.Join(path, subs[i])
+	for _, sub := range subs {
+		owner, wt := owned(sub)
 		if _, err := h.Git(owner, append(args, wt)...); err != nil {
 			if _, pruneErr := h.Git(owner, "worktree", "prune"); pruneErr != nil {
 				return pruneErr
@@ -369,12 +394,12 @@ func ensurePlainPrePushHook() (string, error) {
 // workspace uses lefthook, it also injects core.hooksPath pointing to hive's
 // hooks directory, which blocks pre-push when HIVE_PUSH_GUARD=1 and chains to
 // any existing project hooks.
-func pushGuardEnv(h Host, c *Config, bee string, subs []string) ([]string, error) {
+func pushGuardEnv(h Host, c *Config, bee string, subs []string, ext map[string]ExtRepo) ([]string, error) {
 	var env []string
 	if bee != "queen" {
 		env = append(env, "HIVE_PUSH_GUARD=1")
 	}
-	if workspaceHasLefthook(h, c, subs) {
+	if workspaceHasLefthook(h, c, subs, ext) {
 		return env, nil
 	}
 	dir, err := ensurePlainPrePushHook()
@@ -444,36 +469,38 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	cwd := c.Repo
 	var wtPath, branch string
 	var subs []string
+	var ext map[string]ExtRepo
 	reuse := false
 	if prev, ok := s.Bees[bee]; ok && prev.Comb != "" {
 		if _, err := os.Stat(prev.Comb); err == nil {
-			wtPath, branch, cwd, subs, reuse = prev.Comb, prev.Branch, prev.Comb, prev.Subs, true
+			wtPath, branch, cwd, subs, ext, reuse = prev.Comb, prev.Branch, prev.Comb, prev.Subs, prev.Ext, true
 		}
 	}
 	createdWT := false
 	if r.Comb && !reuse {
-		if wtPath, branch, subs, err = createComb(h, c, bee, base); err != nil {
+		if wtPath, branch, subs, ext, err = createComb(h, c, bee, base); err != nil {
 			return nil, false, err
 		}
 		cwd, createdWT = wtPath, true
 	} else if !reuse {
-		// no comb: the bee works in the repo itself, children included
-		if subs, err = c.SubRepos(); err != nil {
+		// no comb: the bee works in the repo itself, child and external repos included
+		if subs, ext, err = c.WorkRepos(); err != nil {
 			return nil, false, err
 		}
 	} else if r.Comb && reuse {
 		if err := ensureCombLefthookGuard(h, wtPath); err != nil {
 			return nil, false, fmt.Errorf("lefthook guard for reused comb: %w", err)
 		}
+		reused := &Bee{CWD: wtPath, Ext: ext}
 		for _, sub := range subs {
-			if err := ensureCombLefthookGuard(h, filepath.Join(wtPath, sub)); err != nil {
+			if err := ensureCombLefthookGuard(h, reused.SubDir(sub)); err != nil {
 				return nil, false, fmt.Errorf("lefthook guard for reused comb %s: %w", sub, err)
 			}
 		}
 	}
 	undoWT := func() {
 		if createdWT {
-			removeComb(h, c.Repo, wtPath, subs, true, branch)
+			removeComb(h, c.Repo, wtPath, subs, ext, true, branch)
 		}
 	}
 	if r.Harness == "agy" {
@@ -482,7 +509,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 			return nil, false, err
 		}
 	}
-	env, err := pushGuardEnv(h, c, bee, subs)
+	env, err := pushGuardEnv(h, c, bee, subs, ext)
 	if err != nil {
 		undoWT()
 		return nil, false, err
@@ -508,7 +535,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	w = &Bee{
 		Bee: bee, Agent: name, Harness: r.Harness,
 		Pane: pane, Tab: tab, CWD: cwd,
-		Comb: wtPath, Branch: branch, Subs: subs, Started: time.Now().UTC(),
+		Comb: wtPath, Branch: branch, Subs: subs, Ext: ext, Started: time.Now().UTC(),
 	}
 	s.Bees[bee] = w
 	return w, true, nil

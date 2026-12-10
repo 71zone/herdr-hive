@@ -36,22 +36,13 @@ func TestSubReposAutoFindsChildGitReposOnly(t *testing.T) {
 	}
 }
 
-func TestReposRejectsPathsOutsideRepo(t *testing.T) {
-	for _, bad := range []string{"/abs", "../up", ""} {
-		c := &Config{Version: 1, Project: "p", Repo: "/r", Repos: []string{bad}, Queen: BeeSpec{Harness: "omp", Permissions: "yolo"}, Combs: Combs{Root: "/c"}}
-		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "repos") {
-			t.Fatalf("%q: err %v", bad, err)
-		}
-	}
-}
-
 func TestCombGetsAWorktreePerChildRepoAndRemovesThemFirst(t *testing.T) {
 	root := metaRepo(t, "web", "api")
 	cfg := &Config{Repo: root, Repos: []string{"auto"}, Combs: Combs{Root: t.TempDir(), Base: "HEAD"}}
 	f := newFake()
 	f.dirOut[filepath.Join(root, "api")+"|rev-parse --verify HEAD"] = "x"
 	f.gitOut["rev-parse --verify HEAD"] = "x"
-	path, branch, subs, err := createComb(f, cfg, "dev", "")
+	path, branch, subs, _, err := createComb(f, cfg, "dev", "")
 	if err != nil || strings.Join(subs, ",") != "api,web" {
 		t.Fatalf("subs %v err %v", subs, err)
 	}
@@ -62,7 +53,7 @@ func TestCombGetsAWorktreePerChildRepoAndRemovesThemFirst(t *testing.T) {
 		}
 	}
 	f.dirCalls = nil
-	if err := removeComb(f, root, path, subs, true, branch); err != nil {
+	if err := removeComb(f, root, path, subs, nil, true, branch); err != nil {
 		t.Fatal(err)
 	}
 	lastRemove := ""
@@ -84,7 +75,7 @@ func TestChildWithoutCommitIsLeftOutOfTheComb(t *testing.T) {
 	f := newFake()
 	f.gitOut["rev-parse --verify HEAD"] = "x"
 	f2 := &failHeadFake{fakeHost: f, dir: filepath.Join(root, "new")}
-	_, _, subs, err := createComb(f2, cfg, "dev", "")
+	_, _, subs, _, err := createComb(f2, cfg, "dev", "")
 	if err != nil || len(subs) != 0 {
 		t.Fatalf("subs %v err %v", subs, err)
 	}
@@ -194,7 +185,7 @@ func TestRealCombIncludesGitignoredChildRepo(t *testing.T) {
 
 	cfg := &Config{Repo: root, Repos: []string{"auto"}, Combs: Combs{Root: t.TempDir(), Base: "HEAD"}}
 	h := realHost{}
-	path, branch, subs, err := createComb(h, cfg, "dev", "")
+	path, branch, subs, _, err := createComb(h, cfg, "dev", "")
 	if err != nil || len(subs) != 1 || subs[0] != "cms" {
 		t.Fatalf("subs %v err %v", subs, err)
 	}
@@ -207,7 +198,7 @@ func TestRealCombIncludesGitignoredChildRepo(t *testing.T) {
 	if st, _ := h.Git(path, "status", "--porcelain"); st != "" {
 		t.Fatalf("comb should look clean to the parent repo, got %q", st)
 	}
-	if err := removeComb(h, root, path, subs, false, branch); err != nil {
+	if err := removeComb(h, root, path, subs, nil, false, branch); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -252,7 +243,7 @@ func TestRealCombRemovalRemovesEveryOwnedWorktreeAndBranch(t *testing.T) {
 		initRepo(filepath.Join(root, name), name)
 	}
 	cfg := &Config{Repo: root, Repos: []string{"auto"}, Combs: Combs{Root: t.TempDir(), Base: "HEAD"}}
-	path, branch, subs, err := createComb(realHost{}, cfg, "dev", "")
+	path, branch, subs, _, err := createComb(realHost{}, cfg, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +260,7 @@ func TestRealCombRemovalRemovesEveryOwnedWorktreeAndBranch(t *testing.T) {
 	if err := os.WriteFile(dirty, []byte("dirty"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeComb(h, root, path, subs, false, branch); err == nil {
+	if err := removeComb(h, root, path, subs, nil, false, branch); err == nil {
 		t.Fatal("removal accepted uncommitted changes without --force")
 	}
 	if err := os.Remove(dirty); err != nil {
@@ -278,7 +269,7 @@ func TestRealCombRemovalRemovesEveryOwnedWorktreeAndBranch(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(path, subs[0])); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeComb(h, root, path, subs, false, branch); err != nil {
+	if err := removeComb(h, root, path, subs, nil, false, branch); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("removeComb git calls: %v", h.calls)

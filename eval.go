@@ -1036,7 +1036,7 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 				continue
 			}
 			if slices.Contains(w.Subs, key) {
-				dir = filepath.Join(w.CWD, key)
+				dir = w.SubDir(key)
 				base = runningCellSubBase(st, w.Bee, key, key+"-base")
 				break
 			}

@@ -115,7 +115,7 @@ func recordBeeIdleHEAD(h Host, w *Bee) {
 	}
 	subs := make(map[string]string, len(w.Subs))
 	for _, sub := range w.Subs {
-		if sh, err := h.Git(filepath.Join(w.CWD, sub), "rev-parse", "HEAD"); err == nil && sh != "" {
+		if sh, err := h.Git(w.SubDir(sub), "rev-parse", "HEAD"); err == nil && sh != "" {
 			subs[sub] = sh
 		}
 	}
@@ -242,7 +242,7 @@ func (k *tick) checkCancelLock() {
 			if exp == "" {
 				continue
 			}
-			dir := filepath.Join(w.CWD, sub)
+			dir := w.SubDir(sub)
 			if sh, err := k.h.Git(dir, "rev-parse", "HEAD"); err == nil && sh != "" && sh != exp {
 				moves = append(moves, headMove{where: sub, dir: dir, from: exp, to: sh})
 			}
@@ -399,7 +399,7 @@ func captureCellRemoteRefs(h Host, w *Bee, t *Cell) {
 	t.RemoteRefs = refs
 	t.SubRemoteRefs = nil
 	for _, sub := range w.Subs {
-		sr, err := snapshotRemoteRefs(h, filepath.Join(w.CWD, sub))
+		sr, err := snapshotRemoteRefs(h, w.SubDir(sub))
 		if err != nil {
 			continue
 		}
@@ -499,7 +499,7 @@ func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 	}
 	if detected == "" {
 		for _, sub := range w.Subs {
-			if d := find(filepath.Join(w.CWD, sub), t.SubBases[sub], t.SubRemoteRefs[sub]); d != "" {
+			if d := find(w.SubDir(sub), t.SubBases[sub], t.SubRemoteRefs[sub]); d != "" {
 				detected = d + " in " + sub
 				break
 			}
@@ -520,7 +520,7 @@ func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {
 	for _, rel := range append([]string{""}, w.Subs...) {
 		label, dir := ".", w.CWD
 		if rel != "" {
-			label, dir = rel, filepath.Join(w.CWD, rel)
+			label, dir = rel, w.SubDir(rel)
 		}
 		st := inspectRepoGuard(k.h, label, dir)
 		if !st.Installed {

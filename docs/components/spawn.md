@@ -18,9 +18,9 @@ sources:
 3. Choose the working directory:
    - reuse the old [comb](/concepts/comb.md) when it still exists;
    - create a new one when `comb: true`;
-   - otherwise use `repo` and read the child repos with `SubRepos`.
+   - otherwise use `repo` and read the child and external repos with `WorkRepos`.
 4. For `agy`, add the folder (and its realpath) to `trustedWorkspaces` in agy's settings. agy trusts exact folders only. The settings path is `$AGY_SETTINGS` or `~/.gemini/antigravity-cli/settings.json`.
-5. Build the environment: [push guard](/concepts/push-guard.md) variables (`HIVE_PUSH_GUARD=1` for worker bees, plus `GIT_CONFIG_*` `core.hooksPath` unless a repo uses lefthook), `HIVE_BEE`, `HIVE_STATE_DIR`, `HIVE_CONFIG`, and a `PATH` that starts with the directory of the `hive` binary. For lefthook repos, `spawn` automatically installs `lefthook-local.yml` (excluded via `.git/info/exclude`) into every new comb (and child-repo worktree) and checks/reinstalls it on reused combs before starting the tab; if installation fails, spawn fails closed and removes any newly created comb.
+5. Build the environment: [push guard](/concepts/push-guard.md) variables (`HIVE_PUSH_GUARD=1` for worker bees, plus `GIT_CONFIG_*` `core.hooksPath` unless a repo uses lefthook), `HIVE_BEE`, `HIVE_STATE_DIR`, `HIVE_CONFIG`, and a `PATH` that starts with the directory of the `hive` binary. For lefthook repos, `spawn` automatically installs `lefthook-local.yml` (excluded via `.git/info/exclude`) into every new comb (and child or external repo worktree) and checks/reinstalls it on reused combs before starting the tab; if installation fails, spawn fails closed and removes any newly created comb.
 6. Create a tab (`<project>/<bee>`), then run `herdr agent start <project>-<bee> --kind <harness> --pane P -- <args>`. It retries up to 8 times at 500 ms, because the new shell may not show a prompt yet.
 7. On failure it closes the tab and removes a comb it created. On success it records the bee in state.
 

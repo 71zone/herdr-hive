@@ -334,7 +334,7 @@ func TestOutcomeGraderRealCombLayout(t *testing.T) {
 			},
 		}
 		cfg.applyDefaults()
-		beeCWD, _, _, err := createComb(realHost{}, cfg, "evalbee", cfg.Combs.Base)
+		beeCWD, _, _, _, err := createComb(realHost{}, cfg, "evalbee", cfg.Combs.Base)
 		if err != nil {
 			t.Fatalf("createComb: %v", err)
 		}

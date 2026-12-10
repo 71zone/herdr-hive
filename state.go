@@ -11,17 +11,18 @@ import (
 )
 
 type Bee struct {
-	Bee     string    `json:"bee"`
-	Agent   string    `json:"agent"` // herdr agent name
-	Harness string    `json:"harness"`
-	Pane    string    `json:"pane"`
-	Tab     string    `json:"tab"`
-	CWD     string    `json:"cwd"`
-	Comb    string    `json:"comb,omitempty"` // path, when the bee owns one
-	Branch  string    `json:"branch,omitempty"`
-	Subs    []string  `json:"subs,omitempty"` // child repos (relative to CWD) the bee also works in
-	Started time.Time `json:"started"`
-	Adopted bool      `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
+	Bee     string             `json:"bee"`
+	Agent   string             `json:"agent"` // herdr agent name
+	Harness string             `json:"harness"`
+	Pane    string             `json:"pane"`
+	Tab     string             `json:"tab"`
+	CWD     string             `json:"cwd"`
+	Comb    string             `json:"comb,omitempty"` // path, when the bee owns one
+	Branch  string             `json:"branch,omitempty"`
+	Subs    []string           `json:"subs,omitempty"` // child repos (relative to CWD) and external repo names the bee also works in
+	Ext     map[string]ExtRepo `json:"ext,omitempty"`  // external repos among Subs: owner repo and working dir
+	Started time.Time          `json:"started"`
+	Adopted bool               `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
 
 	Exhausted       bool              `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
 	ExhaustedNote   string            `json:"exhausted_note,omitempty"`
@@ -31,6 +32,15 @@ type Bee struct {
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
 	FinishedAt      time.Time         `json:"finished_at,omitempty"` // when its last cell finished; starts the late_commit window
+}
+
+// SubDir is the directory where the bee works on sub: its external repo dir,
+// or the child repo under its working directory.
+func (w *Bee) SubDir(sub string) string {
+	if e, ok := w.Ext[sub]; ok {
+		return e.Dir
+	}
+	return filepath.Join(w.CWD, sub)
 }
 
 const (

@@ -331,11 +331,11 @@ func TestCombCopiesLefthookLocal(t *testing.T) {
 		Version: 1, Project: "p", Repo: repo,
 		Combs: Combs{Root: t.TempDir(), Base: "HEAD"},
 	}
-	wt, _, _, err := createComb(h, cfg, "dev", "")
+	wt, _, _, _, err := createComb(h, cfg, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer removeComb(h, repo, wt, nil, true)
+	defer removeComb(h, repo, wt, nil, nil, true)
 	if !hasLefthookGuard(wt) {
 		t.Fatalf("lefthook-local.yml guard missing in comb")
 	}
@@ -463,7 +463,7 @@ func TestFrameworkE2E(t *testing.T) {
 			t.Fatalf("%s: comb git status not clean: %q", fw, st)
 		}
 
-		beeExtraEnv, err := pushGuardEnv(h, cfg, "dev", nil)
+		beeExtraEnv, err := pushGuardEnv(h, cfg, "dev", nil, nil)
 		if err != nil {
 			t.Fatalf("%s: pushGuardEnv: %v", fw, err)
 		}
@@ -537,11 +537,11 @@ func TestFrameworkE2E(t *testing.T) {
 			Version: 1, Project: "e2e-lh", Repo: mainRepo,
 			Combs: Combs{Root: t.TempDir(), Base: "HEAD"},
 		}
-		combDir, _, _, err := createComb(h, cfg, "dev", "")
+		combDir, _, _, _, err := createComb(h, cfg, "dev", "")
 		if err != nil {
 			t.Fatalf("createComb: %v", err)
 		}
-		defer removeComb(h, mainRepo, combDir, nil, true)
+		defer removeComb(h, mainRepo, combDir, nil, nil, true)
 
 		verifySixCases(t, "lefthook", mainRepo, cfg, combDir, true)
 	})
@@ -571,11 +571,11 @@ func TestFrameworkE2E(t *testing.T) {
 			Version: 1, Project: "e2e-husky", Repo: mainRepo,
 			Combs: Combs{Root: t.TempDir(), Base: "HEAD"},
 		}
-		combDir, _, _, err := createComb(h, cfg, "dev", "")
+		combDir, _, _, _, err := createComb(h, cfg, "dev", "")
 		if err != nil {
 			t.Fatalf("createComb: %v", err)
 		}
-		defer removeComb(h, mainRepo, combDir, nil, true)
+		defer removeComb(h, mainRepo, combDir, nil, nil, true)
 
 		verifySixCases(t, "husky", mainRepo, cfg, combDir, false)
 	})
@@ -614,7 +614,7 @@ func TestFrameworkE2E(t *testing.T) {
 		if err != nil || !started {
 			t.Fatalf("Spawn(dev2): started=%v err=%v", started, err)
 		}
-		defer removeComb(h, mainRepo, w.Comb, w.Subs, true)
+		defer removeComb(h, mainRepo, w.Comb, w.Subs, nil, true)
 
 		if st := runGit(t, w.Comb, "status", "--porcelain"); st != "" {
 			t.Fatalf("comb git status not clean: %q", st)
@@ -697,7 +697,7 @@ func TestSpawnLefthookCombGuardAndFailClosed(t *testing.T) {
 		if err != nil || !started {
 			t.Fatalf("Spawn(dev): started=%v err=%v", started, err)
 		}
-		defer removeComb(realHost{}, repo, w.Comb, w.Subs, true)
+		defer removeComb(realHost{}, repo, w.Comb, w.Subs, nil, true)
 
 		if !hasLefthookGuard(w.Comb) {
 			t.Fatalf("expected lefthook-local.yml guard in new comb %s", w.Comb)

@@ -12,6 +12,8 @@ sources:
 
 Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/components/main.md) for lookup order).
 
+Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that command's usage lines and exits 0. An unknown or bad flag prints the error and the command's usage, and exits 2.
+
 # Setup
 
 | Command | Effect |
@@ -34,7 +36,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 | `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done`. |
 | `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
 | `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
-| `status` | Bees and cells. |
+| `status` | Bees and cells. The last-commit column shows the newest commit among a bee's main, child and external repos, labelled `<name>: ` when it is not the main repo. The queen row reads the main repo (`repo`), not the queen's current directory. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
 | `answer BEE (TEXT \| --decision ID \| --keys KEY...)` | Answer a bee waiting on a prompt (`asking` in `hive status`), directly with text, with the chosen option of a `hive decide` decision, or with raw herdr key names (`--keys`) without Escape or typed text. |
 | `ask list` | List pending and recent bee questions (`id`, `bee`, `cell`, `status`, `answered-by`, first line). |
@@ -64,7 +66,7 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](/componen
 
 | Command | Effect |
 |---|---|
-| `decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW \| --irreversible) [--high-impact]` | Prints `decided: X` or `ask_human #N`. See [forage](/concepts/forage.md). |
+| `decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW \| --irreversible) [--high-impact]` | Prints `decided: X` or `ask_human #N`. Invalid flags are all reported in one error, with the usage line. See [forage](/concepts/forage.md). |
 | `answer ID CHOICE [--note TEXT]` | Record the human's choice. |
 | `forage on\|off\|status` | Switch autopilot. |
 | `harvest [--since last\|all\|DURATION] [--peek]` | See [harvest](/concepts/harvest.md). |

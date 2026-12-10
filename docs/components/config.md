@@ -31,7 +31,7 @@ sources:
 - `version` is 1.
 - `project` and bee names match `^[a-z][a-z0-9_-]{0,31}$`.
 - `repo` is absolute (or starts with `~/`).
-- `repos` entries are `auto` or relative paths without `..`.
+- `repos` entries are `auto`, relative paths without `..`, or absolute paths outside `repo` (external repos; `~/` is expanded).
 - `harness` is `omp` or `agy`; `permissions` is `yolo` or `ask`.
 - The queen cannot use `comb`, `dormant` or `reserve`. No bee is named `queen`.
 - A `reserve` names another existing bee.
@@ -39,4 +39,4 @@ sources:
 
 # Other functions
 
-`FindConfig` walks up from a directory. `QuotaHit` matches the screen text ([swarm](/concepts/swarm.md)). `SubRepos` lists child repos ([meta-workspace](/concepts/meta-workspace.md)).
+`FindConfig` walks up from a directory. `QuotaHit` matches the screen text ([swarm](/concepts/swarm.md)). `SubRepos` lists child repos, `ExtRepos` external repos, and `WorkRepos` both for a bee without a comb ([meta-workspace](/concepts/meta-workspace.md)).

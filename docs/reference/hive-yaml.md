@@ -21,7 +21,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `project` | yes | Name. Used for the state directory, agent names and tab labels. |
 | `repo` | yes | Absolute path (or `~/...`) of the project git repo. |
 | `workspace` | no | Herdr workspace id. Default: `$HERDR_WORKSPACE_ID`. |
-| `repos` | no | `[auto]` or relative child repo paths. See [meta-workspace](/concepts/meta-workspace.md). |
+| `repos` | no | `[auto]`, relative child repo paths, and absolute (or `~/`) paths of external repos outside `repo`. See [meta-workspace](/concepts/meta-workspace.md). |
 | `combs.root` | no | Where [combs](/concepts/comb.md) go. |
 | `combs.base` | no | Git ref a new comb starts from. |
 | `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`. |

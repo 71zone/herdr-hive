@@ -277,7 +277,7 @@ func combLabels(c *Config) map[string]string {
 			labels[r] = "comb:" + name
 		}
 		for _, sub := range b.Subs {
-			sp := filepath.Join(b.Comb, sub)
+			sp := b.SubDir(sub)
 			labels[filepath.Clean(sp)] = "comb:" + name + "/" + sub
 			if r, err := filepath.EvalSymlinks(sp); err == nil {
 				labels[r] = "comb:" + name + "/" + sub
@@ -321,17 +321,24 @@ func workspaceRepos(c *Config) ([]struct{ label, path string }, error) {
 	if err != nil {
 		return nil, err
 	}
+	ext, err := c.ExtRepos()
+	if err != nil {
+		return nil, err
+	}
 	out := []struct{ label, path string }{{label: ".", path: c.Repo}}
 	for _, s := range subs {
 		out = append(out, struct{ label, path string }{label: s, path: filepath.Join(c.Repo, s)})
+	}
+	for _, name := range sortedKeys(ext) {
+		out = append(out, struct{ label, path string }{label: name, path: ext[name].Repo})
 	}
 	return out, nil
 }
 
 // workspaceHasLefthook reports whether the main repo or any child repo uses
 // lefthook (which manages its own per-repo hook config without core.hooksPath).
-func workspaceHasLefthook(h Host, c *Config, subs []string) bool {
-	for _, r := range append([]string{c.Repo}, joinSubs(c.Repo, subs)...) {
+func workspaceHasLefthook(h Host, c *Config, subs []string, ext map[string]ExtRepo) bool {
+	for _, r := range append([]string{c.Repo}, joinSubs(c.Repo, subs, ext)...) {
 		if detectHookFramework(h, r) == hookLefthook {
 			return true
 		}
@@ -339,9 +346,14 @@ func workspaceHasLefthook(h Host, c *Config, subs []string) bool {
 	return false
 }
 
-func joinSubs(root string, subs []string) []string {
+// joinSubs returns the owning repo of each child or external repo.
+func joinSubs(root string, subs []string, ext map[string]ExtRepo) []string {
 	out := make([]string, len(subs))
 	for i, s := range subs {
+		if e, ok := ext[s]; ok {
+			out[i] = e.Repo
+			continue
+		}
 		out[i] = filepath.Join(root, s)
 	}
 	return out
