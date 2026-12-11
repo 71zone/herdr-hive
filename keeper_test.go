@@ -283,7 +283,7 @@ func TestContextGateErrorWhenBeeHasRunningCell(t *testing.T) {
 	st := newState("p")
 	st.Bees["dev"] = &Bee{Bee: "dev", Agent: "p-dev", Harness: "omp"}
 	st.Cells = []*Cell{{ID: 1, Title: "running", Bee: "dev", Status: CellRunning}}
-	err := contextGateAct(f, st, "dev", "compact")
+	_, err := contextGateAct(f, nil, st, "dev", "compact")
 	if err == nil || !strings.Contains(err.Error(), "already has a running cell") || !strings.Contains(err.Error(), "wait for the cell to finish") {
 		t.Fatalf("expected clear gate error, got %v", err)
 	}

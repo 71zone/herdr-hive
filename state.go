@@ -23,6 +23,7 @@ type Bee struct {
 	Ext     map[string]ExtRepo `json:"ext,omitempty"`  // external repos among Subs: owner repo and working dir
 	Started time.Time          `json:"started"`
 	Adopted bool               `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
+	Launch  *BeeLaunch         `json:"launch,omitempty"`  // how hive started the harness; nil = unknown (older state, adopted session)
 
 	Exhausted       bool              `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
 	ExhaustedNote   string            `json:"exhausted_note,omitempty"`

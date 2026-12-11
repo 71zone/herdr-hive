@@ -116,7 +116,7 @@ func TestContextGateLateCellStillWaitsAndCommandsClear(t *testing.T) {
 				t.Fatalf("late cell dispatched while gated: %+v", c2)
 			}
 
-			if err := contextGateAct(f, st, "dev", m.mode); err != nil {
+			if _, err := contextGateAct(f, nil, st, "dev", m.mode); err != nil {
 				t.Fatalf("contextGateAct(%s): %v", m.mode, err)
 			}
 			if st.Bees["dev"].ContextGate != "" {
@@ -144,7 +144,7 @@ func TestContextGateCommandsRefuseBusyOrWorkingBee(t *testing.T) {
 	f, st, c1 := contextGateFixture(t, "omp")
 	// Running cell refuses.
 	for _, mode := range []string{"compact", "reset", "keep"} {
-		if err := contextGateAct(f, st, "dev", mode); err == nil {
+		if _, err := contextGateAct(f, nil, st, "dev", mode); err == nil {
 			t.Fatalf("%s should fail while a cell is running", mode)
 		}
 	}
@@ -152,7 +152,7 @@ func TestContextGateCommandsRefuseBusyOrWorkingBee(t *testing.T) {
 	c1.Status = CellDone
 	f.status["p-dev"] = "working"
 	for _, mode := range []string{"compact", "reset", "keep"} {
-		if err := contextGateAct(f, st, "dev", mode); err == nil {
+		if _, err := contextGateAct(f, nil, st, "dev", mode); err == nil {
 			t.Fatalf("%s should fail while bee is working", mode)
 		}
 	}

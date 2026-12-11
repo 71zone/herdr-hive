@@ -226,7 +226,7 @@
         },
         "model": {
           "type": "string",
-          "description": "Model passed with --model. omp accepts provider/model (for example anthropic/claude-sonnet-5-5). Omit to use the harness default."
+          "description": "Model passed with --model. omp accepts provider/model (for example anthropic/claude-sonnet-5-5). Omit to use the harness default. A change applies to a running bee at its next hive reset."
         },
         "args": {
           "type": "array",

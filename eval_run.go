@@ -372,7 +372,8 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 
 		if i < len(opts.Cases)-1 {
 			if err := Mutate(loadedCfg.Project, cfgPath, false, func(st *State) error {
-				return contextGateAct(opts.Host, st, "evalbee", policy)
+				_, err := contextGateAct(opts.Host, loadedCfg, st, "evalbee", policy)
+				return err
 			}); err != nil {
 				abortFrom(i+1, "error", fmt.Sprintf("apply policy %s: %v", policy, err))
 				return trials

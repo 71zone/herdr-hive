@@ -85,7 +85,7 @@ func TestCancelLockRealCancelPath(t *testing.T) {
 	}
 
 	// `hive keep dev` clears gate and refreshes IdleHEAD so cell #2 dispatches cleanly.
-	if err := contextGateAct(f, st, "dev", "keep"); err != nil {
+	if _, err := contextGateAct(f, nil, st, "dev", "keep"); err != nil {
 		t.Fatalf("contextGateAct keep: %v", err)
 	}
 	evs3 := Tick(f, cfg, st, now.Add(10*time.Second))

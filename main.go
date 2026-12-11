@@ -402,14 +402,23 @@ func cmdStatus(args []string) error {
 	h := realHost{}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
+	var drifts []string
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
 		state := beeState(h, cfg, st, w)
 		branch, dirty, last := statusRepos(h, cfg, w)
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, w.Harness, state, branch, dirty, last)
+		agent := w.Harness
+		if running, configured, drift := modelDrift(cfg, w); drift && state != "gone" {
+			agent += "*"
+			drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive reset %s` applies it)", w.Bee, modelName(running), modelName(configured), w.Bee))
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, agent, state, branch, dirty, last)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
+	}
+	for _, d := range drifts {
+		fmt.Println(d)
 	}
 	if len(st.Cells) > 0 {
 		fmt.Println()
@@ -569,18 +578,29 @@ func cmdContextGate(mode string, args []string) error {
 			waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
 		}
 	}
-	if err := Mutate(cfg.Project, path, false, func(st *State) error {
-		return contextGateAct(realHost{}, st, pos[0], mode)
+	var note string
+	if err := Mutate(cfg.Project, path, false, func(st *State) (err error) {
+		note, err = contextGateAct(realHost{}, cfg, st, pos[0], mode)
+		return err
 	}); err != nil {
 		return err
+	}
+	msg := mode + " " + pos[0]
+	if note != "" {
+		msg += ": " + note
 	}
 	if err := appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 		Time: time.Now().UTC(),
 		Type: "gate_" + mode,
 		Bee:  pos[0],
-		Msg:  mode + " " + pos[0],
+		Msg:  msg,
 	}}); err != nil {
 		return err
+	}
+	if strings.HasPrefix(note, "restarted ") {
+		fmt.Println(note)
+	} else if note != "" {
+		fmt.Fprintln(os.Stderr, "hive: warning:", note)
 	}
 	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
 	return nil
@@ -607,46 +627,71 @@ func waitBeeSettled(h Host, agent string, timeout, interval time.Duration) strin
 	}
 }
 
-func contextGateAct(h Host, st *State, name, mode string) error {
+// driftNote is the warning for a bee whose pane runs another model than
+// hive.yaml configures, with the command that applies the configured one.
+func driftNote(name, running, configured string) string {
+	return fmt.Sprintf("model in hive.yaml (%s) differs from the running pane of %s (%s); run `hive reset %s` while it is idle to restart it on %s", modelName(configured), name, modelName(running), name, modelName(configured))
+}
+
+// contextGateAct runs compact, reset or keep on an idle bee and clears its
+// context gate. When hive.yaml now configures another model than the bee's
+// pane was started with, reset restarts the harness on the configured model
+// (a fresh session, as reset is) instead of sending its reset command, and
+// compact and keep return a warning: they keep the session, so they keep its
+// model. The returned note is "" or one line for the user; a restart note
+// starts with "restarted ".
+func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, error) {
 	w, err := beeOf(st, name)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if beeBusy(st, name) {
 		if w.ContextGate == "" {
-			return fmt.Errorf("bee %q already has a running cell (its context gate is already cleared; wait for the cell to finish before running `hive %s`)", name, mode)
+			return "", fmt.Errorf("bee %q already has a running cell (its context gate is already cleared; wait for the cell to finish before running `hive %s`)", name, mode)
 		}
-		return fmt.Errorf("bee %q already has a running cell (cannot %s mid-cell; wait for it to finish, or run `hive cell cancel` first)", name, mode)
+		return "", fmt.Errorf("bee %q already has a running cell (cannot %s mid-cell; wait for it to finish, or run `hive cell cancel` first)", name, mode)
 	}
 	status, err := h.AgentStatus(w.Agent)
 	if err != nil {
-		return fmt.Errorf("bee %q is gone: %v", name, err)
+		return "", fmt.Errorf("bee %q is gone: %v", name, err)
 	}
 	if status != "idle" && status != "done" {
-		return fmt.Errorf("bee %q is %s (must be idle or done)", name, status)
+		return "", fmt.Errorf("bee %q is %s (must be idle or done)", name, status)
 	}
-	if mode == "compact" || mode == "reset" {
+	var note string
+	restarted := false
+	running, configured, drift := modelDrift(c, w)
+	switch {
+	case drift && mode == "reset":
+		if err := restartBee(h, c, st, w); err != nil {
+			return "", fmt.Errorf("restart %s on model %s: %w", name, modelName(configured), err)
+		}
+		note, restarted = fmt.Sprintf("restarted %s on model %s (was %s)", name, modelName(configured), modelName(running)), true
+	case drift:
+		note = driftNote(name, running, configured)
+	}
+	if (mode == "compact" || mode == "reset") && !restarted {
 		cmds, ok := contextCommands[w.Harness]
 		if !ok {
-			return fmt.Errorf("unknown harness %q for %s", w.Harness, name)
+			return "", fmt.Errorf("unknown harness %q for %s", w.Harness, name)
 		}
 		cmd := cmds.compact
 		if mode == "reset" {
 			cmd = cmds.reset
 		}
 		if err := h.AgentPrompt(w.Agent, cmd); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := w.gateTransition(""); err != nil {
-		return err
+		return "", err
 	}
 	w.ContextGateNote = ""
 	w.RogueWarned = false
 	if w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0 {
 		recordBeeIdleHEAD(h, w)
 	}
-	return nil
+	return note, nil
 }
 
 func beeState(h Host, cfg *Config, st *State, w *Bee) string {

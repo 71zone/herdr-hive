@@ -219,7 +219,7 @@ func TestCommandsUseDocumentedEdges(t *testing.T) {
 			st := newState("p")
 			w := &Bee{Bee: "dev", Agent: "p-dev", Harness: "omp", CWD: "/wt/dev", ContextGate: from}
 			st.Bees["dev"] = w
-			if err := contextGateAct(f, st, "dev", "keep"); err != nil {
+			if _, err := contextGateAct(f, nil, st, "dev", "keep"); err != nil {
 				t.Fatal(err)
 			}
 			gate(t, w, from, "")
@@ -333,7 +333,8 @@ func randomWalk(t *testing.T, r *rand.Rand, steps int, reached map[string]bool) 
 			noIllegal(step, op, err)
 		case n == 4:
 			op = "keep"
-			noIllegal(step, op, contextGateAct(f, st, bees[r.IntN(len(bees))], "keep"))
+			_, err := contextGateAct(f, nil, st, bees[r.IntN(len(bees))], "keep")
+			noIllegal(step, op, err)
 		case n == 5:
 			op = "exhaust"
 			st.Bees[bees[r.IntN(len(bees))]].Exhausted = true

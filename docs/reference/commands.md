@@ -19,7 +19,7 @@ Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that comma
 | Command | Effect |
 |---|---|
 | `adopt [--name P] [--repo DIR]` | Make this session the [queen](/concepts/queen.md). Creates hive.yaml if missing. |
-| `bee add NAME --harness omp\|agy [--model M] [--permissions yolo\|ask] [--comb] [--dormant] [--reserve BEE]` | Add or replace a [bee](/concepts/bee.md) in hive.yaml. |
+| `bee add NAME --harness omp\|agy [--model M] [--permissions yolo\|ask] [--comb] [--dormant] [--reserve BEE]` | Add or replace a [bee](/concepts/bee.md) in hive.yaml. When it replaces a live bee with another model, it notes that the pane still runs the old model and names `hive reset BEE` to apply it. |
 | `skill install [--to omp\|claude\|DIR]` / `skill print` | Install or print the agent skill. |
 | `config check` / `config schema` | Validate hive.yaml / print its JSON schema. |
 | `guard status` | Show [push guard](/concepts/push-guard.md) framework, install state, and file per repo and comb. |
@@ -33,10 +33,10 @@ Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that comma
 | `up` | Start the queen (or reuse an adopted queen) and every non-dormant bee, and the [keeper](/concepts/keeper.md). If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
 | `spawn BEE` | Start one bee, also a dormant one. |
 | `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked until `hive cell resume ID`). |
-| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done`. |
-| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
+| `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done`. Keeps the session, so keeps its model: when hive.yaml configures another model, it warns with both models and `hive reset BEE` (`keep` warns the same). |
+| `reset BEE` | Start a fresh session (`/new` on omp, `/clear` on agy, keeping its comb) and clear its context gate (errors if a cell is already running). When `model` in hive.yaml differs from the model the bee's pane was started with, it instead closes the bee's tab and starts the harness again with the configured args (`--model`) in a new tab, keeping the comb, branch and cells, and prints `restarted BEE on model M (was M0)`. Waits up to 15 s while the bee still reads `working`, like `compact`. |
 | `keep BEE` | Leave an idle bee's context as-is and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, like `compact`. |
-| `status` | Bees and cells. The last-commit column shows the newest commit among a bee's main, child and external repos, labelled `<name>: ` when it is not the main repo. The queen row reads the main repo (`repo`), not the queen's current directory. |
+| `status` | Bees and cells. The last-commit column shows the newest commit among a bee's main, child and external repos, labelled `<name>: ` when it is not the main repo. The queen row reads the main repo (`repo`), not the queen's current directory. A `*` after the harness marks a bee whose pane runs another model than hive.yaml configures; a line under the table names both models. |
 | `tell BEE TEXT...` | Send a prompt to a bee. |
 | `answer BEE (TEXT \| --decision ID \| --keys KEY...)` | Answer a bee waiting on a prompt (`asking` in `hive status`), directly with text, with the chosen option of a `hive decide` decision, or with raw herdr key names (`--keys`) without Escape or typed text. |
 | `ask list` | List pending and recent bee questions (`id`, `bee`, `cell`, `status`, `answered-by`, first line). |

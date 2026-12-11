@@ -94,11 +94,12 @@ expect:
   events: [dispatched, done]
   exhausted: {dev: false}
   context_gate: {dev: pending}
+  started_model: {dev: anthropic/m}   # optional: model the bee's pane was last started with
 ```
 
 Optional per-tick script actions:
 * `config_edit`: rewrites `hive.yaml` before the tick to test live config reload.
-* `context_gate`: runs `compact`, `reset`, or `keep` on a bee before the tick.
+* `context_gate`: runs `compact`, `reset`, or `keep` on a bee before the tick, with `hive.yaml` as it is at that tick (so a `config_edit` model change makes `reset` restart the bee).
 * `restart_keeper: true`: rebuilds the `keeper` from saved `state.json` and `hive.yaml` before the tick.
 * `add_cells`: appends new cells to state before the tick.
 * `cancel_cells: [ID]`: runs `hive cell cancel ID` before the tick.

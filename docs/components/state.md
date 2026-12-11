@@ -35,7 +35,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Bee record
 
-`bee, agent, harness, pane, tab, cwd, comb, branch, subs, ext, started, adopted, exhausted, exhausted_note, context_gate`.
+`bee, agent, harness, pane, tab, cwd, comb, branch, subs, ext, started, adopted, launch, exhausted, exhausted_note, context_gate`. `launch` holds the `model` and `args` hive started the harness with; it is absent in state from older versions and for an adopted session, which means unknown.
 
 # Cell record
 

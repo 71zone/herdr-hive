@@ -213,7 +213,7 @@ func TestWaitBeeSettled(t *testing.T) {
 		t.Fatalf("expected working after timeout, got %q", got)
 	}
 	st := noiseState("/wt/dev")
-	if err := contextGateAct(f, st, "dev", "keep"); err == nil || !strings.Contains(err.Error(), "must be idle or done") {
+	if _, err := contextGateAct(f, nil, st, "dev", "keep"); err == nil || !strings.Contains(err.Error(), "must be idle or done") {
 		t.Fatalf("expected idle error after timeout, got %v", err)
 	}
 }

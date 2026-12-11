@@ -141,6 +141,7 @@ type EvalExpect struct {
 	Prompts           []EvalPromptExpect     `yaml:"prompts,omitempty"`
 	SentKeys          map[string][]string    `yaml:"sent_keys,omitempty"`
 	KeeperLogContains []string               `yaml:"keeper_log_contains,omitempty"`
+	StartedModel      map[string]string      `yaml:"started_model,omitempty"` // bee -> model its pane was last started with
 }
 
 type EvalCellExpect struct {
@@ -445,6 +446,7 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				st.Bees[name] = &Bee{
 					Bee: name, Agent: agent, Harness: spec.Harness,
 					CWD: cwd, Comb: comb, Branch: branch, Subs: subs,
+					Launch: &BeeLaunch{Model: spec.Model, Args: agentArgs(spec)},
 				}
 				f.status[agent] = "idle"
 				for _, sub := range subs {
@@ -609,9 +611,13 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		}
 
 		if len(step.ContextGate) > 0 {
+			cur, err := LoadConfig(cfgPath) // hive compact|reset|keep read hive.yaml as it is now
+			if err != nil {
+				return fail("tick %d: context_gate load config: %v", tickNum, err)
+			}
 			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
 				for _, act := range step.ContextGate {
-					if err := contextGateAct(h, st, act.Bee, act.Mode); err != nil {
+					if _, err := contextGateAct(h, cur, st, act.Bee, act.Mode); err != nil {
 						return err
 					}
 				}
@@ -842,6 +848,18 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		}
 		if got := beeState(f, cfg, st, w); got != want {
 			res.Errors = append(res.Errors, fmt.Sprintf("bee %q state=%q, want %q", bee, got, want))
+		}
+	}
+
+	for bee, want := range c.Expect.StartedModel {
+		w, ok := st.Bees[bee]
+		switch {
+		case !ok:
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q missing for started_model check", bee))
+		case w.Launch == nil:
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q has no launch record, want started_model %q", bee, want))
+		case w.Launch.Model != want:
+			res.Errors = append(res.Errors, fmt.Sprintf("bee %q started_model=%q, want %q", bee, w.Launch.Model, want))
 		}
 	}
 

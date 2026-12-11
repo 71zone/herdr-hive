@@ -1,0 +1,39 @@
+name: reset_applies_model
+description: After hive.yaml changes the model of a running bee, reset restarts its harness on the new model; compact keeps the session and its old model.
+tags: [context-gate, config, regression]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo}
+    rev: {harness: agy, permissions: yolo, comb: true, model: model-a}
+cells:
+  - {id: 1, title: dev c1, bee: dev}
+  - {id: 2, title: rev c1, bee: rev}
+script:
+  - tick: 1
+    status: {dev: idle, rev: idle}
+  - tick: 2
+    status: {dev: working, rev: working}
+  - tick: 3
+    status: {dev: idle, rev: idle}
+    git:
+      dev: {commits: 1, head: d111111, dirty: false}
+      rev: {commits: 1, head: r111111, dirty: false}
+  - tick: 4
+    config_edit:
+      bees:
+        dev: {harness: omp, permissions: yolo, model: model-b}
+        rev: {harness: agy, permissions: yolo, comb: true, model: model-b}
+    context_gate:
+      - {bee: dev, mode: reset}
+      - {bee: rev, mode: compact}
+    status: {dev: idle, rev: idle}
+expect:
+  cells:
+    1: {status: done, commit: d111111}
+    2: {status: done, commit: r111111}
+  context_gate: {dev: "", rev: ""}
+  started_model: {dev: model-b, rev: model-a}
+  prompts:
+    - bee: rev
+      contains: ["/compact"]

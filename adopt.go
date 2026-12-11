@@ -210,5 +210,29 @@ func cmdBee(args []string) error {
 	}
 	sort.Strings(names)
 	fmt.Printf("bee %s saved in %s (bees: %s)\n", pos[0], path, strings.Join(names, ", "))
+	beeAddDriftNote(realHost{}, c, pos[0])
 	return nil
+}
+
+// beeAddDriftNote warns when `hive bee add` replaced a bee whose pane is alive
+// on another model: the new model applies only after a restart.
+func beeAddDriftNote(h Host, c *common, name string) {
+	cfg, _, err := c.load()
+	if err != nil {
+		return
+	}
+	st, err := View(cfg.Project)
+	if err != nil {
+		return
+	}
+	w, ok := st.Bees[name]
+	if !ok {
+		return
+	}
+	if _, err := h.AgentStatus(w.Agent); err != nil {
+		return // not alive: the next `hive up` starts it on the configured model
+	}
+	if running, configured, drift := modelDrift(cfg, w); drift {
+		fmt.Fprintln(os.Stderr, "hive: note:", driftNote(name, running, configured))
+	}
 }

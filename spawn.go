@@ -468,6 +468,13 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 			return nil, false, fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane", qName, info.PaneID)
 		}
 	}
+	return startBee(h, c, s, r, bee, base)
+}
+
+// startBee opens a new tab for bee and starts its harness with the args
+// hive.yaml configures now. It reuses the bee's comb when one is recorded and
+// still on disk. It does not look at a running agent; callers do.
+func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee, started bool, err error) {
 	ws, err := workspaceID(c)
 	if err != nil {
 		return nil, false, err
@@ -526,9 +533,10 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 		return nil, false, err
 	}
 	name := c.Project + "-" + bee
+	args := agentArgs(r)
 	var startErr error
 	for range 8 { // the new pane's shell may not be at a prompt yet
-		if startErr = h.AgentStart(name, r.Harness, pane, agentArgs(r)); startErr == nil {
+		if startErr = h.AgentStart(name, r.Harness, pane, args); startErr == nil {
 			break
 		}
 		time.Sleep(startRetryDelay)
@@ -542,7 +550,58 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 		Bee: bee, Agent: name, Harness: r.Harness,
 		Pane: pane, Tab: tab, CWD: cwd,
 		Comb: wtPath, Branch: branch, Subs: subs, Ext: ext, Started: time.Now().UTC(),
+		Launch: &BeeLaunch{Model: r.Model, Args: args},
 	}
 	s.Bees[bee] = w
 	return w, true, nil
+}
+
+// BeeLaunch is how hive started a bee's harness process.
+type BeeLaunch struct {
+	Model string   `json:"model,omitempty"` // "" = the harness default
+	Args  []string `json:"args,omitempty"`  // harness args after the kind
+}
+
+func modelName(m string) string {
+	if m == "" {
+		return "the harness default"
+	}
+	return m
+}
+
+// modelDrift returns the model w's pane was started with and the model
+// hive.yaml configures now, with ok true only when both are known and differ.
+// A bee without a launch record (state from an older hive, an adopted
+// session) or no longer in hive.yaml never drifts.
+func modelDrift(c *Config, w *Bee) (running, configured string, ok bool) {
+	if c == nil || w.Launch == nil {
+		return "", "", false
+	}
+	r, found := c.BeeByName(w.Bee)
+	if !found || r.Model == w.Launch.Model {
+		return "", "", false
+	}
+	return w.Launch.Model, r.Model, true
+}
+
+// restartBee closes w's tab and starts its harness again in a new tab with
+// the args hive.yaml configures now. The comb, branch, gate and cell state
+// stay; only the tab, pane, harness and launch record change.
+func restartBee(h Host, c *Config, s *State, w *Bee) error {
+	r, ok := c.BeeByName(w.Bee)
+	if !ok {
+		return fmt.Errorf("unknown bee %q", w.Bee)
+	}
+	if err := h.TabClose(w.Tab); err != nil {
+		return err
+	}
+	nw, _, err := startBee(h, c, s, r, w.Bee, "")
+	s.Bees[w.Bee] = w // startBee replaced it; keep the bee's own state
+	if err != nil {
+		return fmt.Errorf("%w (its tab is closed; run `hive up` to start %s again)", err, w.Bee)
+	}
+	w.Agent, w.Harness, w.Pane, w.Tab, w.CWD = nw.Agent, nw.Harness, nw.Pane, nw.Tab, nw.CWD
+	w.Comb, w.Branch, w.Subs, w.Ext = nw.Comb, nw.Branch, nw.Subs, nw.Ext
+	w.Started, w.Launch = nw.Started, nw.Launch
+	return nil
 }

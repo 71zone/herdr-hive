@@ -35,7 +35,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | Key | Meaning |
 |---|---|
 | `harness` | `omp` or `agy`. Required. |
-| `model` | Passed as `--model`. |
+| `model` | Passed as `--model` when hive starts the harness. A change applies to a running bee at its next `hive reset BEE` (or `hive rm BEE` + `hive up`); `compact` and `keep` keep the old model. |
 | `args` | Extra arguments, appended last. |
 | `permissions` | `yolo` (default) or `ask`. |
 | `comb` | Give the bee its own worktree. |
