@@ -204,6 +204,9 @@ func checkScope(h Host, cfg *Config, t *Cell, rel, dir, base string) (string, er
 	if len(msgs) == 0 {
 		return "", nil
 	}
+	if rel != "" {
+		msgs = append(msgs, fmt.Sprintf("File paths and globs are relative to the workspace root, so a file of child repo %s starts with %s/.", rel, rel))
+	}
 	msgs = append(msgs, "Revert or remove those changes and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
 	return strings.Join(msgs, " "), nil
 }

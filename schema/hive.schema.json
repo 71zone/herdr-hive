@@ -163,7 +163,18 @@
         },
         "auto_answers": {
           "type": "array",
-          "description": "Ordered rules that auto-answer routine bee prompts (for example quota-reserve fallback) before notifying the queen.",
+          "description": "Ordered rules that auto-answer routine bee prompts (for example quota-reserve fallback) before notifying the queen. hive does not remember queen answers: hive reset clears a bee's context, so a question the queen answered by hand comes back. Write the answer as a rule to have it given every time.",
+          "examples": [
+            [
+              {
+                "name": "skill-preference",
+                "harness": "omp",
+                "match": "(?i)run the review during or after",
+                "text": "After",
+                "max_per_cell": 1
+              }
+            ]
+          ],
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -259,6 +270,11 @@
         "context": {
           "enum": ["keep", "compact", "reset"],
           "description": "Context policy after each cell: the keeper runs hive keep|compact|reset itself once the bee is idle, with no prompt to the queen. Omit to have the queen decide. hive cell add --context overrides it per cell. Applies even with context_gate: false. Not allowed on the queen."
+        },
+        "shared_tree": {
+          "type": "boolean",
+          "default": true,
+          "description": "false: no shared_tree warning for this bee, e.g. a read-only bee that shares the queen's checkout on purpose. guards.shared_tree: false turns the warning off for every bee."
         }
       }
     }

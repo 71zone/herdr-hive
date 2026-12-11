@@ -592,7 +592,7 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		if len(step.CancelCells) > 0 {
 			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
 				for _, id := range step.CancelCells {
-					bee, err := cancelCell(h, st, id, "")
+					bee, _, err := cancelCell(h, st, id, "", false)
 					if err != nil {
 						return err
 					}

@@ -43,6 +43,7 @@ Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.su
 | `blocked` | cannot continue | yes, plus a desktop notice |
 | `swarm` | cells moved to a reserve | yes, plus a desktop notice |
 | `child_dropped` | a child or external repo left `repos:` or its worktree is gone | no |
+| `cancelled_commit` | a comb bee committed after its running cell was cancelled while it was `working` (instead of `rogue_commit`; no context gate) | yes |
 | `comb_behind` | at dispatch, a repo of the bee's comb is behind its main branch (`<repo>: comb N commits behind main`) | yes |
 
 Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads them.

@@ -11,7 +11,7 @@ script:
   - tick: 1
     status: {dev: idle}
   - tick: 2
-    status: {dev: working}
+    status: {dev: idle}   # idle (still in the start grace) when cancelled: a working bee would make it cancelled_commit
   - tick: 3
     cancel_cells: [1]
     status: {dev: idle}

@@ -162,7 +162,7 @@ func TestCommandsUseDocumentedEdges(t *testing.T) {
 		t.Run("cell_cancel_"+from, func(t *testing.T) {
 			f, st, c := fixture()
 			c.Status = from
-			if _, err := cancelCell(f, st, 1, ""); err != nil {
+			if _, _, err := cancelCell(f, st, 1, "", false); err != nil {
 				t.Fatal(err)
 			}
 			edge(t, c, from, CellCancelled)
@@ -321,7 +321,7 @@ func randomWalk(t *testing.T, r *rand.Rand, steps int, reached map[string]bool) 
 			noIllegal(step, op, st.addCell(c))
 		case n == 1 && len(st.Cells) > 0:
 			op, target = "cancel", randomCell()
-			_, err := cancelCell(f, st, target.ID, "")
+			_, _, err := cancelCell(f, st, target.ID, "", false)
 			noIllegal(step, op, err)
 		case n == 2 && len(st.Cells) > 0:
 			op, target = "resume", randomCell()

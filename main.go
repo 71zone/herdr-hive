@@ -63,7 +63,15 @@ Cells:
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done
                          --context: compact, reset or keep the bee after the cell without asking the queen
                          --json: print {"id":N,"bee":"BEE"}
-  cell cancel ID [--note TEXT]
+                         --verify CMD: once the bee is idle with one good commit and the guards pass, sh -c CMD runs
+                         in the bee's working directory (its comb root, or the repo for a comb-less bee) at its HEAD,
+                         so earlier cells' commits are in the tree: test only what the cell changed. A failure or
+                         timeout (guards.verify_timeout_s) nudges the bee with the last 20 output lines; after 2
+                         reminders the cell is blocked. cell show prints the last verify result and output;
+                         cell done ID --commit SHA closes a cell whose failure is not its own
+  cell cancel ID [--note TEXT] [--stop]
+                         a working bee keeps running after a cancel (cell cancel says so);
+                         --stop sends it Escape to interrupt it
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched)
   cell done ID [--commit SHA|REPO:SHA]
                          close a running or blocked cell as done by hand; cells --after it then run
@@ -197,6 +205,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
+		err = notUpHint(realHost{}, os.Getenv("HERDR_PANE_ID"), err)
 		fmt.Fprintln(os.Stderr, "hive:", err)
 		os.Exit(1)
 	}
@@ -318,9 +327,6 @@ func cmdUp(args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	for _, w := range sharedTreeWarningsFromConfig(cfg, true) {
-		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
-	}
 	names := make([]string, 0, len(cfg.Bees))
 	for n, r := range cfg.Bees {
 		if !r.Dormant {
@@ -329,6 +335,9 @@ func cmdUp(args []string) error {
 	}
 	sort.Strings(names)
 	if err := Mutate(cfg.Project, path, true, func(st *State) error {
+		for _, w := range sharedTreeWarningsFromConfig(cfg, true, st.SharedTreeWarnedBees) {
+			fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
+		}
 		for _, bee := range append([]string{"queen"}, names...) {
 			w, started, err := Spawn(realHost{}, cfg, st, bee)
 			if err != nil {
@@ -344,7 +353,7 @@ func cmdUp(args []string) error {
 			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
 		}
 		if cfg.SharedTreeEnabled() {
-			if joined := markSharedTreeWarned(st); joined != "" {
+			if joined := markSharedTreeWarned(st, cfg); joined != "" {
 				_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 					Time: time.Now().UTC(),
 					Type: "shared_tree",
@@ -412,10 +421,12 @@ func cmdStatus(args []string) error {
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
 	var drifts, behind []string
+	live := map[string]beeLive{}
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
 		state := beeState(h, cfg, st, w)
 		branch, dirty, last := statusRepos(h, cfg, w)
+		live[name] = beeLive{state, dirty}
 		agent := w.Harness
 		if running, configured, drift := modelDrift(cfg, w); drift && state != "gone" {
 			agent += "*"
@@ -434,7 +445,7 @@ func cmdStatus(args []string) error {
 	}
 	if len(st.Cells) > 0 {
 		fmt.Println()
-		printCells(st)
+		printCells(st, live)
 	}
 	return nil
 }
@@ -492,7 +503,37 @@ func statusRepos(h Host, cfg *Config, w *Bee) (branch, dirty, last string) {
 	return branch, dirty, last
 }
 
-func printCells(st *State) {
+// beeLive is what hive status read of a bee: its state and dirty file count.
+type beeLive struct{ State, Dirty string }
+
+func nFiles(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}
+
+// liveCellBees reads the state and dirty count of each bee with a running
+// cell, for printCells.
+func liveCellBees(h Host, cfg *Config, st *State) map[string]beeLive {
+	live := map[string]beeLive{}
+	for _, t := range st.Cells {
+		w := st.Bees[t.Bee]
+		if t.Status != CellRunning || w == nil {
+			continue
+		}
+		if _, ok := live[t.Bee]; !ok {
+			_, dirty, _ := statusRepos(h, cfg, w)
+			live[t.Bee] = beeLive{beeState(h, cfg, st, w), dirty}
+		}
+	}
+	return live
+}
+
+// printCells prints the cell table. A running cell whose bee is working shows
+// no stale note (the last nudge, e.g. "No commit was made"): the bee is still
+// at it, so it shows "uncommitted: N files" when its trees are dirty.
+func printCells(st *State, live map[string]beeLive) {
 	branches := false
 	for _, t := range st.Cells {
 		if t.Branch != "" {
@@ -516,7 +557,11 @@ func printCells(st *State) {
 		if t.Status == CellTodo {
 			notes = cancelledAfter(st, t.After)
 		}
-		if t.Note != "" {
+		if b := live[t.Bee]; t.Status == CellRunning && b.State == "working" {
+			if n, err := strconv.Atoi(b.Dirty); err == nil && n > 0 {
+				notes = append(notes, "uncommitted: "+nFiles(n))
+			}
+		} else if t.Note != "" {
 			notes = append(notes, t.Note)
 		}
 		if len(notes) > 0 {
@@ -918,7 +963,7 @@ func cmdCell(args []string) error {
 		if err != nil {
 			return err
 		}
-		printCells(st)
+		printCells(st, liveCellBees(realHost{}, cfg, st))
 		return nil
 	}
 	return fmt.Errorf("unknown cell subcommand %q", args[0])
@@ -927,12 +972,13 @@ func cmdCell(args []string) error {
 func cmdCellCancel(args []string) error {
 	c := newCommon("cell cancel")
 	note := c.fs.String("note", "", "")
+	stop := c.fs.Bool("stop", false, "")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive cell cancel ID [--note TEXT]")
+		return fmt.Errorf("usage: hive cell cancel ID [--note TEXT] [--stop]")
 	}
 	id, err := strconv.Atoi(pos[0])
 	if err != nil {
@@ -942,10 +988,10 @@ func cmdCellCancel(args []string) error {
 	if err != nil {
 		return err
 	}
-	var bee string
+	var bee, warn string
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
-		bee, err = cancelCell(realHost{}, st, id, *note)
+		bee, warn, err = cancelCell(realHost{}, st, id, *note, *stop)
 		return err
 	}); err != nil {
 		return err
@@ -962,6 +1008,9 @@ func cmdCellCancel(args []string) error {
 		Msg:    msg,
 	}})
 	fmt.Printf("cell #%d cancelled (%s)\n", id, bee)
+	if warn != "" {
+		fmt.Println(warn)
+	}
 	return nil
 }
 
@@ -1109,6 +1158,11 @@ func cellDetails(t *Cell, w *Bee) string {
 	if t.Verify != nil {
 		line("verify", strconv.Quote(*t.Verify))
 	}
+	if t.VerifyStatus == "running" {
+		line("verify-run", "running since "+t.VerifyStarted.Format(time.RFC3339))
+	} else {
+		line("verify-run", t.VerifyResult)
+	}
 	if t.TimeoutMin > 0 {
 		line("timeout", strconv.Itoa(t.TimeoutMin)+" min")
 	}
@@ -1120,6 +1174,9 @@ func cellDetails(t *Cell, w *Bee) string {
 	}
 	if !t.Dispatched.IsZero() {
 		line("dispatched", t.Dispatched.Format(time.RFC3339))
+	}
+	if t.VerifyOutput != "" {
+		b.WriteString("verify output (last 20 lines):\n" + strings.TrimRight(t.VerifyOutput, "\n") + "\n")
 	}
 	if t.Spec != "" {
 		b.WriteString("spec:\n" + t.Spec + "\n")
@@ -1318,7 +1375,11 @@ func cmdRun(args []string) (retErr error) {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	for _, w := range sharedTreeWarningsFromConfig(cfg, true) {
+	var warned map[string]bool
+	if st, err := View(cfg.Project); err == nil {
+		warned = st.SharedTreeWarnedBees
+	}
+	for _, w := range sharedTreeWarningsFromConfig(cfg, true, warned) {
 		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
 	}
 	events := filepath.Join(projectDir(cfg.Project), "events.jsonl")

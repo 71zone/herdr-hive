@@ -17,7 +17,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Concurrency
 
-`Mutate` takes an exclusive `flock` on `state.lock`, loads the file, runs the change, and writes it back through a temp file plus rename. `View` loads under the same lock without saving. The CLI and the [keeper](/concepts/keeper.md) therefore never write at the same time. A missing state is an error ("not up", run `hive up`) except for `up` and `adopt`, which create it.
+`Mutate` takes an exclusive `flock` on `state.lock`, loads the file, runs the change, and writes it back through a temp file plus rename. `View` loads under the same lock without saving. The CLI and the [keeper](/concepts/keeper.md) therefore never write at the same time. A missing state is an error ("not up", run `hive up`) except for `up` and `adopt`, which create it. When the command runs in a Herdr pane that already runs the agent `<project>-queen`, the error says `run: hive adopt` instead and why: `hive up` would not start a second queen there, and `hive adopt` makes that session the queen without a restart.
 
 # Top level
 

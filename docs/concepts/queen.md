@@ -20,6 +20,7 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 
 - `hive up` spawns it first, then sends it the briefing from `brief.md` (also printed by `hive brief`).
 - `hive adopt` turns an already running session into the queen. It renames the Herdr agent to `<project>-queen`, records it with `Adopted: true` and starts the [keeper](/concepts/keeper.md). `hive down` and `hive rm` never close an adopted tab. [^adopt]
+- A queen pane can outlive the project's state (for example a reused pane after the state was removed). Then every command that needs the state fails with `project "P" is not up`, and in that pane it says `run: hive adopt`, not `run: hive up`: `hive up` refuses to start a queen while the agent `<project>-queen` runs. Run `hive adopt` there, then `hive up`.
 
 # Constraints
 

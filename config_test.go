@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,5 +48,33 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.Queen.Permissions != "yolo" || c.Combs.Base != "HEAD" {
 		t.Errorf("defaults not applied: %+v", c)
+	}
+}
+
+// The auto_answers example in `hive config schema` must be a valid rule.
+func TestSchemaAutoAnswersExampleIsValid(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Guards struct {
+				Properties struct {
+					AutoAnswers struct {
+						Examples [][]AutoAnswerRule `json:"examples"`
+					} `json:"auto_answers"`
+				} `json:"properties"`
+			} `json:"guards"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(schemaJSON), &schema); err != nil {
+		t.Fatal(err)
+	}
+	ex := schema.Properties.Guards.Properties.AutoAnswers.Examples
+	if len(ex) == 0 || len(ex[0]) == 0 || ex[0][0].Text == "" {
+		t.Fatalf("no auto_answers example in the schema: %+v", ex)
+	}
+	cfg := &Config{Version: 1, Project: "p", Repo: "/r", Queen: BeeSpec{Harness: "omp"}}
+	cfg.Guards.AutoAnswers = ex[0]
+	cfg.applyDefaults()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("schema example rejected: %v", err)
 	}
 }

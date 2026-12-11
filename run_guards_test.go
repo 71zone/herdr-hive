@@ -117,7 +117,7 @@ func TestCancelLockDoesNotTriggerWithoutMove(t *testing.T) {
 			{ID: 1, Title: "running", Bee: "dev", Status: CellRunning},
 		},
 	}
-	if _, err := cancelCell(f, st, 1, ""); err != nil {
+	if _, _, err := cancelCell(f, st, 1, "", false); err != nil {
 		t.Fatal(err)
 	}
 	evs := Tick(f, cfg, st, time.Now().UTC())
@@ -144,7 +144,7 @@ func TestCancelLockSkipsNonCombBee(t *testing.T) {
 			{ID: 1, Title: "running", Bee: "dev", Status: CellRunning},
 		},
 	}
-	if _, err := cancelCell(f, st, 1, ""); err != nil {
+	if _, _, err := cancelCell(f, st, 1, "", false); err != nil {
 		t.Fatal(err)
 	}
 	f.gitOut["rev-parse HEAD"] = "queen222"
@@ -602,10 +602,109 @@ func TestSharedTreeWarnsOncePerBeeAndCanBeDisabled(t *testing.T) {
 			"b2":    {Bee: "b2", Agent: "p-b2", CWD: "/repo"},
 		},
 	}
-	if warns := sharedTreeWarningsFromConfig(cfg, true); len(warns) != 0 {
+	if warns := sharedTreeWarningsFromConfig(cfg, true, nil); len(warns) != 0 {
 		t.Fatalf("expected no config warnings when disabled, got %v", warns)
 	}
 	if evs := Tick(f, cfg, st2, t0); len(evs) != 0 {
 		t.Fatalf("expected no shared_tree event when disabled, got %+v", evs)
+	}
+}
+
+func TestSharedTreePerBeeOptOutAndWarnedBeesStayQuiet(t *testing.T) {
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-reader"] = "idle"
+	f.status["p-b1"] = "idle"
+	off := false
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo", Queen: BeeSpec{Harness: "omp"}, Bees: map[string]BeeSpec{
+		"reader": {Harness: "omp", SharedTree: &off},
+		"b1":     {Harness: "omp"},
+	}}
+	cfg.applyDefaults()
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	// The config warning names b1 only, and nobody once b1 was warned for.
+	if warns := sharedTreeWarningsFromConfig(cfg, true, nil); len(warns) != 1 || strings.Contains(warns[0], "reader") || !strings.Contains(warns[0], "b1") {
+		t.Fatalf("config warnings %v", warns)
+	}
+	if warns := sharedTreeWarningsFromConfig(cfg, true, map[string]bool{"b1": true}); len(warns) != 0 {
+		t.Fatalf("warned bee repeated: %v", warns)
+	}
+
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{Project: "p", Bees: map[string]*Bee{
+		"queen":  {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+		"reader": {Bee: "reader", Agent: "p-reader", CWD: "/repo"},
+	}}
+	if evs := Tick(f, cfg, st, t0); len(evs) != 0 || st.SharedTreeWarnedBees["reader"] {
+		t.Fatalf("opted-out bee warned: %+v", evs)
+	}
+	st.Bees["b1"] = &Bee{Bee: "b1", Agent: "p-b1", CWD: "/repo"}
+	if evs := Tick(f, cfg, st, t0.Add(time.Minute)); len(evs) != 1 || strings.Contains(evs[0].Msg, "reader") {
+		t.Fatalf("want one shared_tree for b1, got %+v", evs)
+	}
+	if evs := Tick(f, cfg, st, t0.Add(2*time.Minute)); len(evs) != 0 {
+		t.Fatalf("repeated: %+v", evs)
+	}
+	// b1 leaves the state (hive rm) and comes back without a comb: one new warning.
+	delete(st.Bees, "b1")
+	Tick(f, cfg, st, t0.Add(3*time.Minute))
+	st.Bees["b1"] = &Bee{Bee: "b1", Agent: "p-b1", CWD: "/repo"}
+	if evs := Tick(f, cfg, st, t0.Add(4*time.Minute)); len(evs) != 1 || evs[0].Type != "shared_tree" {
+		t.Fatalf("want a new warning after the state changed, got %+v", evs)
+	}
+}
+
+func TestCancelWhileWorkingWarnsStopsAndCommitIsNotRogue(t *testing.T) {
+	setup := func() (*fakeHost, *Config, *State) {
+		f := newFake()
+		f.status["p-queen"] = "idle"
+		f.status["p-dev"] = "working"
+		f.gitOut["rev-parse HEAD"] = "base111"
+		cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+		cfg.applyDefaults()
+		st := &State{
+			Project: "p",
+			Bees: map[string]*Bee{
+				"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+				"dev":   {Bee: "dev", Agent: "p-dev", Harness: "omp", CWD: "/wt/dev", Comb: "/wt/dev"},
+			},
+			Cells: []*Cell{{ID: 1, Title: "long", Bee: "dev", Status: CellRunning}},
+		}
+		return f, cfg, st
+	}
+
+	f, cfg, st := setup()
+	_, warn, err := cancelCell(f, st, 1, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warn, "keeps running") || !strings.Contains(warn, "--stop") || len(f.sentKeys) != 0 {
+		t.Fatalf("warn %q keys %v", warn, f.sentKeys)
+	}
+	if st.Bees["dev"].CancelledWorking != 1 {
+		t.Fatalf("cancel while working not recorded: %+v", st.Bees["dev"])
+	}
+	// The bee finishes its cancelled work and commits.
+	f.status["p-dev"] = "idle"
+	f.gitOut["rev-parse HEAD"] = "late222"
+	evs := Tick(f, cfg, st, time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC))
+	if len(evs) != 1 || evs[0].Type != "cancelled_commit" || evs[0].CellID != 1 || st.Bees["dev"].ContextGate != "" {
+		t.Fatalf("want cancelled_commit without a gate, got %+v gate=%q", evs, st.Bees["dev"].ContextGate)
+	}
+	if q := f.promptsTo("p-queen"); len(q) != 1 || !strings.Contains(q[0], "cancelled_commit") {
+		t.Fatalf("queen prompts %v", q)
+	}
+
+	// --stop sends Escape; an idle bee gets no warning and no key.
+	f, _, st = setup()
+	if _, warn, _ := cancelCell(f, st, 1, "", true); !strings.Contains(warn, "sent Escape") || len(f.sentKeys) != 1 || f.sentKeys[0] != "p-dev:Escape" {
+		t.Fatalf("--stop: warn %q keys %v", warn, f.sentKeys)
+	}
+	f, _, st = setup()
+	f.status["p-dev"] = "idle"
+	if _, warn, _ := cancelCell(f, st, 1, "", true); warn != "" || len(f.sentKeys) != 0 || st.Bees["dev"].CancelledWorking != 0 {
+		t.Fatalf("idle bee: warn %q keys %v", warn, f.sentKeys)
 	}
 }

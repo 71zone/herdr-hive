@@ -258,7 +258,7 @@ func (k *tick) dispatch(t *Cell) {
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
 	t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
-	w.RogueWarned = false
+	w.RogueWarned, w.CancelledWorking = false, 0
 	k.emit(t, "dispatched", "to "+w.Agent)
 	if bs := combBehind(k.h, w); len(bs) > 0 {
 		k.emit(t, "comb_behind", behindText(bs)+"; `hive comb sync "+w.Bee+"` moves it onto main once the bee is idle and nothing in it is unmerged")
@@ -386,14 +386,19 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	}
 	t.VerifyStatus = ""
 	t.VerifyStarted = time.Time{}
+	t.VerifyOutput = output
+	at := " at " + shortSHA(t.Commit)
 	if exitCode == 0 && err == nil {
+		t.VerifyResult = "passed (exit 0)" + at
 		k.finishCell(w, t, t.Commit)
 		return
 	}
 	var problem string
 	if errors.Is(err, context.DeadlineExceeded) {
+		t.VerifyResult = fmt.Sprintf("timed out after %ds", int(k.cfg.VerifyTimeout().Seconds())) + at
 		problem = fmt.Sprintf("Verify command %q timed out after %ds.", cmd, int(k.cfg.VerifyTimeout().Seconds()))
 	} else {
+		t.VerifyResult = fmt.Sprintf("failed (exit %d)", exitCode) + at
 		problem = fmt.Sprintf("Verify command %q failed (exit %d).", cmd, exitCode)
 	}
 	if output != "" {
@@ -401,6 +406,9 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	}
 	problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit."
 	t.Commit = ""
+	if t.Nudges >= maxNudges { // this failure blocks the cell: tell the queen the way out
+		problem += fmt.Sprintf("\nIf the failure is not this cell's (e.g. tests from an earlier cell), close it by hand: `hive cell done %d --commit SHA`; `hive cell show %d` shows the verify output.", t.ID, t.ID)
+	}
 	k.nudgeOrBlock(w, t, problem)
 }
 

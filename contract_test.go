@@ -385,6 +385,13 @@ func TestContractGuardsTempGitRepo(t *testing.T) {
 		if !strings.Contains(note, "line-25") || strings.Contains(note, "line-1\n") {
 			t.Fatalf("expected last 20 lines only, got %q", note)
 		}
+		c := st.Cells[0]
+		if !strings.HasPrefix(c.VerifyResult, "failed (exit 2) at ") || !strings.Contains(c.VerifyOutput, "line-25") {
+			t.Fatalf("verify result not recorded: %q %q", c.VerifyResult, c.VerifyOutput)
+		}
+		if d := cellDetails(c, nil); !strings.Contains(d, "verify-run: failed (exit 2) at ") || !strings.Contains(d, "verify output (last 20 lines):\nline-6\n") {
+			t.Fatalf("cell show lacks the verify run:\n%s", d)
+		}
 
 		// Per-cell override to passing command
 		passCmd := "true"
@@ -394,6 +401,32 @@ func TestContractGuardsTempGitRepo(t *testing.T) {
 		evs = waitVerifyTick(t, h, cfg, st, time.Now().Add(3*time.Second))
 		if len(evs) == 0 || evs[0].Type != "done" {
 			t.Fatalf("expected done, got %+v (%q)", evs, st.Cells[0].Note)
+		}
+	})
+
+	t.Run("verify_fail_blocks_with_way_out", func(t *testing.T) {
+		dir := initTempRepo(t)
+		base := gitBase(t, dir)
+		gitCommitFile(t, dir, "ok.txt", []byte("ok\n"), "feat: ok")
+
+		fh := newFake()
+		fh.status["testproj-dev"] = "idle"
+		h := &hybridHost{fakeHost: fh}
+		cfg := defaultTestConfig(dir)
+		cfg.Guards.Verify = "echo old test fails; exit 1"
+		st := &State{
+			Project: "testproj",
+			Bees:    map[string]*Bee{"dev": {Bee: "dev", Agent: "testproj-dev", CWD: dir}},
+			Cells:   []*Cell{{ID: 4, Title: "v", Bee: "dev", Status: CellRunning, Base: base, SawWorking: true, Nudges: maxNudges}},
+		}
+		Tick(h, cfg, st, time.Now())
+		evs := waitVerifyTick(t, h, cfg, st, time.Now().Add(time.Second))
+		c := st.Cells[0]
+		if len(evs) != 1 || evs[0].Type != "blocked" || !strings.Contains(c.Note, "`hive cell done 4 --commit SHA`") || !strings.Contains(evs[0].Msg, "hive cell show 4") {
+			t.Fatalf("want blocked with the way out, got %+v note=%q", evs, c.Note)
+		}
+		if !strings.HasPrefix(c.VerifyResult, "failed (exit 1)") || !strings.Contains(c.VerifyOutput, "old test fails") {
+			t.Fatalf("verify result %q %q", c.VerifyResult, c.VerifyOutput)
 		}
 	})
 
@@ -506,3 +539,21 @@ func TestConfigGuardsValidation(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestScopeErrorShowsChildRepoPathInGlobForm(t *testing.T) {
+	h := newFake()
+	h.dirOut["/meta/child-repo|diff --name-only b0..HEAD"] = "dir/other.txt\ndir/notes.md"
+	cell := &Cell{Allow: []string{"child-repo/dir/*.md"}}
+	cfg := &Config{}
+	cfg.Guards.Deny = []string{}
+	msg, err := checkScope(h, cfg, cell, "child-repo", "/meta/child-repo", "b0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, `"child-repo/dir/other.txt" is outside allow globs (child-repo/dir/*.md)`) || strings.Contains(msg, "notes.md") {
+		t.Fatalf("message %q", msg)
+	}
+	if !strings.Contains(msg, "relative to the workspace root") {
+		t.Fatalf("message does not name the glob form: %q", msg)
+	}
+}

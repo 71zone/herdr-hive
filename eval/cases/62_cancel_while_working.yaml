@@ -1,0 +1,37 @@
+name: cancel_while_working
+description: Cancelling a running cell while its comb bee is working records that fact; the bee's later commit is a cancelled_commit (queen told, no context gate), not a rogue_commit, and the next cell dispatches.
+tags: [guards, cancel_lock, regression]
+cells:
+  - id: 1
+    title: long cell
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    cancel_cells: [1]
+    add_cells:
+      - id: 2
+        title: next cell
+        bee: dev
+    status: {dev: working}
+  - tick: 4
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        full_head: late999
+  - tick: 5
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: cancelled}
+    2: {status: running}
+  context_gate:
+    dev: ""
+  events: [dispatched, cancelled, cancelled_commit, dispatched]
+  prompts:
+    - bee: queen
+      contains: [cancelled_commit]

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -34,6 +35,10 @@ type Bee struct {
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
 	FinishedAt      time.Time         `json:"finished_at,omitempty"` // when its last cell finished; starts the late_commit window
+	// CancelledWorking is the cell cancelled while this bee was working on it:
+	// a commit the bee makes after that is cancelled_commit, not rogue_commit.
+	// The next dispatch clears it.
+	CancelledWorking int `json:"cancelled_working,omitempty"`
 }
 
 // SubDir is the directory where the bee works on sub: its external repo dir,
@@ -156,6 +161,8 @@ type Cell struct {
 	Deny               []string                     `json:"deny,omitempty"`
 	VerifyStatus       string                       `json:"verify_status,omitempty"`
 	VerifyStarted      time.Time                    `json:"verify_started,omitempty"`
+	VerifyResult       string                       `json:"verify_result,omitempty"` // last verify run: "passed (exit 0)", "failed (exit N)" or "timed out after Ns", with its commit
+	VerifyOutput       string                       `json:"verify_output,omitempty"` // last 20 lines of the last verify run
 	TimeoutWarned      bool                         `json:"timeout_warned,omitempty"`
 	LastScreen         string                       `json:"last_screen,omitempty"`
 	LastScreenAt       time.Time                    `json:"last_screen_at,omitempty"`
@@ -308,7 +315,7 @@ func Mutate(project, configPath string, create bool, fn func(*State) error) erro
 	s, err := loadState(project)
 	if errors.Is(err, errNotUp) {
 		if !create {
-			return fmt.Errorf("project %q is not up (run: hive up)", project)
+			return notUpError{project}
 		}
 		s, err = newState(project), nil
 	}
@@ -333,9 +340,37 @@ func View(project string) (*State, error) {
 	defer unlock()
 	s, err := loadState(project)
 	if errors.Is(err, errNotUp) {
-		return nil, fmt.Errorf("project %q is not up (run: hive up)", project)
+		return nil, notUpError{project}
 	}
 	return s, err
+}
+
+// notUpError is the error of a command that needs the state of a project that
+// is not up. main turns its hint into `hive adopt` when this pane already runs
+// the project's queen agent (notUpHint).
+type notUpError struct{ project string }
+
+func (e notUpError) Error() string {
+	return fmt.Sprintf("project %q is not up (run: hive up)", e.project)
+}
+
+func (e notUpError) Is(target error) bool { return target == errNotUp }
+
+// notUpHint rewrites a not-up error when the pane the command runs in already
+// runs the agent <project>-queen: `hive up` would refuse to start a second
+// queen there, so the way on is `hive adopt` in this pane.
+func notUpHint(h Host, pane string, err error) error {
+	var nu notUpError
+	if pane == "" || !errors.As(err, &nu) {
+		return err
+	}
+	agent := nu.project + "-queen"
+	info, ierr := h.AgentInfo(agent)
+	if ierr != nil || info == nil || info.PaneID != pane {
+		return err
+	}
+	hint := fmt.Sprintf("(run: hive adopt; this pane already runs the queen agent %s, so hive up would not start a queen here: hive adopt makes this session the queen without a restart, then hive up starts the bees)", agent)
+	return errors.New(strings.Replace(err.Error(), "(run: hive up)", hint, 1))
 }
 
 // save writes atomically (temp file + rename).

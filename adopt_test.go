@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,5 +276,80 @@ func TestUpWithTakenQueenNameAndNoStateQueenOffersAdoptHint(t *testing.T) {
 	}
 	if f.tabs != 0 {
 		t.Fatalf("must not create a second queen tab, created %d", f.tabs)
+	}
+}
+
+func TestAdoptDerivesValidDefaultProjectName(t *testing.T) {
+	for dir, want := range map[string]string{
+		"2fa-workspace":         "p-2fa-workspace",
+		"71 Demo!":              "p-71-demo",
+		"My Repo":               "my-repo",
+		"___":                   "hive",
+		strings.Repeat("9", 40): "p-" + strings.Repeat("9", 30),
+	} {
+		if got := defaultProjectName(filepath.Join("/x", dir)); got != want || !nameRe.MatchString(got) {
+			t.Errorf("defaultProjectName(%q) = %q, want %q", dir, got, want)
+		}
+	}
+
+	f, repo, o := adoptFixture(t)
+	digits := filepath.Join(filepath.Dir(repo), "2fa-workspace")
+	mustMkdirAll(t, digits)
+	f.gitOut["rev-parse --show-toplevel"] = digits
+	f.infos["w9:p2"].CWD = digits
+	path, err := adopt(f, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := LoadConfig(path); err != nil || cfg.Project != "p-2fa-workspace" {
+		t.Fatalf("cfg %+v err %v", cfg, err)
+	}
+}
+
+func TestAdoptRejectsInvalidNameWithRuleNotTempFile(t *testing.T) {
+	f, _, o := adoptFixture(t)
+	o.Name = "71-crm"
+	_, err := adopt(f, o)
+	if err == nil {
+		t.Fatal("want an error for --name 71-crm")
+	}
+	msg := err.Error()
+	for _, want := range []string{`--name "71-crm"`, "must start with a lowercase letter", "--name p-71-crm"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("error %q lacks %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, ".tmp") {
+		t.Fatalf("error names the temp file: %q", msg)
+	}
+	// writeConfig itself does not name its temp file either.
+	p := filepath.Join(t.TempDir(), "hive.yaml")
+	err = writeConfig(p, &Config{Version: 1, Project: "1x", Repo: "/r", Queen: BeeSpec{Harness: "omp"}})
+	if err == nil || strings.Contains(err.Error(), ".tmp") || !strings.Contains(err.Error(), "must start with a lowercase letter") {
+		t.Fatalf("writeConfig error %v", err)
+	}
+}
+
+func TestNotUpHintSaysAdoptWhenThisPaneRunsTheQueenAgent(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	_, err := View("zone71")
+	if err == nil || !errors.Is(err, errNotUp) || !strings.Contains(err.Error(), "(run: hive up)") {
+		t.Fatalf("View error %v", err)
+	}
+	f := newFake()
+	f.infos = map[string]*agentInfo{"zone71-queen": {Agent: "zone71-queen", PaneID: "w2Z:p1"}}
+	wrapped := fmt.Errorf("status: %w", err)
+
+	got := notUpHint(f, "w2Z:p1", wrapped).Error()
+	if !strings.Contains(got, "run: hive adopt") || strings.Contains(got, "run: hive up)") || !strings.HasPrefix(got, "status: ") {
+		t.Fatalf("in the queen pane: %q", got)
+	}
+	for _, pane := range []string{"", "w2Z:p9"} {
+		if got := notUpHint(f, pane, wrapped).Error(); got != wrapped.Error() {
+			t.Fatalf("pane %q: hint changed to %q", pane, got)
+		}
+	}
+	if got := notUpHint(newFake(), "w2Z:p1", wrapped); got != wrapped {
+		t.Fatalf("no queen agent: %v", got)
 	}
 }

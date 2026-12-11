@@ -27,17 +27,23 @@ func resolvePathKey(p string) string {
 // cancelCell marks a todo, running, or blocked cell as cancelled. When a
 // running cell is cancelled, the bee's current HEAD (and child repo HEADs)
 // is recorded so later ticks can detect rogue commits.
-func cancelCell(h Host, st *State, id int, note string) (string, error) {
+//
+// Cancelling does not stop a working bee. When the bee is working, the cell
+// is recorded in Bee.CancelledWorking (a later commit is cancelled_commit,
+// not rogue_commit), and the returned line says so: with stop, the keeper
+// sends Escape to the bee's pane to interrupt it; without, the line says the
+// bee keeps running and what to do.
+func cancelCell(h Host, st *State, id int, note string, stop bool) (bee, warn string, err error) {
 	t := st.cell(id)
 	if t == nil {
-		return "", fmt.Errorf("cell #%d: not found", id)
+		return "", "", fmt.Errorf("cell #%d: not found", id)
 	}
 	if t.Status == CellDone || t.Status == CellCancelled {
-		return "", fmt.Errorf("cell #%d is already %s", id, t.Status)
+		return "", "", fmt.Errorf("cell #%d is already %s", id, t.Status)
 	}
 	wasRunning := t.Status == CellRunning
 	if err := t.transition(CellCancelled); err != nil {
-		return "", err
+		return "", "", err
 	}
 	t.VerifyStatus = ""
 	t.VerifyStarted = time.Time{}
@@ -49,9 +55,26 @@ func cancelCell(h Host, st *State, id int, note string) (string, error) {
 	if wasRunning {
 		if w, ok := st.Bees[t.Bee]; ok {
 			recordBeeIdleHEAD(h, w)
+			if s, err := h.AgentStatus(w.Agent); err == nil && s == "working" {
+				w.CancelledWorking = id
+				warn = cancelWorkingNote(h, w, id, stop)
+			}
 		}
 	}
-	return t.Bee, nil
+	return t.Bee, warn, nil
+}
+
+// cancelWorkingNote interrupts a working bee when stop is set and returns the
+// line cell cancel prints about it.
+func cancelWorkingNote(h Host, w *Bee, id int, stop bool) string {
+	after := fmt.Sprintf("a commit it makes for cell #%d is reported as cancelled_commit, not rogue_commit; check the comb before its next cell (`hive reset %s` clears its context)", id, w.Bee)
+	if !stop {
+		return fmt.Sprintf("warning: bee %s is still working on cell #%d and keeps running; `hive cell cancel --stop` (or Escape in its tab) interrupts it; %s", w.Bee, id, after)
+	}
+	if err := h.AgentSendKeys(w.Agent, "Escape"); err != nil {
+		return fmt.Sprintf("warning: bee %s is still working on cell #%d; sending Escape failed (%v), so press Escape in its tab; %s", w.Bee, id, err, after)
+	}
+	return fmt.Sprintf("sent Escape to bee %s to interrupt cell #%d; %s", w.Bee, id, after)
 }
 
 // resumeCell undoes a block. A cell blocked after dispatch goes back to
@@ -319,6 +342,13 @@ func (k *tick) checkCancelLock() {
 			continue
 		}
 		moved := rogue.String()
+		if w.CancelledWorking != 0 {
+			msg := fmt.Sprintf("%s after cell #%d was cancelled while the bee was working", moved, w.CancelledWorking)
+			recordBeeIdleHEAD(k.h, w)
+			k.evs = append(k.evs, Event{Time: k.now, Type: "cancelled_commit", CellID: w.CancelledWorking, Bee: w.Bee, Msg: msg})
+			k.tellQueen(fmt.Sprintf("[hive] cancelled_commit (%s): %s. No context gate; the commit belongs to no cell: keep it or drop it from the comb before the next cell.", w.Bee, msg))
+			continue
+		}
 		if err := w.gateTransition(gatePending); err != nil {
 			k.evs = append(k.evs, Event{Time: k.now, Type: "illegal_transition", Bee: w.Bee, Msg: err.Error()})
 			continue
@@ -582,7 +612,10 @@ func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {
 	}
 }
 
-func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
+// sharedTreeWarningsFromConfig lists the shared_tree warnings hive.yaml
+// implies. Bees with `shared_tree: false` and bees in warned (already warned
+// for in the state) are left out, so a warning shows once per bee.
+func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool, warned map[string]bool) []string {
 	if cfg == nil || !cfg.SharedTreeEnabled() {
 		return nil
 	}
@@ -597,7 +630,7 @@ func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
 		if activeOnly && spec.Dormant {
 			continue
 		}
-		if !spec.Comb {
+		if !spec.Comb && cfg.beeSharedTree(n) && !warned[n] {
 			noComb = append(noComb, n)
 		}
 	}
@@ -612,13 +645,16 @@ func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
 	return warns
 }
 
-func sharedTreeStateWarns(st *State, onlyUnwarned bool) (bees []string, warns []string) {
+// sharedTreeStateWarns lists the live bees without a comb that share a
+// checkout with another bee or the queen. Bees with `shared_tree: false` in
+// cfg are left out; onlyUnwarned also leaves out bees already warned for.
+func sharedTreeStateWarns(st *State, cfg *Config, onlyUnwarned bool) (bees []string, warns []string) {
 	if st == nil {
 		return nil, nil
 	}
 	names := make([]string, 0, len(st.Bees))
 	for n := range st.Bees {
-		if n != "queen" {
+		if n != "queen" && cfg.beeSharedTree(n) {
 			names = append(names, n)
 		}
 	}
@@ -681,8 +717,16 @@ func sharedTreeStateWarns(st *State, onlyUnwarned bool) (bees []string, warns []
 	return bees, warns
 }
 
-func markSharedTreeWarned(st *State) string {
-	bees, warns := sharedTreeStateWarns(st, true)
+// markSharedTreeWarned returns the warnings for bees not yet warned for and
+// marks those bees. A mark is dropped when its bee leaves the state or gets a
+// comb, so a bee spawned again without a comb is warned for again.
+func markSharedTreeWarned(st *State, cfg *Config) string {
+	for b := range st.SharedTreeWarnedBees {
+		if w := st.Bees[b]; w == nil || w.Comb != "" {
+			delete(st.SharedTreeWarnedBees, b)
+		}
+	}
+	bees, warns := sharedTreeStateWarns(st, cfg, true)
 	if len(warns) == 0 {
 		return ""
 	}
@@ -701,7 +745,7 @@ func (k *tick) checkSharedTree() {
 	if k.cfg != nil && !k.cfg.SharedTreeEnabled() {
 		return
 	}
-	joined := markSharedTreeWarned(k.st)
+	joined := markSharedTreeWarned(k.st, k.cfg)
 	if joined == "" {
 		return
 	}

@@ -56,6 +56,9 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 		name := o.Name
 		if name == "" {
 			name = defaultProjectName(repo)
+			fmt.Printf("project name: %s (from directory %q; choose another with --name)\n", name, filepath.Base(repo))
+		} else if !nameRe.MatchString(name) {
+			return "", fmt.Errorf("--name %q is not a valid project name: %s; for example --name %s", name, nameRule, defaultProjectName(name))
 		}
 		raw := &Config{Version: 1, Project: name, Repo: repo, Workspace: info.WorkspaceID, Queen: BeeSpec{Harness: kind}}
 		if kids, _ := (&Config{Repo: repo, Repos: []string{"auto"}}).SubRepos(); len(kids) > 0 {
@@ -106,11 +109,23 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 
 var nonName = regexp.MustCompile(`[^a-z0-9_-]+`)
 
+// nameRule says in words what nameRe accepts.
+const nameRule = "it must start with a lowercase letter and have at most 32 characters of a-z, 0-9, _ and -"
+
+// defaultProjectName derives a valid project name from a directory name:
+// lowercase, invalid characters to "-", a "p-" prefix when it does not start
+// with a letter, at most 32 characters.
 func defaultProjectName(repo string) string {
 	n := nonName.ReplaceAllString(strings.ToLower(filepath.Base(repo)), "-")
 	n = strings.Trim(n, "-_")
+	if n == "" {
+		n = "hive"
+	}
+	if n[0] < 'a' || n[0] > 'z' {
+		n = "p-" + n
+	}
 	if len(n) > 32 {
-		n = n[:32]
+		n = strings.TrimRight(n[:32], "-_")
 	}
 	return n
 }
@@ -128,7 +143,7 @@ func writeConfig(path string, raw *Config) error {
 	}
 	if _, err := LoadConfig(tmp); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("not written: %w", err)
+		return fmt.Errorf("%s not written: %s", path, strings.TrimPrefix(err.Error(), tmp+": "))
 	}
 	return os.Rename(tmp, path)
 }
@@ -201,7 +216,15 @@ func cmdBee(args []string) error {
 	if err := writeConfig(path, raw); err != nil {
 		return err
 	}
-	for _, w := range sharedTreeWarningsFromConfig(raw, false) {
+	// Warn about the bee just added, and about others only while the state has
+	// not warned for them yet.
+	warned := map[string]bool{}
+	if st, err := View(raw.Project); err == nil {
+		for b, ok := range st.SharedTreeWarnedBees {
+			warned[b] = ok && b != pos[0]
+		}
+	}
+	for _, w := range sharedTreeWarningsFromConfig(raw, false, warned) {
 		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
 	}
 	names := make([]string, 0, len(raw.Bees))

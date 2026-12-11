@@ -141,6 +141,22 @@ func (c *Config) SharedTreeEnabled() bool {
 	return true
 }
 
+// beeSharedTree reports whether shared_tree warnings apply to one bee: the
+// global guards.shared_tree switch and the bee's own shared_tree must both
+// not be false. A bee missing from hive.yaml follows the global switch.
+func (c *Config) beeSharedTree(bee string) bool {
+	if !c.SharedTreeEnabled() {
+		return false
+	}
+	if c == nil {
+		return true
+	}
+	if spec, ok := c.Bees[bee]; ok && spec.SharedTree != nil {
+		return *spec.SharedTree
+	}
+	return true
+}
+
 func (c *Config) VerifyTimeout() time.Duration {
 	if c != nil && c.Guards.VerifyTimeoutS != nil && *c.Guards.VerifyTimeoutS > 0 {
 		return time.Duration(*c.Guards.VerifyTimeoutS) * time.Second
@@ -197,7 +213,8 @@ type BeeSpec struct {
 	Dormant     bool     `yaml:"dormant,omitempty"`
 	Reserve     string   `yaml:"reserve,omitempty"`
 	Verify      *string  `yaml:"verify,omitempty"`
-	Context     string   `yaml:"context,omitempty"` // keep | compact | reset after each cell, applied by the keeper; "" = ask the queen
+	Context     string   `yaml:"context,omitempty"`     // keep | compact | reset after each cell, applied by the keeper; "" = ask the queen
+	SharedTree  *bool    `yaml:"shared_tree,omitempty"` // false: no shared_tree warning for this bee (e.g. a read-only bee)
 }
 
 var (
@@ -286,7 +303,7 @@ func (c *Config) Validate() error {
 		add("version: must be 1, got %d", c.Version)
 	}
 	if !nameRe.MatchString(c.Project) {
-		add("project: must match %s", nameRe)
+		add("project: %q is invalid: %s (%s)", c.Project, nameRule, nameRe)
 	}
 	if c.Repo == "" {
 		add("repo: required")

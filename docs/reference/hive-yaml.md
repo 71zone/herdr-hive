@@ -42,6 +42,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `dormant` | Do not start with `hive up`. |
 | `reserve` | Bee that takes over on quota failure. |
 | `verify` | Per-bee override for `guards.verify` (`""` disables it for this bee). |
+| `shared_tree` | `false` turns off the shared_tree warning for this bee only, for example a read-only bee that shares the queen's checkout on purpose. `guards.shared_tree: false` turns it off for every bee. |
 | `context` | `keep`, `compact` or `reset`: the keeper applies it itself after each cell once the bee is idle, with no prompt to the queen. Omit it to keep the prompt. `hive cell add --context` overrides it for one cell. See [bee](/concepts/bee.md). |
 
 # Guards
@@ -64,7 +65,7 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.quiet_s` | `30` | Seconds of unchanged screen text required before sending a nudge (`0` disables). |
 | `guards.ask_after_s` | `10` | Seconds a bee must stay `agent_status=blocked` before emitting `ask_pending` and notifying the queen (`0` triggers immediately). |
 | `guards.ask_remind_min` | `10` | Minutes before sending one desktop reminder if a bee question stays unanswered (`0` disables). |
-| `guards.shared_tree` | `true` | Warn once per bee when non-comb bees share a checkout (`false` disables). |
+| `guards.shared_tree` | `true` | Warn once per bee when non-comb bees share a checkout (`false` disables; `bees.<bee>.shared_tree: false` disables it for one bee). |
 | `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys \| text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). |
 
 > **Safety list:** Auto-answer rules never fire when the saved screen matches `(?i)permission|delete|force|credential|password|secret|token|api key|sudo|rm -rf`. Those questions always go to the queen. If no rule matches, `max_per_cell` is reached, or sending the answer fails to release the bee within 15s, the question stays pending for the queen.
@@ -81,15 +82,30 @@ guards:
       max_per_cell: 2
 ```
 
+hive does not remember the queen's answers. `hive reset BEE` clears the bee's context, so a question the queen answered by hand (for example a skill asking for a project preference) comes back in the next cell. Write the answer as a rule; `hive config schema` shows this example under `auto_answers`:
+
+```yaml
+guards:
+  auto_answers:
+    - name: skill-preference
+      harness: omp
+      match: "(?i)run the review during or after"   # a phrase from the question's screen
+      text: "After"                                  # sent through the harness ask sequence
+      max_per_cell: 1
+```
+
+Use `text` for a typed answer and `keys` (for example `["Down", "Enter"]`) for a menu. Questions that match the safety list still go to the queen.
+
 > **False-positive risk:** Regex-based secret scanning can match test fixtures, documentation examples, or synthetic keys. Add fixture paths to `guards.secret_allow` or set `guards.secrets: false` if needed.
 
 Run guards are also active by default in the keeper:
-- **Cancel lock**: cancelling a running cell (`hive cell cancel`) or finishing a cell records `HEAD`; for comb bees only (non-comb bees share the checkout with the queen and human, so `HEAD` moves there are skipped), if an idle comb bee moves `HEAD` later, `rogue_commit` is emitted, the queen is told once, and the bee's context gate is set to `pending` until `hive keep BEE`. Three moves are not rogue:
+- **Cancel lock**: cancelling a running cell (`hive cell cancel`) or finishing a cell records `HEAD`; for comb bees only (non-comb bees share the checkout with the queen and human, so `HEAD` moves there are skipped), if an idle comb bee moves `HEAD` later, `rogue_commit` is emitted, the queen is told once, and the bee's context gate is set to `pending` until `hive keep BEE`. Four moves are not rogue:
   - The bee has a blocked cell: it is still inside that cell, so the keeper only refreshes the recorded `HEAD`.
+  - The bee's running cell was cancelled while it was `working` (`hive cell cancel` without `--stop`, or a bee that did not stop): `cancelled_commit` is emitted and the queen is told once; the commit belongs to no cell, so keep or drop it before the next cell. No context gate. The next dispatch to the bee ends this.
   - The move comes within 2 min after the bee's cell finished: `late_commit` is emitted and the queen gets one FYI line (check the cell commit before you merge it). No context gate.
   - The comb's branch reflog since the recorded `HEAD` holds only `rebase`, `merge` (fast-forward), `pull`, `reset`, `branch` or `fetch` entries, so no commit was made in the comb (the queen integrated the bee branch): `branch_moved` is emitted and the lock moves to the new `HEAD`. No queen notice, no context gate. Any `commit` (or unknown) entry in that range still counts as `rogue_commit`.
 - **Push detection & hook integrity**: `refs/remotes/*` are snapshotted at dispatch (offline `git for-each-ref`, no network) and compared while working and on done. Remote-tracking refs are shared by every worktree, so a moved or created ref counts as the bee's push only when it is `refs/remotes/<remote>/<bee-branch>` (the branch checked out in the comb or child repo) or when its new commit carries commits made since the cell's base. `refs/remotes/<remote>/HEAD` never counts. A counted ref emits `push_detected` and blocks the cell; the queen pushing or pulling `main` in the main tree does not. Missing push guards (`hive guard status`) tell the queen once.
-- **Shared-tree warning**: `hive up`, `hive bee add`, and the keeper warn once per bee (persisted in state, emitting one `shared_tree` event to the queen) if two bees without a comb share a repo or a bee without a comb shares the queen's checkout. Set `guards.shared_tree: false` to disable.
+- **Shared-tree warning**: `hive up`, `hive bee add`, and the keeper warn once per bee (persisted in state, emitting one `shared_tree` event to the queen) if two bees without a comb share a repo or a bee without a comb shares the queen's checkout. Later `hive up` runs and keeper starts do not repeat it for a bee already warned for; `hive bee add BEE` repeats it only for the bee it adds. The mark is dropped when the bee leaves the state (`hive rm`, `hive down`) or gets a comb, so a bee started again without a comb is warned for once more. Set `bees.<bee>.shared_tree: false` to silence one bee (a read-only bee), or `guards.shared_tree: false` to disable it.
 
 # Example
 

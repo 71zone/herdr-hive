@@ -141,7 +141,7 @@ func TestRogueCommitNoise(t *testing.T) {
 			t.Fatalf("IdleHEAD not refreshed for blocked cell: %s", st.Bees["dev"].IdleHEAD)
 		}
 		// Cancelling the blocked cell leaves no stale HEAD behind.
-		if _, err := cancelCell(h, st, 2, ""); err != nil {
+		if _, _, err := cancelCell(h, st, 2, "", false); err != nil {
 			t.Fatal(err)
 		}
 		noGate(t, st, Tick(h, cfg, st, t0.Add(time.Minute)))

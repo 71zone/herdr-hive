@@ -82,6 +82,18 @@ After the bee stops working the keeper checks the main repo and each child repo 
 
 A cell commit is one since `base` that the repo's main branch (`main`, else `master`, else `origin/HEAD`), read at check time, does not reach. Commits a bee brought in from main during the cell (`git merge --ff-only main`, or a merge after the queen merged its last cell) do not count, and the contract guards diff only the cell's commit. A repo checked out on its main branch itself counts every commit since `base`. When commits from main were left out the problem text says how many (`3 commits from main are not counted`) and asks the bee to squash only its own commits; it never suggests `git reset --soft <base>`, which would fold main's commits into the cell's commit.
 
+## Verify command
+
+`--verify CMD` on `hive cell add` (else `bees.<bee>.verify`, else `guards.verify`) runs last:
+
+- **When.** Each time the bee is idle (or done) after its turn and the cell passes the commit count and the contract guards. It does not run while the bee is `working`, and it runs again after each nudge once the bee commits again.
+- **Where.** `sh -c CMD` in the bee's working directory (its comb root, or the repo root for a comb-less bee), at the bee's current `HEAD`. That tree holds every commit of the comb branch, so commits of earlier cells (for example the cell named in `--after`) are tested too.
+- **How long.** It runs in the background, so other bees go on; `guards.verify_timeout_s` (default 300) stops it.
+- **On failure** (non-zero exit or timeout). The bee is nudged with the command, the exit code and the last 20 output lines, and asked to fix it and amend its commit. After 2 nudges the next failure blocks the cell; the block note names `hive cell done ID --commit SHA` and `hive cell show ID`.
+- **Result.** `hive cell show ID` prints `verify-run:` (`passed (exit 0)`, `failed (exit N)` or `timed out after Ns`, with the commit) and the last 20 output lines of the last run.
+
+Make `--verify` test only what the cell changed (its package, its test file). A command that runs every test fails the cell for tests it did not touch, and the bee cannot fix them. When that happens, check the cell's commit yourself and close it with `hive cell done ID --commit SHA`.
+
 At least one repo must be touched. A done cell stores the commit id, or `<repo>:<sha>` per touched child, for example `cms:c0ffee1`. Problem texts name the repo: `In cms: There are 2 commits ...`. [^engine]
 
 # Timing rules
