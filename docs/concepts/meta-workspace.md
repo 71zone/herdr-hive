@@ -30,5 +30,6 @@ Effects:
 - A [cell](/concepts/cell.md) must end in one commit in each repo it touched. A commit in any configured child repo counts as the cell's commit regardless of when the child repo was added or discovered: for comb-less bees `repos:` is re-checked on dispatch and verify; for comb bees every child of `repos:` that is a git repo inside the comb (a comb worktree, or a clone or worktree put there by hand) is added on dispatch and verify, and its HEAD at dispatch is the base. There is no shared commit across repos, because git has none.
 - `hive status` counts dirty files in child and external repos too, and shows the newest commit among all of a bee's repos, labelled `<name>: ` when it is not the main repo. The queen row reads `repo` and its child repos, not the queen's current directory.
 - `hive adopt` writes `repos: [auto]` when it finds child repos. [^config]
+- A child that leaves `repos:`, or whose worktree is removed from a comb, is dropped from each bee by the next keeper pass with one `child_dropped` event; a running cell goes on with the other repos instead of blocking.
 
 [^config]: SubRepos, ExtRepos, WorkRepos

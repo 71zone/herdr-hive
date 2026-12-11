@@ -473,7 +473,9 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 
 // startBee opens a new tab for bee and starts its harness with the args
 // hive.yaml configures now. It reuses the bee's comb when one is recorded and
-// still on disk. It does not look at a running agent; callers do.
+// still on disk, else (with no base) the newest kept comb of that bee that
+// no bee records, is clean and has every worktree (hive rm keeps the comb).
+// It does not look at a running agent; callers do.
 func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee, started bool, err error) {
 	ws, err := workspaceID(c)
 	if err != nil {
@@ -487,6 +489,12 @@ func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee,
 	if prev, ok := s.Bees[bee]; ok && prev.Comb != "" {
 		if _, err := os.Stat(prev.Comb); err == nil {
 			wtPath, branch, cwd, subs, ext, reuse = prev.Comb, prev.Branch, prev.Comb, prev.Subs, prev.Ext, true
+		}
+	}
+	if !reuse && r.Comb && base == "" {
+		if p, b, sb, ex, ok := reusableComb(h, c, s, bee, os.Stderr); ok {
+			wtPath, branch, cwd, subs, ext, reuse = p, b, p, sb, ex, true
+			fmt.Fprintf(os.Stderr, "hive: reusing comb %s (branch %s)\n", p, b)
 		}
 	}
 	createdWT := false

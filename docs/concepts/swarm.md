@@ -40,7 +40,7 @@ With no reserve, a reserve that is also exhausted, or a start error, the cells b
 
 # Limits
 
-Run `hive revive BEE` when the quota is back to clear `exhausted` and keep the bee's comb; any cells already marked `blocked` stay blocked until re-queued. (`hive rm BEE` and `hive spawn BEE` also start fresh without the old comb link.)
+Run `hive revive BEE` when the quota is back to clear `exhausted` and keep the bee's comb; any cells already marked `blocked` stay blocked until re-queued. (`hive rm BEE` and `hive spawn BEE` also start a fresh session; the spawn reuses the kept comb when it is clean.)
 
 [^config]: defaultQuota and QuotaHit
 [^engine]: swarm and reserveFor

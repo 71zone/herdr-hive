@@ -1,0 +1,536 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"text/tabwriter"
+)
+
+// combBranchRe matches the branch createComb gives a comb: hive/<bee>-<utc>.
+var combBranchRe = regexp.MustCompile(`^hive/(.+)-(\d{8}-\d{6})$`)
+
+// combRef is one comb found on disk: its main worktree in the project repo.
+type combRef struct {
+	Dir, Bee, Branch, Stamp string
+}
+
+// worktreeEntry is one record of `git worktree list --porcelain`.
+type worktreeEntry struct {
+	Path, Branch string // Branch without refs/heads/; "" when detached
+	Prunable     bool
+}
+
+func listWorktrees(h Host, repo string) ([]worktreeEntry, error) {
+	out, err := h.Git(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	var all []worktreeEntry
+	var cur *worktreeEntry
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			all = append(all, worktreeEntry{Path: strings.TrimPrefix(line, "worktree ")})
+			cur = &all[len(all)-1]
+		case cur == nil:
+		case strings.HasPrefix(line, "branch "):
+			cur.Branch = strings.TrimPrefix(strings.TrimPrefix(line, "branch "), "refs/heads/")
+		case line == "prunable" || strings.HasPrefix(line, "prunable "):
+			cur.Prunable = true
+		}
+	}
+	return all, nil
+}
+
+// findCombs lists the combs of the project repo that are still on disk,
+// newest first: worktrees of c.Repo named <repo>--<bee>-<utc> on branch
+// hive/<bee>-<utc>, as createComb makes them.
+func findCombs(h Host, c *Config) ([]combRef, error) {
+	wts, err := listWorktrees(h, c.Repo)
+	if err != nil {
+		return nil, err
+	}
+	var out []combRef
+	for _, wt := range wts {
+		m := combBranchRe.FindStringSubmatch(wt.Branch)
+		if m == nil || wt.Prunable {
+			continue
+		}
+		if filepath.Base(wt.Path) != fmt.Sprintf("%s--%s-%s", filepath.Base(c.Repo), m[1], m[2]) {
+			continue
+		}
+		if _, err := os.Stat(wt.Path); err != nil {
+			continue
+		}
+		dir := wt.Path // git reports the real path; keep the one createComb used
+		if p := filepath.Join(c.Combs.Root, filepath.Base(wt.Path)); samePath(p, wt.Path) {
+			dir = p
+		}
+		out = append(out, combRef{Dir: dir, Bee: m[1], Branch: wt.Branch, Stamp: m[2]})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Stamp > out[j].Stamp })
+	return out, nil
+}
+
+// samePath compares two paths, also after resolving symlinks.
+func samePath(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
+// combOwner returns the bee in st whose recorded comb is dir ("" for none).
+func combOwner(st *State, dir string) string {
+	if st == nil {
+		return ""
+	}
+	for _, name := range sortedBees(st) {
+		if w := st.Bees[name]; w != nil && w.Comb != "" && samePath(w.Comb, dir) {
+			return name
+		}
+	}
+	return ""
+}
+
+// reusableComb finds the newest comb of bee that no bee in st records, is
+// clean, and holds a worktree on the comb branch for every child and
+// external repo with a commit. It reports each comb it passes over on log.
+func reusableComb(h Host, c *Config, st *State, bee string, log io.Writer) (path, branch string, subs []string, ext map[string]ExtRepo, ok bool) {
+	combs, err := findCombs(h, c)
+	if err != nil {
+		return "", "", nil, nil, false
+	}
+	for _, cb := range combs {
+		if cb.Bee != bee || combOwner(st, cb.Dir) != "" {
+			continue
+		}
+		subs, ext, why := checkReusable(h, c, cb)
+		if why != "" {
+			fmt.Fprintf(log, "hive: not reusing comb %s: %s\n", cb.Dir, why)
+			continue
+		}
+		return cb.Dir, cb.Branch, subs, ext, true
+	}
+	return "", "", nil, nil, false
+}
+
+func checkReusable(h Host, c *Config, cb combRef) (subs []string, ext map[string]ExtRepo, why string) {
+	children, err := c.SubRepos()
+	if err != nil {
+		return nil, nil, err.Error()
+	}
+	externals, err := c.ExtRepos()
+	if err != nil {
+		return nil, nil, err.Error()
+	}
+	type part struct{ name, repo, dir string }
+	parts := []part{{"", c.Repo, cb.Dir}}
+	for _, r := range children {
+		parts = append(parts, part{r, filepath.Join(c.Repo, r), filepath.Join(cb.Dir, r)})
+	}
+	for _, name := range sortedKeys(externals) {
+		parts = append(parts, part{name, externals[name].Repo, cb.Dir + "--" + name})
+	}
+	for _, p := range parts {
+		label := p.name
+		if label == "" {
+			label = "the comb root"
+		}
+		if p.name != "" {
+			if _, err := h.Git(p.repo, "rev-parse", "--verify", "HEAD"); err != nil {
+				continue // createComb leaves such a repo out too
+			}
+			if !hasGit(p.dir) {
+				return nil, nil, "no worktree of " + p.name
+			}
+		}
+		if got, err := h.Git(p.dir, "rev-parse", "--abbrev-ref", "HEAD"); err != nil || got != cb.Branch {
+			return nil, nil, fmt.Sprintf("%s is not on branch %s", label, cb.Branch)
+		}
+		if out, err := h.Git(p.dir, "status", "--porcelain"); err != nil || out != "" {
+			return nil, nil, "uncommitted changes in " + label
+		}
+		if p.name == "" {
+			continue
+		}
+		subs = append(subs, p.name)
+		if _, isExt := externals[p.name]; isExt {
+			if ext == nil {
+				ext = map[string]ExtRepo{}
+			}
+			ext[p.name] = ExtRepo{Repo: p.repo, Dir: p.dir}
+		}
+	}
+	return subs, ext, ""
+}
+
+// combPart is one git worktree of a comb: the comb root (Name ""), a child
+// repo inside it, or a repo next to it at <comb>--<name>.
+type combPart struct {
+	Name, Owner, Dir string
+	Unmerged         []string // "<sha> <subject>" not reachable from the owner's main branch
+	Dirty            bool
+	Err              string
+}
+
+// combParts finds every git worktree a comb has on disk, whatever repos:
+// says now, and inspects each one against the main branch of its owner:
+// both its HEAD and the comb branch of the owner, which removeComb deletes.
+func combParts(h Host, c *Config, dir, branch string) []combPart {
+	parts := []combPart{{Owner: c.Repo, Dir: dir}}
+	seen := map[string]bool{}
+	children, _ := c.SubRepos()
+	if ents, err := os.ReadDir(dir); err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				children = append(children, e.Name())
+			}
+		}
+	}
+	for _, r := range children {
+		if p := filepath.Join(dir, r); !seen[r] && hasGit(p) {
+			seen[r] = true
+			parts = append(parts, combPart{Name: r, Dir: p})
+		}
+	}
+	nexts, _ := filepath.Glob(dir + "--*")
+	for _, p := range nexts {
+		if hasGit(p) {
+			parts = append(parts, combPart{Name: strings.TrimPrefix(p, dir+"--"), Dir: p})
+		}
+	}
+	sort.SliceStable(parts[1:], func(i, j int) bool { return parts[1+i].Name < parts[1+j].Name })
+	for i := range parts {
+		p := &parts[i]
+		if p.Owner == "" {
+			common, err := h.Git(p.Dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+			if err != nil {
+				p.Err = err.Error()
+				continue
+			}
+			p.Owner = common
+			if filepath.Base(common) == ".git" {
+				p.Owner = filepath.Dir(common)
+			}
+			if samePath(p.Owner, p.Dir) {
+				p.Err = "a repository of its own, not a worktree; move or remove it by hand"
+				continue
+			}
+		}
+		main, err := mainBranch(h, p.Owner)
+		if err != nil {
+			p.Err = err.Error()
+			continue
+		}
+		revs := []string{"HEAD"}
+		if _, err := h.Git(p.Owner, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+			revs = append(revs, "refs/heads/"+branch)
+		}
+		log, err := h.Git(p.Dir, append(append([]string{"log", "--format=%h %s"}, revs...), "--not", main)...)
+		if err != nil {
+			p.Err = err.Error()
+			continue
+		}
+		p.Unmerged = nonEmptyLines(log)
+		status, err := h.Git(p.Dir, "status", "--porcelain")
+		if err != nil {
+			p.Err = err.Error()
+			continue
+		}
+		p.Dirty = status != ""
+	}
+	return parts
+}
+
+// mainBranch is the ref a comb's commits must be reachable from: the local
+// main or master branch, else origin/HEAD, else the branch checked out in
+// the owning repo.
+func mainBranch(h Host, repo string) (string, error) {
+	for _, ref := range []string{"refs/heads/main", "refs/heads/master", "refs/remotes/origin/HEAD"} {
+		if _, err := h.Git(repo, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return ref, nil
+		}
+	}
+	if b, err := h.Git(repo, "symbolic-ref", "-q", "HEAD"); err == nil && b != "" {
+		return b, nil
+	}
+	return "", fmt.Errorf("%s has no main branch", repo)
+}
+
+// dirSize sums the sizes of the regular files below dir.
+func dirSize(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+func humanSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
+func partLabel(p combPart) string {
+	if p.Name == "" {
+		return "."
+	}
+	return p.Name
+}
+
+// combList prints every comb of the project: where, whose, its branch, its
+// size on disk, the commits not reachable from the main branch of each repo,
+// and whether a bee in st records it (live) or not (orphan).
+func combList(h Host, c *Config, st *State, out io.Writer) error {
+	combs, err := findCombs(h, c)
+	if err != nil {
+		return err
+	}
+	if len(combs) == 0 {
+		fmt.Fprintln(out, "no combs")
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "COMB\tBEE\tBRANCH\tSIZE\tUNMERGED\tSTATE")
+	for _, cb := range combs {
+		parts := combParts(h, c, cb.Dir, cb.Branch)
+		size := int64(0)
+		var unmerged []string
+		for _, p := range parts {
+			if p.Name == "" || !pathInside(cb.Dir, p.Dir) {
+				size += dirSize(p.Dir)
+			}
+			switch {
+			case p.Err != "":
+				unmerged = append(unmerged, partLabel(p)+":?")
+			case len(p.Unmerged) > 0:
+				unmerged = append(unmerged, fmt.Sprintf("%s:%d", partLabel(p), len(p.Unmerged)))
+			}
+		}
+		if len(unmerged) == 0 {
+			unmerged = []string{"0"}
+		}
+		state := "orphan"
+		if owner := combOwner(st, cb.Dir); owner != "" {
+			state = "live (" + owner + ")"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", cb.Dir, cb.Bee, cb.Branch, humanSize(size), strings.Join(unmerged, " "), state)
+	}
+	return tw.Flush()
+}
+
+// combGC removes every orphan comb (no bee in st records it) whose commits
+// are all reachable from the main branch of their repo, in every repo that
+// owns part of it. A comb with commits at risk is kept and they are printed;
+// a comb with uncommitted changes is kept unless force. Then, in every
+// owning repo, it prunes stale worktree records and deletes comb branches
+// (hive/<bee>-<utc>) that no worktree has checked out, no bee records, and
+// whose commits are all reachable from main.
+func combGC(h Host, c *Config, st *State, force bool, out io.Writer) error {
+	combs, err := findCombs(h, c)
+	if err != nil {
+		return err
+	}
+	var owners []string
+	addOwner := func(o string) {
+		if o == "" || !hasGit(o) {
+			return
+		}
+		for _, have := range owners {
+			if samePath(have, o) {
+				return
+			}
+		}
+		owners = append(owners, o)
+	}
+	addOwner(c.Repo)
+	if subs, ext, err := c.WorkRepos(); err == nil {
+		for _, s := range subs {
+			if e, ok := ext[s]; ok {
+				addOwner(e.Repo)
+			} else {
+				addOwner(filepath.Join(c.Repo, s))
+			}
+		}
+	}
+	removed, kept := 0, 0
+	var errs []error
+	for _, cb := range combs {
+		if owner := combOwner(st, cb.Dir); owner != "" {
+			continue
+		}
+		parts := combParts(h, c, cb.Dir, cb.Branch)
+		var risk, dirty, broken []string
+		for _, p := range parts {
+			addOwner(p.Owner)
+			switch {
+			case p.Err != "":
+				broken = append(broken, fmt.Sprintf("  %s: %s", partLabel(p), p.Err))
+			case len(p.Unmerged) > 0:
+				for _, l := range p.Unmerged {
+					risk = append(risk, fmt.Sprintf("  %s: %s", partLabel(p), l))
+				}
+			}
+			if p.Dirty {
+				dirty = append(dirty, partLabel(p))
+			}
+		}
+		switch {
+		case len(broken) > 0:
+			kept++
+			fmt.Fprintf(out, "kept comb %s: cannot check it\n%s\n", cb.Dir, strings.Join(broken, "\n"))
+			continue
+		case len(risk) > 0:
+			kept++
+			fmt.Fprintf(out, "kept comb %s: commits not reachable from main\n%s\n", cb.Dir, strings.Join(risk, "\n"))
+			continue
+		case len(dirty) > 0 && !force:
+			kept++
+			fmt.Fprintf(out, "kept comb %s: uncommitted changes in %s (--force removes them)\n", cb.Dir, strings.Join(dirty, ", "))
+			continue
+		}
+		var subs []string
+		ext := map[string]ExtRepo{}
+		for _, p := range parts[1:] {
+			subs = append(subs, p.Name)
+			ext[p.Name] = ExtRepo{Repo: p.Owner, Dir: p.Dir} // the owner git reports, whatever repos: says now
+		}
+		if err := removeComb(h, c.Repo, cb.Dir, subs, ext, true, cb.Branch); err != nil {
+			errs = append(errs, fmt.Errorf("comb %s: %w", cb.Dir, err))
+			continue
+		}
+		removed++
+		fmt.Fprintf(out, "removed comb %s (bee %s, branch %s)\n", cb.Dir, cb.Bee, cb.Branch)
+	}
+	branches := 0
+	for _, o := range owners {
+		if _, err := h.Git(o, "worktree", "prune"); err != nil {
+			errs = append(errs, fmt.Errorf("worktree prune in %s: %w", o, err))
+			continue
+		}
+		n, err := gcCombBranches(h, st, o, out)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		branches += n
+	}
+	fmt.Fprintf(out, "%d comb(s) removed, %d kept, %d leftover branch(es) deleted; pruned worktrees in %d repo(s)\n", removed, kept, branches, len(owners))
+	return errors.Join(errs...)
+}
+
+// gcCombBranches deletes the comb branches of repo that no worktree has
+// checked out and no bee in st records, when main reaches all their commits.
+func gcCombBranches(h Host, st *State, repo string, out io.Writer) (int, error) {
+	refs, err := h.Git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/hive/")
+	if err != nil {
+		return 0, fmt.Errorf("branches of %s: %w", repo, err)
+	}
+	wts, err := listWorktrees(h, repo)
+	if err != nil {
+		return 0, err
+	}
+	used := map[string]bool{}
+	for _, wt := range wts {
+		used[wt.Branch] = true
+	}
+	if st != nil {
+		for _, w := range st.Bees {
+			if w != nil && w.Branch != "" {
+				used[w.Branch] = true
+			}
+		}
+	}
+	n := 0
+	for _, b := range nonEmptyLines(refs) {
+		if used[b] || !combBranchRe.MatchString(b) {
+			continue
+		}
+		main, err := mainBranch(h, repo)
+		if err != nil {
+			return n, err
+		}
+		log, err := h.Git(repo, "log", "--format=%h %s", "refs/heads/"+b, "--not", main)
+		if err != nil {
+			return n, err
+		}
+		if lines := nonEmptyLines(log); len(lines) > 0 {
+			fmt.Fprintf(out, "kept branch %s in %s: commits not reachable from main\n  %s\n", b, repo, strings.Join(lines, "\n  "))
+			continue
+		}
+		if _, err := h.Git(repo, "branch", "-D", b); err != nil {
+			return n, err
+		}
+		n++
+		fmt.Fprintf(out, "deleted branch %s in %s\n", b, repo)
+	}
+	return n, nil
+}
+
+func cmdComb(args []string) error {
+	if len(args) == 0 || (args[0] != "list" && args[0] != "gc") {
+		return fmt.Errorf("usage: hive comb list | hive comb gc [--force]")
+	}
+	c := newCommon("comb " + args[0])
+	force := false
+	if args[0] == "gc" {
+		c.fs.BoolVar(&force, "force", false, "")
+	}
+	pos, err := c.parse(args[1:])
+	if err != nil {
+		return err
+	}
+	if len(pos) != 0 {
+		return fmt.Errorf("usage: hive comb list | hive comb gc [--force]")
+	}
+	cfg, _, err := c.load()
+	if err != nil {
+		return err
+	}
+	// Hold the state lock so no spawn or rm changes which combs are live meanwhile.
+	unlock, err := lockProject(cfg.Project)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	st, err := loadState(cfg.Project)
+	if errors.Is(err, errNotUp) {
+		if args[0] == "gc" {
+			// Without a state no comb can be told live; gc would take every comb for an orphan.
+			return fmt.Errorf("project %q has no state in %s, so live combs cannot be told from orphans; run hive comb gc where the project's state is (HIVE_STATE_DIR)", cfg.Project, projectDir(cfg.Project))
+		}
+		st, err = newState(cfg.Project), nil
+	}
+	if err != nil {
+		return err
+	}
+	if args[0] == "list" {
+		return combList(realHost{}, cfg, st, os.Stdout)
+	}
+	return combGC(realHost{}, cfg, st, force, os.Stdout)
+}

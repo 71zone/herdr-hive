@@ -24,7 +24,7 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true,
-      "description": "Child git repositories under repo that bees also work in, even when repo gitignores them (a meta-workspace). Use relative paths, or auto for every direct subdirectory that has its own .git. An absolute path (or ~/...) outside repo adds an external repo, named by its directory name (must not clash with a child). A comb gets a worktree of each child at the same relative path and of each external repo at <comb>--<name>, all on the comb branch, and a cell must end in exactly one commit in every repo it touches (unless added with hive cell add --no-commit). A child that is a git repo inside a comb but was not made with it (cloned or worktreed there by hand, or added to repos later) is checked too, from the next dispatch on."
+      "description": "Child git repositories under repo that bees also work in, even when repo gitignores them (a meta-workspace). Use relative paths, or auto for every direct subdirectory that has its own .git. An absolute path (or ~/...) outside repo adds an external repo, named by its directory name (must not clash with a child). A comb gets a worktree of each child at the same relative path and of each external repo at <comb>--<name>, all on the comb branch, and a cell must end in exactly one commit in every repo it touches (unless added with hive cell add --no-commit). A child that is a git repo inside a comb but was not made with it (cloned or worktreed there by hand, or added to repos later) is checked too, from the next dispatch on. A child that leaves repos, or whose comb worktree is removed, is dropped from each bee by the next keeper pass."
     },
     "workspace": {
       "type": "string",

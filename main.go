@@ -50,8 +50,11 @@ Bees:
   ask list               list pending and recent bee questions
   ask show ID            print the full saved screen of a bee question
   read BEE [-n N]        print a bee's recent output
-  rm BEE                 close a bee's tab and forget it (--comb also removes its comb)
+  rm BEE                 close a bee's tab and forget it (--comb also removes its comb; else the next spawn reuses it)
   down                   close every bee tab and forget the bees (combs and cells are kept)
+  comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
+  comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes),
+                         prune worktrees and delete leftover comb branches in every owning repo
 
 Cells:
   cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]
@@ -144,6 +147,8 @@ func main() {
 		err = cmdRm(args)
 	case "down":
 		err = cmdDown(args)
+	case "comb":
+		err = cmdComb(args)
 	case "cell":
 		err = cmdCell(args)
 	case "decide":
@@ -829,7 +834,7 @@ func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 		}
 		fmt.Printf("removed comb %s (branch %s removed)\n", w.Comb, w.Branch)
 	} else if w.Comb != "" {
-		fmt.Printf("kept comb %s (branch %s)\n", w.Comb, w.Branch)
+		fmt.Printf("kept comb %s (branch %s): `hive spawn %s` reuses it, `hive comb gc` removes it\n", w.Comb, w.Branch, w.Bee)
 	}
 	delete(st.Bees, w.Bee)
 	if w.Adopted {

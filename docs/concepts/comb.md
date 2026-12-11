@@ -8,6 +8,8 @@ status: stable
 sources:
   - id: spawn
     resource: ../../spawn.go
+  - id: comb
+    resource: ../../comb.go
 ---
 
 # Definition
@@ -33,4 +35,15 @@ An external repo in `repos` (an absolute or `~/` path outside `repo`) cannot liv
 
 `removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. For agy bees hive also removes the comb path from agy's trusted workspaces.
 
+# Reuse
+
+`hive rm BEE` without `--comb` keeps the comb on disk and forgets the bee. The next `hive spawn BEE` (or `hive up`) looks for the bee's kept combs, newest first, and reuses the first one that no bee in the state records, has a clean tree, and has a worktree on the comb branch for every child and external repo that has a commit. It prints `hive: reusing comb DIR (branch B)`, or `hive: not reusing comb DIR: WHY` before it makes a new comb. A [reserve](/concepts/swarm.md) bee, which starts from another bee's branch, always gets a new comb. [^comb]
+
+# List and clean up
+
+- `hive comb list` shows every comb of the project (worktrees of `repo` named `<repo>--<bee>-<UTC>` on `hive/<bee>-<UTC>`): directory, bee, branch, size on disk (comb plus external worktrees), the number of commits not reachable from the main branch per repo, and `live (BEE)` or `orphan`. A comb is live when a bee in the state records it.
+- `hive comb gc` removes each orphan comb with `removeComb`, in every repo that owns one of its worktrees (found with `git rev-parse --git-common-dir`, so a child that left `repos:` is still handled). A repo's main branch is `main`, else `master`, else `origin/HEAD`, else its checked-out branch. Both the worktree `HEAD` and the comb branch must be reachable from it; otherwise gc prints the commits at risk and keeps the comb. Uncommitted changes keep the comb unless `--force`. gc refuses to run when the project has no state file, since every comb would look orphan. A child that is a repository of its own (a clone) keeps the comb too.
+- Then gc runs `git worktree prune` in every owning repo and deletes comb branches that no worktree has checked out, no bee records, and main fully contains.
+
 [^spawn]: createComb and removeComb
+[^comb]: reusableComb, combList and combGC

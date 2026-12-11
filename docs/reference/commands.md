@@ -42,8 +42,10 @@ Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that comma
 | `ask list` | List pending and recent bee questions (`id`, `bee`, `cell`, `status`, `answered-by`, first line). |
 | `ask show ID` | Print the full saved screen and metadata of a bee question. |
 | `read BEE [-n N]` | Print the bee's recent output. |
-| `rm BEE [--comb]` | Close its tab and forget it; `--comb` removes the [comb](/concepts/comb.md). |
+| `rm BEE [--comb] [--force]` | Close its tab and forget it; `--comb` removes the [comb](/concepts/comb.md) (`--force` also when dirty). Without `--comb` it prints `kept comb DIR (branch B)` and the next `hive spawn BEE` reuses it. |
 | `down` | Close every bee tab, forget the bees, stop the keeper. |
+| `comb list` | One row per [comb](/concepts/comb.md): directory, bee, branch, size, commits not reachable from the main branch of each repo (`REPO:N`, `.` is the comb root, `?` when it cannot be read), and `live (BEE)` or `orphan`. |
+| `comb gc [--force]` | Remove every orphan comb whose commits are all reachable from main, in every owning repo (worktrees and comb branch). A comb with commits at risk is kept and they are printed; one with uncommitted changes is kept unless `--force`. Then `git worktree prune` and removal of leftover comb branches that nothing has checked out and main fully contains, in every owning repo. It refuses to run when the project has no state, since then no comb can be told live. |
 
 # Cells
 

@@ -1,0 +1,27 @@
+name: child_repo_dropped
+description: A child repo removed from repos while a cell runs is dropped from the bee once with a child_dropped event; the cell finishes on the other repos instead of blocking.
+tags: [meta-workspace, keeper, regression]
+must_not_trigger: [quota, nudge]
+config:
+  repos: [api, web, docs]
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+    config_edit:
+      repos: [api, web]
+      bees:
+        dev: {harness: omp, permissions: yolo, comb: true}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: false}
+      dev/api: {commits: 1, head: api1111, dirty: false}
+      dev/web: {commits: 0, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: "api:api1111"}
+  events: [dispatched, child_dropped, done, gate_pending]

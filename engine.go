@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -94,6 +95,9 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k.checkQueen()
 	k.checkSharedTree()
 	k.checkCancelLock()
+	for _, name := range sortedBees(st) {
+		k.dropGoneChildren(st.Bees[name])
+	}
 	for _, t := range st.Cells {
 		switch t.Status {
 		case CellTodo:
@@ -613,6 +617,53 @@ func addCombChildren(cfg *Config, w *Bee) {
 		if !contains(w.Subs, c) && hasGit(filepath.Join(w.CWD, c)) {
 			w.Subs = append(w.Subs, c)
 		}
+	}
+}
+
+// dropGoneChildren removes from w every child or external repo the keeper
+// can no longer check: one whose worktree is gone from where the bee works
+// (its parent directory is there, the repo is not), or, when hive.yaml can
+// be read, one no longer listed in repos:. The repo leaves w.Subs, w.Ext,
+// w.IdleSubHEADs and the bases of the bee's cells, so a cell does not block
+// on it and the drop is reported once. addCombChildren adds a child back
+// when it returns to repos: and the comb.
+func (k *tick) dropGoneChildren(w *Bee) {
+	if w == nil || len(w.Subs) == 0 {
+		return
+	}
+	var listed []string
+	known := false
+	if k.cfg != nil {
+		if subs, _, err := k.cfg.WorkRepos(); err == nil {
+			listed, known = subs, true
+		}
+	}
+	var keep []string
+	for _, sub := range w.Subs {
+		dir := w.SubDir(sub)
+		why := ""
+		if known && !contains(listed, sub) {
+			why = "is no longer in repos:"
+		} else if _, err := os.Stat(filepath.Dir(dir)); err == nil && !hasGit(dir) {
+			why = "worktree " + dir + " is gone"
+		}
+		if why == "" {
+			keep = append(keep, sub)
+			continue
+		}
+		delete(w.Ext, sub)
+		delete(w.IdleSubHEADs, sub)
+		for _, t := range k.st.Cells {
+			if t.Bee == w.Bee && t.Status == CellRunning {
+				delete(t.SubBases, sub)
+				delete(t.SubRemoteRefs, sub)
+			}
+		}
+		k.emit(&Cell{Bee: w.Bee}, "child_dropped", fmt.Sprintf("repo %s %s; the keeper no longer checks it for bee %s", sub, why, w.Bee))
+	}
+	w.Subs = keep
+	if len(w.Ext) == 0 {
+		w.Ext = nil
 	}
 }
 

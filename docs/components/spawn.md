@@ -17,6 +17,7 @@ sources:
 2. Pick the Herdr workspace: `workspace:` in config, else `$HERDR_WORKSPACE_ID`, else an error.
 3. Choose the working directory:
    - reuse the old [comb](/concepts/comb.md) when it still exists;
+   - with no base ref, reuse the newest kept comb of this bee that no bee records (after `hive rm BEE`), when it is clean and has a worktree on the comb branch for every child and external repo with a commit (`reusableComb` in `comb.go`); it prints which comb, or why a comb was passed over;
    - create a new one when `comb: true`;
    - otherwise use `repo` and read the child and external repos with `WorkRepos`.
 4. For `agy`, add the folder (and its realpath) to `trustedWorkspaces` in agy's settings. agy trusts exact folders only. The settings path is `$AGY_SETTINGS` or `~/.gemini/antigravity-cli/settings.json`.

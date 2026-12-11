@@ -23,6 +23,10 @@ sources:
 | `startGrace` | 45 s | idle after dispatch without ever working: treat as finished |
 | `screenLines` | 15 | lines of screen scanned for quota text |
 
+# Per-bee step
+
+Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.subs` that is no longer in `repos:` (when hive.yaml can be read) or whose directory is gone while its parent directory is there. It leaves `subs`, `ext`, `idle_sub_heads` and the bases of the bee's running cells, with one `child_dropped` event, so a cell no longer blocks on `cannot change to <comb>/<child>`. `addCombChildren` adds the child back when it returns.
+
 # Per-cell step
 
 - `todo` goes to `dispatch`; `running` goes to `check`. The rules are in [cell](/concepts/cell.md).
@@ -38,5 +42,6 @@ sources:
 | `done` | one commit, clean | yes |
 | `blocked` | cannot continue | yes, plus a desktop notice |
 | `swarm` | cells moved to a reserve | yes, plus a desktop notice |
+| `child_dropped` | a child or external repo left `repos:` or its worktree is gone | no |
 
 Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads them.

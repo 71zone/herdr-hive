@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-12
+* **Comb Lifecycle**: `hive spawn BEE` reuses the comb that `hive rm BEE` kept; added `hive comb list` and `hive comb gc [--force]` ([comb](concepts/comb.md), [commands](reference/commands.md)); the keeper drops a child repo that left `repos:` or lost its worktree with one `child_dropped` event instead of blocking the cell ([meta-workspace](concepts/meta-workspace.md), [files-on-disk](reference/files-on-disk.md)).
 * **Model Changes Apply on Reset**: hive records the model each bee's pane was started with (`launch` in state); `hive reset BEE` restarts the harness with `--model` from hive.yaml when it differs, `compact`/`keep` and `hive bee add` warn, and `hive status` marks the bee with `*` ([commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md)).
 * **Quality Gates**: `scripts/check.sh` runs the CI gates locally (gofmt, `go vet`, `go test -race`, shellcheck, `golangci-lint` when installed); CI runs the same script ([release](reference/release.md)).
 * **Transition Tables**: cell status and the bee context gate change only through one table each in `state.go`; an illegal change is refused (CLI error, or an `illegal_transition` event from the keeper). The status diagram in [cell](concepts/cell.md) and the gate table in [bee](concepts/bee.md) are generated from those tables and a test fails when they drift ([files-on-disk](reference/files-on-disk.md)).
