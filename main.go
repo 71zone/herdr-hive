@@ -638,7 +638,9 @@ func contextGateAct(h Host, st *State, name, mode string) error {
 			return err
 		}
 	}
-	w.ContextGate = ""
+	if err := w.gateTransition(""); err != nil {
+		return err
+	}
 	w.ContextGateNote = ""
 	w.RogueWarned = false
 	if w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0 {
@@ -658,7 +660,7 @@ func beeState(h Host, cfg *Config, st *State, w *Bee) string {
 	if st != nil && st.questionForBee(w.Bee) != nil {
 		return "asking"
 	}
-	if w.ContextGate == "pending" && (cfg.ContextGateEnabled() || w.ContextGateNote != "") {
+	if w.ContextGate == gatePending && (cfg.ContextGateEnabled() || w.ContextGateNote != "") {
 		return "gated"
 	}
 	return state
@@ -1111,14 +1113,12 @@ func cmdCellAdd(args []string) error {
 			}
 		}
 		t := &Cell{
-			ID:         st.NextCellID,
 			Title:      pos[0],
 			Spec:       spec,
 			Bee:        *to,
 			After:      after,
 			Allow:      allowGlobs,
 			Deny:       denyGlobs,
-			Status:     CellTodo,
 			Created:    time.Now().UTC(),
 			TimeoutMin: *timeoutMin,
 			NoCommit:   *noCommit,
@@ -1128,8 +1128,9 @@ func cmdCellAdd(args []string) error {
 			v := *verifyCmd
 			t.Verify = &v
 		}
-		st.NextCellID++
-		st.Cells = append(st.Cells, t)
+		if err := st.addCell(t); err != nil {
+			return err
+		}
 		fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)
 		return nil
 	})

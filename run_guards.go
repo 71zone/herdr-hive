@@ -36,7 +36,9 @@ func cancelCell(h Host, st *State, id int, note string) (string, error) {
 		return "", fmt.Errorf("cell #%d is already %s", id, t.Status)
 	}
 	wasRunning := t.Status == CellRunning
-	t.Status = CellCancelled
+	if err := t.transition(CellCancelled); err != nil {
+		return "", err
+	}
 	t.VerifyStatus = ""
 	t.VerifyStarted = time.Time{}
 	if note != "" {
@@ -82,17 +84,22 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 			return "", "", fmt.Errorf("cell #%d: bee %q already runs cell #%d", id, t.Bee, c.ID)
 		}
 	}
+	to := CellRunning
+	if t.Dispatched.IsZero() {
+		to = CellTodo
+	}
+	if err := t.transition(to); err != nil {
+		return "", "", err
+	}
 	was = t.Note
 	t.Note = ""
 	t.Nudges = 0
 	t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.HookWarned = false, false, false, false
 	t.LastScreen, t.LastScreenAt = "", time.Time{}
 	t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
-	if t.Dispatched.IsZero() {
-		t.Status = CellTodo
+	if to == CellTodo {
 		return t.Bee, was, nil
 	}
-	t.Status = CellRunning
 	t.Dispatched, t.GraceSince = now, now
 	t.SawWorking = status == "working"
 	captureCellRemoteRefs(h, w, t)
@@ -123,7 +130,10 @@ func doneCell(h Host, st *State, id int, commit string, now time.Time) (Event, e
 		}
 	}
 	was := t.Status
-	t.Status, t.Commit, t.Note = CellDone, strings.Join(ids, " "), "done by hand (was "+was+")"
+	if err := t.transition(CellDone); err != nil {
+		return Event{}, err
+	}
+	t.Commit, t.Note = strings.Join(ids, " "), "done by hand (was "+was+")"
 	t.VerifyStatus, t.VerifyStarted = "", time.Time{}
 	clearAskState(st, t.Bee, t, now)
 	if w, ok := st.Bees[t.Bee]; ok {
@@ -308,8 +318,11 @@ func (k *tick) checkCancelLock() {
 			continue
 		}
 		moved := rogue.String()
+		if err := w.gateTransition(gatePending); err != nil {
+			k.evs = append(k.evs, Event{Time: k.now, Type: "illegal_transition", Bee: w.Bee, Msg: err.Error()})
+			continue
+		}
 		w.RogueWarned = true
-		w.ContextGate = "pending"
 		w.ContextGateNote = "rogue_commit: " + moved
 		k.evs = append(k.evs, Event{
 			Time: k.now,

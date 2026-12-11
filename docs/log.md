@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 * **Quality Gates**: `scripts/check.sh` runs the CI gates locally (gofmt, `go vet`, `go test -race`, shellcheck, `golangci-lint` when installed); CI runs the same script ([release](reference/release.md)).
+* **Transition Tables**: cell status and the bee context gate change only through one table each in `state.go`; an illegal change is refused (CLI error, or an `illegal_transition` event from the keeper). The status diagram in [cell](concepts/cell.md) and the gate table in [bee](concepts/bee.md) are generated from those tables and a test fails when they drift ([files-on-disk](reference/files-on-disk.md)).
 
 ## 2026-12-11
 * **Child Repo Commits & Cell Done**: a comb bee's commit in a child repo that the comb was made without (added to `repos:` later, or cloned or worktreed into the comb by hand) now counts instead of "No commit was made." ([meta-workspace](concepts/meta-workspace.md)); added `hive cell add --no-commit [--report FILE]`, `hive cell done ID [--commit SHA]` and `hive cell show ID` ([commands](reference/commands.md), [cell](concepts/cell.md)); documented that a cancelled cell does not satisfy `after`; eval actions `cancel_cells` and `done_cells` ([eval](reference/eval.md)).

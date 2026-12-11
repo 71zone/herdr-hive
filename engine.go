@@ -19,7 +19,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -189,9 +189,19 @@ func doneMsg(t *Cell, sha string) string {
 }
 
 func (k *tick) block(t *Cell, why string) {
-	t.Status, t.Note = CellBlocked, why
+	if err := t.transition(CellBlocked); err != nil {
+		k.illegal(t, err)
+		return
+	}
+	t.Note = why
 	k.emit(t, "blocked", why)
 	k.h.Notify("hive: cell #"+strconv.Itoa(t.ID)+" blocked", why)
+}
+
+// illegal records a refused status change; the cell or bee keeps its old
+// status. Nothing in the keeper should cause one.
+func (k *tick) illegal(t *Cell, err error) {
+	k.emit(t, "illegal_transition", err.Error())
 }
 
 func (k *tick) dispatch(t *Cell) {
@@ -206,7 +216,7 @@ func (k *tick) dispatch(t *Cell) {
 		k.swarm(t.Bee, w.ExhaustedNote)
 		return // cells of this bee were moved or blocked; the next tick dispatches them
 	}
-	if w.ContextGate == "pending" && (k.cfg.ContextGateEnabled() || w.ContextGateNote != "") {
+	if w.ContextGate == gatePending && (k.cfg.ContextGateEnabled() || w.ContextGateNote != "") {
 		return // wait for hive compact|reset|keep
 	}
 	status, err := k.h.AgentStatus(w.Agent)
@@ -228,6 +238,10 @@ func (k *tick) dispatch(t *Cell) {
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w)); err != nil {
 		return // retry next tick
 	}
+	if err := t.transition(CellRunning); err != nil {
+		k.illegal(t, err)
+		return
+	}
 	t.SubBases = nil
 	for _, r := range w.Subs {
 		sb, _ := k.h.Git(w.SubDir(r), "rev-parse", "HEAD") // no commit yet: ""
@@ -236,7 +250,7 @@ func (k *tick) dispatch(t *Cell) {
 		}
 		t.SubBases[r] = sb
 	}
-	t.Status, t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = CellRunning, base, false, k.now, k.now, ""
+	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
 	t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned = false
@@ -383,12 +397,19 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 }
 
 func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
-	t.Status, t.Commit, t.Note = CellDone, sha, ""
+	if err := t.transition(CellDone); err != nil {
+		k.illegal(t, err)
+		return
+	}
+	t.Commit, t.Note = sha, ""
 	recordBeeIdleHEAD(k.h, w)
 	w.FinishedAt = k.now
 	k.emitDone(t, sha)
-	if k.cfg.ContextGateEnabled() && w.ContextGate != "pending" {
-		w.ContextGate = "pending"
+	if k.cfg.ContextGateEnabled() && w.ContextGate != gatePending {
+		if err := w.gateTransition(gatePending); err != nil {
+			k.illegal(t, err)
+			return
+		}
 		k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", "context gate pending after cell #"+strconv.Itoa(t.ID))
 		k.promptQueenContextGate(w, t)
 	}
@@ -479,7 +500,11 @@ func (k *tick) swarm(bee, why string) {
 			k.block(t, why+"; "+err.Error())
 			continue
 		}
-		t.From, t.Bee, t.Status, t.Nudges, t.SawWorking = bee, to, CellTodo, 0, false
+		if err := t.transition(CellTodo); err != nil {
+			k.illegal(t, err)
+			continue
+		}
+		t.From, t.Bee, t.Nudges, t.SawWorking = bee, to, 0, false
 		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
 		t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 		t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}

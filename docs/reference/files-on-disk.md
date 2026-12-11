@@ -22,7 +22,7 @@ Root: `$HIVE_STATE_DIR`, else `$XDG_STATE_HOME/hive`, else `~/.local/state/hive`
 | `<project>/state.lock` | The advisory lock file. |
 | `<project>/keeper.pid` | Pid of the live [keeper](/concepts/keeper.md). |
 | `<project>/keeper.log` | Keeper output; overwritten at each start. |
-| `<project>/events.jsonl` | One JSON event per line (`time, type, msg`, plus optional `cell, bee, from, to, duration_s, nudges`). Types: `dispatched`, `done`, `nudged`, `blocked`, `quota_hit`, `swarm`, `revive`, `gate_pending`, `gate_compact`, `gate_reset`, `gate_keep`. |
+| `<project>/events.jsonl` | One JSON event per line (`time, type, msg`, plus optional `cell, bee, from, to, duration_s, nudges`). Types: `dispatched`, `done`, `nudged`, `blocked`, `quota_hit`, `swarm`, `revive`, `gate_pending`, `gate_compact`, `gate_reset`, `gate_keep`, `illegal_transition` (the keeper refused a cell status or context gate change that is not in the transition table; the cell or bee keeps its old value). |
 | `<project>/decisions.md` | Generated list of [decisions](/concepts/forage.md). |
 | `hooks/pre-push` | The [push guard](/concepts/push-guard.md) script. |
 | `update-check.json` | Time and tag of the last update check. |

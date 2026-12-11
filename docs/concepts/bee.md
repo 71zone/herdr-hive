@@ -41,7 +41,28 @@ A bee is one coding agent that does [cells](/concepts/cell.md). It has a name (`
 
 # State kept per bee
 
-Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repos (`subs`, `ext`), start time, `adopted`, `exhausted` and an exhausted note ([state](/components/state.md)). [^state]
+Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repos (`subs`, `ext`), start time, `adopted`, `exhausted` and an exhausted note, and the context gate ([state](/components/state.md)). [^state]
+
+# Context gate
+
+After a cell finishes (with `context_gate` on) or after a `rogue_commit`, the bee's context gate is `pending` and the keeper dispatches nothing to it until `hive compact|reset|keep BEE` clears it. The gate is `""` or `pending` and changes only through one table in `state.go` (`gateTransitions`); a change not in it is refused. The table below is generated from it.
+
+<!-- BEGIN GENERATED context-gate-transitions: go test -run TestTransitionDocs -update -->
+```mermaid
+stateDiagram-v2
+  none --> none: hive compact/reset/keep on a bee with no gate
+  none --> pending: a cell finishes (gate on), rogue_commit
+  pending --> none: hive compact/reset/keep
+  pending --> pending: rogue_commit while the gate is pending
+```
+
+| From | To | Caused by |
+|---|---|---|
+| none (`""`) | none (`""`) | `hive compact\|reset\|keep` on a bee with no gate |
+| none (`""`) | `pending` | a cell finishes (gate on), rogue_commit |
+| `pending` | none (`""`) | `hive compact\|reset\|keep` |
+| `pending` | `pending` | rogue_commit while the gate is pending |
+<!-- END GENERATED context-gate-transitions -->
 
 [^spawn]: Spawn
 [^state]: Bee state

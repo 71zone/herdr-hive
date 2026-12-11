@@ -464,7 +464,11 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 		} else {
 			defaultBee := firstWorkerBee(st)
-			st.Cells = []*Cell{{ID: 1, Title: "eval cell", Bee: defaultBee, Status: CellTodo, Created: now}}
+			cell := &Cell{ID: 1, Title: "eval cell", Bee: defaultBee, Created: now}
+			if err := cell.transition(CellTodo); err != nil {
+				return err
+			}
+			st.Cells = []*Cell{cell}
 			maxID = 1
 		}
 		st.NextCellID = maxID + 1

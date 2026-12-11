@@ -26,7 +26,7 @@ type Bee struct {
 
 	Exhausted       bool              `json:"exhausted,omitempty"` // out of quota; cells go to the bee's reserve
 	ExhaustedNote   string            `json:"exhausted_note,omitempty"`
-	ContextGate     string            `json:"context_gate,omitempty"` // "" or "pending" after a cell finishes
+	ContextGate     string            `json:"context_gate,omitempty"` // "" or gatePending after a cell finishes; set only by gateTransition
 	ContextGateNote string            `json:"context_gate_note,omitempty"`
 	IdleHEAD        string            `json:"idle_head,omitempty"`
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
@@ -43,6 +43,8 @@ func (w *Bee) SubDir(sub string) string {
 	return filepath.Join(w.CWD, sub)
 }
 
+// Cell statuses. (*Cell).transition is the only production code that sets
+// Cell.Status; cellTransitions lists the edges it allows.
 const (
 	CellTodo      = "todo"
 	CellRunning   = "running"
@@ -51,13 +53,91 @@ const (
 	CellCancelled = "cancelled"
 )
 
+// cellTransitions is every allowed cell status change: from -> to -> what
+// causes it. From "" is a cell that is not in the state yet. done and
+// cancelled are final. docs/concepts/cell.md is generated from this table
+// (go test -run TestTransitionDocs -update), so keep the causes short and
+// free of ";" (they are mermaid edge labels).
+var cellTransitions = map[string]map[string]string{
+	"": {
+		CellTodo: "`hive cell add`, the eval harness adds its cell", // State.addCell
+	},
+	CellTodo: {
+		CellTodo:      "swarm to the reserve bee",                         // tick.swarm
+		CellRunning:   "keeper dispatches the cell",                       // tick.dispatch
+		CellBlocked:   "dispatch cannot read HEAD, swarm with no reserve", // tick.dispatch, tick.swarm
+		CellCancelled: "`hive cell cancel`",                               // cancelCell
+	},
+	CellRunning: {
+		CellTodo:      "swarm to the reserve bee",                                                                          // tick.swarm
+		CellDone:      "keeper verifies the commit (or a `--no-commit` cell reports done), `hive cell done`",               // tick.finishCell, doneCell
+		CellBlocked:   "3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve", // tick.block
+		CellCancelled: "`hive cell cancel`",                                                                                // cancelCell
+	},
+	CellBlocked: {
+		CellTodo:      "`hive cell resume` (never dispatched)",  // resumeCell
+		CellRunning:   "`hive cell resume` (dispatched before)", // resumeCell
+		CellDone:      "`hive cell done`",                       // doneCell
+		CellCancelled: "`hive cell cancel`",                     // cancelCell
+	},
+	CellDone:      {},
+	CellCancelled: {},
+}
+
+// gatePending is a bee's context gate after a cell finished or a rogue
+// commit: the keeper dispatches nothing to it until hive compact|reset|keep.
+const gatePending = "pending"
+
+// gateTransitions is every allowed context gate change, like
+// cellTransitions; docs/concepts/bee.md is generated from it.
+var gateTransitions = map[string]map[string]string{
+	"": {
+		"":          "`hive compact|reset|keep` on a bee with no gate", // contextGateAct
+		gatePending: "a cell finishes (gate on), rogue_commit",         // tick.finishCell, tick.checkCancelLock
+	},
+	gatePending: {
+		"":          "`hive compact|reset|keep`",              // contextGateAct
+		gatePending: "rogue_commit while the gate is pending", // tick.checkCancelLock
+	},
+}
+
+// TransitionError is a refused status change; the status stays as it was.
+type TransitionError struct {
+	What     string // "cell #3" or "bee dev"
+	Field    string // "status" or "context gate"
+	From, To string
+}
+
+func (e *TransitionError) Error() string {
+	return fmt.Sprintf("%s: illegal %s transition %q -> %q", e.What, e.Field, e.From, e.To)
+}
+
+// transition sets the cell status to to when cellTransitions allows it.
+func (c *Cell) transition(to string) error {
+	if _, ok := cellTransitions[c.Status][to]; !ok {
+		return &TransitionError{What: fmt.Sprintf("cell #%d", c.ID), Field: "status", From: c.Status, To: to}
+	}
+	c.Status = to
+	return nil
+}
+
+// gateTransition sets the bee's context gate to to when gateTransitions
+// allows it.
+func (w *Bee) gateTransition(to string) error {
+	if _, ok := gateTransitions[w.ContextGate][to]; !ok {
+		return &TransitionError{What: "bee " + w.Bee, Field: "context gate", From: w.ContextGate, To: to}
+	}
+	w.ContextGate = to
+	return nil
+}
+
 type Cell struct {
 	ID                 int                          `json:"id"`
 	Title              string                       `json:"title"`
 	Spec               string                       `json:"spec,omitempty"`
 	Bee                string                       `json:"bee"`
 	After              []int                        `json:"after,omitempty"`
-	Status             string                       `json:"status"`
+	Status             string                       `json:"status"`              // set only by transition
 	Base               string                       `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
 	SubBases           map[string]string            `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
 	Commit             string                       `json:"commit,omitempty"`    // the one commit the cell produced
@@ -283,5 +363,16 @@ func (s *State) cell(id int) *Cell {
 			return t
 		}
 	}
+	return nil
+}
+
+// addCell gives c the next cell id, makes it todo and appends it.
+func (s *State) addCell(c *Cell) error {
+	c.ID = s.NextCellID
+	if err := c.transition(CellTodo); err != nil {
+		return err
+	}
+	s.NextCellID++
+	s.Cells = append(s.Cells, c)
 	return nil
 }

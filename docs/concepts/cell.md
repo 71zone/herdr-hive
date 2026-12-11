@@ -18,25 +18,42 @@ A cell has an id, a title, an optional spec, a target bee and optional `after` d
 
 # Status
 
+Every status change goes through one table in `state.go` (`cellTransitions`). A change not in the table is refused and the cell keeps its status: a CLI command fails with `cell #N: illegal status transition "FROM" -> "TO"`, and the keeper writes an `illegal_transition` event instead. `done` and `cancelled` are final. A nudge does not change the status. The diagram and table below are generated from that table.
+
+<!-- BEGIN GENERATED cell-transitions: go test -run TestTransitionDocs -update -->
 ```mermaid
 stateDiagram-v2
-  [*] --> todo: hive cell add
-  todo --> running: keeper dispatches
-  running --> running: nudge (max 2)
-  running --> done: 1 commit, clean tree
-  running --> done: --no-commit, bee reports done
-  running --> done: hive cell done
-  blocked --> done: hive cell done
+  [*] --> todo: hive cell add, the eval harness adds its cell
+  todo --> todo: swarm to the reserve bee
+  todo --> running: keeper dispatches the cell
+  todo --> blocked: dispatch cannot read HEAD, swarm with no reserve
   todo --> cancelled: hive cell cancel
+  running --> todo: swarm to the reserve bee
+  running --> blocked: 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve
+  running --> done: keeper verifies the commit (or a --no-commit cell reports done), hive cell done
   running --> cancelled: hive cell cancel
-  blocked --> cancelled: hive cell cancel
-  running --> blocked: 3rd failure, agent gone, git error, guard, timeout
-  todo --> blocked: no usable reserve
-  blocked --> running: hive cell resume (dispatched)
   blocked --> todo: hive cell resume (never dispatched)
-  running --> todo: swarm to reserve
-  todo --> todo: swarm to reserve
+  blocked --> running: hive cell resume (dispatched before)
+  blocked --> done: hive cell done
+  blocked --> cancelled: hive cell cancel
 ```
+
+| From | To | Caused by |
+|---|---|---|
+| (new) | `todo` | `hive cell add`, the eval harness adds its cell |
+| `todo` | `todo` | swarm to the reserve bee |
+| `todo` | `running` | keeper dispatches the cell |
+| `todo` | `blocked` | dispatch cannot read HEAD, swarm with no reserve |
+| `todo` | `cancelled` | `hive cell cancel` |
+| `running` | `todo` | swarm to the reserve bee |
+| `running` | `blocked` | 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve |
+| `running` | `done` | keeper verifies the commit (or a `--no-commit` cell reports done), `hive cell done` |
+| `running` | `cancelled` | `hive cell cancel` |
+| `blocked` | `todo` | `hive cell resume` (never dispatched) |
+| `blocked` | `running` | `hive cell resume` (dispatched before) |
+| `blocked` | `done` | `hive cell done` |
+| `blocked` | `cancelled` | `hive cell cancel` |
+<!-- END GENERATED cell-transitions -->
 
 # Dispatch rules
 

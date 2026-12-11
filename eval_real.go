@@ -311,17 +311,12 @@ func runRealTrial(harness, model string, fc FixtureCase, trialNum int) RealEvalT
 			return err
 		}
 		beeCWD = w.CWD
-		t := &Cell{
-			ID:      st.NextCellID,
+		return st.addCell(&Cell{
 			Title:   fc.Name,
 			Spec:    strings.TrimSpace(fc.Spec),
 			Bee:     "evalbee",
-			Status:  CellTodo,
 			Created: time.Now().UTC(),
-		}
-		st.NextCellID++
-		st.Cells = append(st.Cells, t)
-		return nil
+		})
 	}); err != nil {
 		tr.Error = err.Error()
 		return tr

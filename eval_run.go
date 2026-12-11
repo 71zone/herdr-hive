@@ -265,16 +265,16 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 
 		var cellID int
 		if err := Mutate(loadedCfg.Project, cfgPath, false, func(st *State) error {
-			cellID = st.NextCellID
-			st.NextCellID++
-			st.Cells = append(st.Cells, &Cell{
-				ID:      cellID,
+			c := &Cell{
 				Title:   fc.Name,
 				Spec:    strings.TrimSpace(fc.Spec),
 				Bee:     "evalbee",
-				Status:  CellTodo,
 				Created: time.Now().UTC(),
-			})
+			}
+			if err := st.addCell(c); err != nil {
+				return err
+			}
+			cellID = c.ID
 			return nil
 		}); err != nil {
 			abortFrom(i, "error", err.Error())
