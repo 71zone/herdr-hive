@@ -97,6 +97,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k.checkCancelLock()
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
+		k.applyContextPolicy(st.Bees[name])
 	}
 	for _, t := range st.Cells {
 		switch t.Status {
@@ -220,8 +221,8 @@ func (k *tick) dispatch(t *Cell) {
 		k.swarm(t.Bee, w.ExhaustedNote)
 		return // cells of this bee were moved or blocked; the next tick dispatches them
 	}
-	if w.ContextGate == gatePending && (k.cfg.ContextGateEnabled() || w.ContextGateNote != "") {
-		return // wait for hive compact|reset|keep
+	if w.gated(k.cfg) {
+		return // wait for hive compact|reset|keep, or the keeper's context policy
 	}
 	status, err := k.h.AgentStatus(w.Agent)
 	if err != nil || (status != "idle" && status != "done") {
@@ -405,18 +406,71 @@ func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 		k.illegal(t, err)
 		return
 	}
-	t.Commit, t.Note = sha, ""
+	t.Commit, t.Note, t.Branch = sha, "", w.Branch
 	recordBeeIdleHEAD(k.h, w)
 	w.FinishedAt = k.now
 	k.emitDone(t, sha)
-	if k.cfg.ContextGateEnabled() && w.ContextGate != gatePending {
+	policy, from := k.contextPolicy(w, t)
+	if (k.cfg.ContextGateEnabled() || policy != "") && w.ContextGate != gatePending {
 		if err := w.gateTransition(gatePending); err != nil {
 			k.illegal(t, err)
+			return
+		}
+		if policy != "" {
+			w.ContextPolicy = policy
+			k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", fmt.Sprintf("context gate pending after cell #%d; the keeper runs %s (context policy of %s) when the bee is idle", t.ID, policy, from))
 			return
 		}
 		k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", "context gate pending after cell #"+strconv.Itoa(t.ID))
 		k.promptQueenContextGate(w, t)
 	}
+}
+
+// contextPolicy is the context action the keeper applies itself after cell
+// t: the cell's --context, else bees.<bee>.context. "" leaves the decision to
+// the queen. from names where the policy comes from.
+func (k *tick) contextPolicy(w *Bee, t *Cell) (policy, from string) {
+	if t.Context != "" {
+		return t.Context, "cell #" + strconv.Itoa(t.ID)
+	}
+	if k.cfg != nil {
+		if spec, ok := k.cfg.Bees[w.Bee]; ok && spec.Context != "" {
+			return spec.Context, "bees." + w.Bee + ".context"
+		}
+	}
+	return "", ""
+}
+
+// applyContextPolicy runs the bee's pending context policy once the bee is
+// idle: the same compact, reset or keep as the queen's command, with no
+// prompt to the queen. A gate a rogue_commit set (it has a note) still waits
+// for the queen. When the action fails the queen gets the usual prompt.
+func (k *tick) applyContextPolicy(w *Bee) {
+	if w.ContextGate != gatePending || w.ContextPolicy == "" || w.ContextGateNote != "" || beeBusy(k.st, w.Bee) {
+		return
+	}
+	if status, err := k.h.AgentStatus(w.Agent); err != nil || (status != "idle" && status != "done") {
+		return
+	}
+	mode := w.ContextPolicy
+	note, err := contextGateAct(k.h, k.cfg, k.st, w.Bee, mode)
+	if err != nil {
+		w.ContextPolicy, w.ContextGateNote = "", fmt.Sprintf("context policy %s failed: %v", mode, err)
+		k.emit(&Cell{Bee: w.Bee}, "gate_pending", fmt.Sprintf("context policy %s failed for bee %s: %v; the queen decides", mode, w.Bee, err))
+		k.tellQueen(fmt.Sprintf("[hive] context policy %s failed for bee %s (%v). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s", mode, w.Bee, err, w.Bee, w.Bee, w.Bee))
+		return
+	}
+	msg := mode + " " + w.Bee + " (context policy)"
+	if note != "" {
+		msg += ": " + note
+	}
+	k.emit(&Cell{Bee: w.Bee}, "gate_"+mode, msg)
+}
+
+// gated reports whether the keeper holds the bee's next cell for its
+// context gate: hive compact|reset|keep or a context policy clears it.
+func (w *Bee) gated(cfg *Config) bool {
+	return w.ContextGate == gatePending && (cfg.ContextGateEnabled() || w.ContextGateNote != "" || w.ContextPolicy != "")
 }
 
 func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {

@@ -35,11 +35,11 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Bee record
 
-`bee, agent, harness, pane, tab, cwd, comb, branch, subs, ext, started, adopted, launch, exhausted, exhausted_note, context_gate`. `launch` holds the `model` and `args` hive started the harness with; it is absent in state from older versions and for an adopted session, which means unknown.
+`bee, agent, harness, pane, tab, cwd, comb, branch, subs, ext, started, adopted, launch, exhausted, exhausted_note, context_gate, context_gate_note, context_policy`. `context_policy` is the `keep`, `compact` or `reset` the keeper runs itself on the pending gate. `launch` holds the `model` and `args` hive started the harness with; it is absent in state from older versions and for an adopted session, which means unknown.
 
 # Cell record
 
-`id, title, spec, bee, after, status, base, sub_bases, commit, no_commit, report, note, from, nudges, saw_working, created, dispatched, timeout_min`. Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
+`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, no_commit, report, note, from, nudges, saw_working, created, dispatched, timeout_min`. Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
 
 # Decision record
 

@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-12
+* **Context Policy & Cell UX**: a context policy (`context: keep|compact|reset` per bee in hive.yaml, `hive cell add --context` per cell) lets the keeper clear the context gate itself with no prompt to the queen ([bee](concepts/bee.md), [hive.yaml](reference/hive-yaml.md)); `hive cell add --json`; `hive cell list` notes `waiting on cancelled #N` and shows the branch of done cells; `cell add` and `cell resume` warn about a cancelled `--after` target ([commands](reference/commands.md)).
 * **Comb Lifecycle**: `hive spawn BEE` reuses the comb that `hive rm BEE` kept; added `hive comb list` and `hive comb gc [--force]` ([comb](concepts/comb.md), [commands](reference/commands.md)); the keeper drops a child repo that left `repos:` or lost its worktree with one `child_dropped` event instead of blocking the cell ([meta-workspace](concepts/meta-workspace.md), [files-on-disk](reference/files-on-disk.md)).
 * **Model Changes Apply on Reset**: hive records the model each bee's pane was started with (`launch` in state); `hive reset BEE` restarts the harness with `--model` from hive.yaml when it differs, `compact`/`keep` and `hive bee add` warn, and `hive status` marks the bee with `*` ([commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md)).
 * **Quality Gates**: `scripts/check.sh` runs the CI gates locally (gofmt, `go vet`, `go test -race`, shellcheck, `golangci-lint` when installed); CI runs the same script ([release](reference/release.md)).

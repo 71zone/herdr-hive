@@ -57,8 +57,10 @@ Bees:
                          prune worktrees and delete leftover comb branches in every owning repo
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done
+                         --context: compact, reset or keep the bee after the cell without asking the queen
+                         --json: print {"id":N,"bee":"BEE"}
   cell cancel ID [--note TEXT]
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched)
   cell done ID [--commit SHA|REPO:SHA]
@@ -486,24 +488,59 @@ func statusRepos(h Host, cfg *Config, w *Bee) (branch, dirty, last string) {
 }
 
 func printCells(st *State) {
+	branches := false
+	for _, t := range st.Cells {
+		if t.Branch != "" {
+			branches = true
+			break
+		}
+	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "CELL\tBEE\tSTATUS\tAFTER\tCOMMIT\tTITLE / NOTE")
+	head := "CELL\tBEE\tSTATUS\tAFTER\tCOMMIT\t"
+	if branches {
+		head += "BRANCH\t"
+	}
+	fmt.Fprintln(tw, head+"TITLE / NOTE")
 	for _, t := range st.Cells {
 		after := make([]string, len(t.After))
 		for i, a := range t.After {
 			after[i] = strconv.Itoa(a)
 		}
 		title := t.Title
+		var notes []string
+		if t.Status == CellTodo {
+			notes = cancelledAfter(st, t.After)
+		}
 		if t.Note != "" {
-			title += "  [" + t.Note + "]"
+			notes = append(notes, t.Note)
+		}
+		if len(notes) > 0 {
+			title += "  [" + strings.Join(notes, "; ") + "]"
 		}
 		commit := t.Commit
 		if commit == "" && t.NoCommit {
 			commit = "(no commit)"
 		}
-		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Bee, t.Status, strings.Join(after, ","), commit, title)
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t", t.ID, t.Bee, t.Status, strings.Join(after, ","), commit)
+		if branches {
+			fmt.Fprintf(tw, "%s\t", t.Branch)
+		}
+		fmt.Fprintln(tw, title)
 	}
 	tw.Flush()
+}
+
+// cancelledAfter returns "waiting on cancelled #N" for each cancelled cell
+// in after. A cancelled cell never satisfies --after, so a todo cell after
+// one never runs; cancel it and add it again without that --after.
+func cancelledAfter(st *State, after []int) []string {
+	var notes []string
+	for _, a := range after {
+		if dep := st.cell(a); dep != nil && dep.Status == CellCancelled {
+			notes = append(notes, "waiting on cancelled #"+strconv.Itoa(a))
+		}
+	}
+	return notes
 }
 
 func cmdTell(args []string) error {
@@ -691,7 +728,7 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	if err := w.gateTransition(""); err != nil {
 		return "", err
 	}
-	w.ContextGateNote = ""
+	w.ContextGateNote, w.ContextPolicy = "", ""
 	w.RogueWarned = false
 	if w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0 {
 		recordBeeIdleHEAD(h, w)
@@ -710,7 +747,7 @@ func beeState(h Host, cfg *Config, st *State, w *Bee) string {
 	if st != nil && st.questionForBee(w.Bee) != nil {
 		return "asking"
 	}
-	if w.ContextGate == gatePending && (cfg.ContextGateEnabled() || w.ContextGateNote != "") {
+	if w.gated(cfg) {
 		return "gated"
 	}
 	return state
@@ -941,15 +978,23 @@ func cmdCellResume(args []string) error {
 		return err
 	}
 	var bee, was, status string
+	var waits []string
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
 		bee, was, err = resumeCell(realHost{}, st, id, time.Now().UTC())
 		if err == nil {
-			status = st.cell(id).Status
+			t := st.cell(id)
+			status = t.Status
+			if status == CellTodo {
+				waits = cancelledAfter(st, t.After)
+			}
 		}
 		return err
 	}); err != nil {
 		return err
+	}
+	for _, w := range waits {
+		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", id, w)
 	}
 	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 		Time:   time.Now().UTC(),
@@ -1041,6 +1086,8 @@ func cellDetails(t *Cell, w *Bee) string {
 	line("status", t.Status)
 	line("after", strings.Join(after, " "))
 	line("commit", t.Commit)
+	line("branch", t.Branch)
+	line("context", t.Context)
 	if t.NoCommit {
 		line("no-commit", "yes (done when the bee reports done)")
 	}
@@ -1116,13 +1163,18 @@ func cmdCellAdd(args []string) error {
 	c.fs.Var(&after, "after", "")
 	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
 	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee reports done")
+	ctxPolicy := c.fs.String("context", "", "keep|compact|reset the bee's context after the cell, without asking the queen (overrides bees.<bee>.context)")
+	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
 	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]")
+	}
+	if *ctxPolicy != "" && !contains(contextPolicies, *ctxPolicy) {
+		return fmt.Errorf("--context %q: must be one of %v", *ctxPolicy, contextPolicies)
 	}
 	if *report != "" && !*noCommit {
 		return fmt.Errorf("--report needs --no-commit (a cell with a commit carries its result in the commit)")
@@ -1156,13 +1208,16 @@ func cmdCellAdd(args []string) error {
 		}
 		spec = strings.TrimSpace(string(b))
 	}
-	return Mutate(cfg.Project, path, false, func(st *State) error {
+	var t *Cell
+	var waits []string
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		for _, a := range after {
 			if st.cell(a) == nil {
 				return fmt.Errorf("--after %d: no such cell", a)
 			}
 		}
-		t := &Cell{
+		waits = cancelledAfter(st, after)
+		t = &Cell{
 			Title:      pos[0],
 			Spec:       spec,
 			Bee:        *to,
@@ -1173,17 +1228,32 @@ func cmdCellAdd(args []string) error {
 			TimeoutMin: *timeoutMin,
 			NoCommit:   *noCommit,
 			Report:     *report,
+			Context:    *ctxPolicy,
 		}
 		if verifySet {
 			v := *verifyCmd
 			t.Verify = &v
 		}
-		if err := st.addCell(t); err != nil {
+		return st.addCell(t)
+	}); err != nil {
+		return err
+	}
+	for _, w := range waits {
+		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", t.ID, w)
+	}
+	if *asJSON {
+		b, err := json.Marshal(struct {
+			ID  int    `json:"id"`
+			Bee string `json:"bee"`
+		}{t.ID, t.Bee})
+		if err != nil {
 			return err
 		}
-		fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)
+		fmt.Println(string(b))
 		return nil
-	})
+	}
+	fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)
+	return nil
 }
 
 func writeKeeperPID(project string, pid int) error {

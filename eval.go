@@ -73,6 +73,7 @@ type EvalCell struct {
 	DispatchedOffset string            `yaml:"dispatched_offset,omitempty"`
 	NoCommit         bool              `yaml:"no_commit,omitempty"`
 	Report           string            `yaml:"report,omitempty"`
+	Context          string            `yaml:"context,omitempty"`
 }
 
 // EvalDoneCell closes a cell by hand, like hive cell done ID --commit SHA.
@@ -978,6 +979,7 @@ func toStateCell(ec EvalCell, now time.Time) *Cell {
 		Deny:       ec.Deny,
 		NoCommit:   ec.NoCommit,
 		Report:     ec.Report,
+		Context:    ec.Context,
 		Created:    now,
 		Dispatched: dispatched,
 	}

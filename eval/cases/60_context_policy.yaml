@@ -1,0 +1,40 @@
+name: context_policy
+description: A context policy (bees.<bee>.context, overridden by a cell's --context) is applied by the keeper once the bee is idle, with no gate prompt to the queen.
+tags: [context-gate, dispatch]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true, context: compact}
+cells:
+  - {id: 1, title: first cell, bee: dev}
+  - {id: 2, title: new topic, bee: dev, context: reset}
+  - {id: 3, title: third cell, bee: dev}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: cp11111, dirty: false}
+  - tick: 4
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: working}
+  - tick: 6
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: cp22222, dirty: false}
+  - tick: 7
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: done, commit: cp11111}
+    2: {status: done, commit: cp22222}
+    3: {status: running}
+  context_gate: {dev: ""}
+  events: [dispatched, done, gate_pending, gate_compact, dispatched, done, gate_pending, gate_reset, dispatched]
+  prompts:
+    - bee: dev
+      contains: ["/compact", "/new"]

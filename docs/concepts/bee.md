@@ -45,22 +45,24 @@ Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repo
 
 # Context gate
 
-After a cell finishes (with `context_gate` on) or after a `rogue_commit`, the bee's context gate is `pending` and the keeper dispatches nothing to it until `hive compact|reset|keep BEE` clears it. The gate is `""` or `pending` and changes only through one table in `state.go` (`gateTransitions`); a change not in it is refused. The table below is generated from it.
+After a cell finishes (with `context_gate` on, or when a context policy applies) or after a `rogue_commit`, the bee's context gate is `pending` and the keeper dispatches nothing to it until `hive compact|reset|keep BEE` clears it. The gate is `""` or `pending` and changes only through one table in `state.go` (`gateTransitions`); a change not in it is refused. The table below is generated from it.
+
+A context policy decides the gate once instead of after every cell: `context: keep|compact|reset` on the bee in `hive.yaml`, or `hive cell add ... --context keep|compact|reset` on one cell (the cell's value wins). With a policy the queen gets no prompt. The keeper waits until the bee is idle or done, runs the same action as the command, and writes a `gate_compact`, `gate_reset` or `gate_keep` event. The policy applies even with `context_gate: false`. A `rogue_commit` gate still waits for the queen, and when the action fails the queen gets the usual prompt with the error. Without a policy the queen decides, as before.
 
 <!-- BEGIN GENERATED context-gate-transitions: go test -run TestTransitionDocs -update -->
 ```mermaid
 stateDiagram-v2
   none --> none: hive compact/reset/keep on a bee with no gate
-  none --> pending: a cell finishes (gate on), rogue_commit
-  pending --> none: hive compact/reset/keep
+  none --> pending: a cell finishes (gate on or a context policy), rogue_commit
+  pending --> none: hive compact/reset/keep, the keeper applies a context policy
   pending --> pending: rogue_commit while the gate is pending
 ```
 
 | From | To | Caused by |
 |---|---|---|
 | none (`""`) | none (`""`) | `hive compact\|reset\|keep` on a bee with no gate |
-| none (`""`) | `pending` | a cell finishes (gate on), rogue_commit |
-| `pending` | none (`""`) | `hive compact\|reset\|keep` |
+| none (`""`) | `pending` | a cell finishes (gate on or a context policy), rogue_commit |
+| `pending` | none (`""`) | `hive compact\|reset\|keep`, the keeper applies a context policy |
 | `pending` | `pending` | rogue_commit while the gate is pending |
 <!-- END GENERATED context-gate-transitions -->
 

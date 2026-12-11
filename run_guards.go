@@ -139,6 +139,7 @@ func doneCell(h Host, st *State, id int, commit string, now time.Time) (Event, e
 	if w, ok := st.Bees[t.Bee]; ok {
 		recordBeeIdleHEAD(h, w)
 		w.FinishedAt = now
+		t.Branch = w.Branch
 	}
 	return Event{Time: now, Type: "done", CellID: t.ID, Bee: t.Bee, Msg: doneMsg(t, t.Commit) + " (by hand)"}, nil
 }

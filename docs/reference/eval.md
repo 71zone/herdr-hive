@@ -73,7 +73,7 @@ config:
     bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
 
 cells:                        # optional initial cells (defaults to 1 todo cell)
-  - {id: 1, title: work, bee: dev}   # also: no_commit: true, report: FILE, status, after, allow, deny
+  - {id: 1, title: work, bee: dev}   # also: no_commit: true, report: FILE, context: compact, status, after, allow, deny
 
 script:
   - tick: 1

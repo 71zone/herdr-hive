@@ -29,6 +29,7 @@ type Bee struct {
 	ExhaustedNote   string            `json:"exhausted_note,omitempty"`
 	ContextGate     string            `json:"context_gate,omitempty"` // "" or gatePending after a cell finishes; set only by gateTransition
 	ContextGateNote string            `json:"context_gate_note,omitempty"`
+	ContextPolicy   string            `json:"context_policy,omitempty"` // keep|compact|reset the keeper applies itself to the pending gate; "" = the queen decides
 	IdleHEAD        string            `json:"idle_head,omitempty"`
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
@@ -93,12 +94,12 @@ const gatePending = "pending"
 // cellTransitions; docs/concepts/bee.md is generated from it.
 var gateTransitions = map[string]map[string]string{
 	"": {
-		"":          "`hive compact|reset|keep` on a bee with no gate", // contextGateAct
-		gatePending: "a cell finishes (gate on), rogue_commit",         // tick.finishCell, tick.checkCancelLock
+		"":          "`hive compact|reset|keep` on a bee with no gate",             // contextGateAct
+		gatePending: "a cell finishes (gate on or a context policy), rogue_commit", // tick.finishCell, tick.checkCancelLock
 	},
 	gatePending: {
-		"":          "`hive compact|reset|keep`",              // contextGateAct
-		gatePending: "rogue_commit while the gate is pending", // tick.checkCancelLock
+		"":          "`hive compact|reset|keep`, the keeper applies a context policy", // contextGateAct
+		gatePending: "rogue_commit while the gate is pending",                         // tick.checkCancelLock
 	},
 }
 
@@ -142,6 +143,8 @@ type Cell struct {
 	Base               string                       `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
 	SubBases           map[string]string            `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
 	Commit             string                       `json:"commit,omitempty"`    // the one commit the cell produced
+	Branch             string                       `json:"branch,omitempty"`    // the bee's comb branch when the cell finished
+	Context            string                       `json:"context,omitempty"`   // hive cell add --context: keep|compact|reset after the cell; overrides bees.<bee>.context
 	NoCommit           bool                         `json:"no_commit,omitempty"` // hive cell add --no-commit: done when the bee reports done
 	Report             string                       `json:"report,omitempty"`    // hive cell add --report: file the bee writes its report to
 	Note               string                       `json:"note,omitempty"`      // why blocked, or last nudge

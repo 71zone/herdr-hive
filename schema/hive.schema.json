@@ -60,7 +60,7 @@
     "context_gate": {
       "type": "boolean",
       "default": true,
-      "description": "Pause a bee after each finished cell until the queen runs hive compact, hive reset, or hive keep."
+      "description": "Pause a bee after each finished cell until the queen runs hive compact, hive reset, or hive keep. A bee with a context policy (bees.<bee>.context or hive cell add --context) is not paused for the queen."
     },
     "guards": {
       "type": "object",
@@ -255,6 +255,10 @@
         "verify": {
           "type": "string",
           "description": "Per-bee override for guards.verify (empty string disables verify for this bee)."
+        },
+        "context": {
+          "enum": ["keep", "compact", "reset"],
+          "description": "Context policy after each cell: the keeper runs hive keep|compact|reset itself once the bee is idle, with no prompt to the queen. Omit to have the queen decide. hive cell add --context overrides it per cell. Applies even with context_gate: false. Not allowed on the queen."
         }
       }
     }

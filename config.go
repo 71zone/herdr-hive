@@ -197,11 +197,14 @@ type BeeSpec struct {
 	Dormant     bool     `yaml:"dormant,omitempty"`
 	Reserve     string   `yaml:"reserve,omitempty"`
 	Verify      *string  `yaml:"verify,omitempty"`
+	Context     string   `yaml:"context,omitempty"` // keep | compact | reset after each cell, applied by the keeper; "" = ask the queen
 }
 
 var (
 	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	harnesses = []string{"agy", "omp"}
+	// contextPolicies are the values of bees.<bee>.context and hive cell add --context.
+	contextPolicies = []string{"keep", "compact", "reset"}
 )
 
 func LoadConfig(path string) (*Config, error) {
@@ -311,10 +314,13 @@ func (c *Config) Validate() error {
 		if r.Permissions != "yolo" && r.Permissions != "ask" {
 			add("%s.permissions: must be yolo or ask, got %q", where, r.Permissions)
 		}
+		if r.Context != "" && !contains(contextPolicies, r.Context) {
+			add("%s.context: must be one of %v, got %q", where, contextPolicies, r.Context)
+		}
 	}
 	check("queen", c.Queen)
-	if c.Queen.Comb || c.Queen.Dormant || c.Queen.Reserve != "" {
-		add("queen: comb, dormant and reserve are not allowed")
+	if c.Queen.Comb || c.Queen.Dormant || c.Queen.Reserve != "" || c.Queen.Context != "" {
+		add("queen: comb, dormant, reserve and context are not allowed")
 	}
 	names := make([]string, 0, len(c.Bees))
 	for n := range c.Bees {

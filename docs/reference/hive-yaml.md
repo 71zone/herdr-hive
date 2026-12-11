@@ -24,10 +24,10 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `repos` | no | `[auto]`, relative child repo paths, and absolute (or `~/`) paths of external repos outside `repo`. See [meta-workspace](/concepts/meta-workspace.md). |
 | `combs.root` | no | Where [combs](/concepts/comb.md) go. |
 | `combs.base` | no | Git ref a new comb starts from. |
-| `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`. |
+| `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`, `context`. |
 | `bees` | no | Map of name to bee spec. |
 | `quota` | no | Map of harness to extra out-of-quota regexes ([swarm](/concepts/swarm.md)). |
-| `context_gate` | no | Pause a bee after each finished cell until `compact`, `reset`, or `keep` (default `true`). |
+| `context_gate` | no | Pause a bee after each finished cell until `compact`, `reset`, or `keep` (default `true`). A bee's `context` policy applies even when this is `false`. |
 | `guards` | no | Contract guards checked after a bee reports done (verify, scope, commit format, size, secrets). |
 
 # Bee spec
@@ -42,6 +42,7 @@ The file sits at the project repo root. hive finds it by walking up from the cur
 | `dormant` | Do not start with `hive up`. |
 | `reserve` | Bee that takes over on quota failure. |
 | `verify` | Per-bee override for `guards.verify` (`""` disables it for this bee). |
+| `context` | `keep`, `compact` or `reset`: the keeper applies it itself after each cell once the bee is idle, with no prompt to the queen. Omit it to keep the prompt. `hive cell add --context` overrides it for one cell. See [bee](/concepts/bee.md). |
 
 # Guards
 
