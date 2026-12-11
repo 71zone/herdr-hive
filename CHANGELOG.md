@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/71zone/herdr-hive/compare/v0.10.0...v0.11.0) (2026-12-11)
+
+
+### Features
+
+* add bee add --arg and --thinking, status filter and read --plain ([518aae0](https://github.com/71zone/herdr-hive/commit/518aae06cb2f7bc7e6763100298e87a66980231a))
+
+
+### Bug Fixes
+
+* clearer cli messages, per-bee shared_tree and cancel --stop ([8e784aa](https://github.com/71zone/herdr-hive/commit/8e784aa3b8fa3b4ca931e3bf12708928b1564ed1))
+* count commits from the base branch tip and add comb sync ([f7db842](https://github.com/71zone/herdr-hive/commit/f7db8427feb1bf94223edc917b34925a92db3042))
+
 ## [0.10.0](https://github.com/71zone/herdr-hive/compare/v0.9.0...v0.10.0) (2026-12-11)
 
 
