@@ -63,7 +63,7 @@ A `todo` cell is dispatched when all of these hold:
 - the bee is in the state and not exhausted;
 - Herdr reports the bee `idle` or `done`.
 
-On dispatch the keeper records the bee's HEAD as `base` and each child repo's HEAD in `sub_bases` (empty string means no commit yet). A comb bee's child repos are every child of `repos:` that is a git repo inside the comb at that moment, however it got there (a comb worktree, or a clone or worktree added by hand, or a child added to `repos:` after the comb was made). It then sends the prompt:
+On dispatch the keeper records the bee's HEAD as `base` and each child repo's HEAD in `sub_bases` (empty string means no commit yet). A comb bee's child repos are every child of `repos:` that is a git repo inside the comb at that moment, however it got there (a comb worktree, or a clone or worktree added by hand, or a child added to `repos:` after the comb was made). When a repo of the comb is behind its main branch (work merged by other bees or the queen since, for example a cherry-pick of the bee's last commit), the keeper writes one `comb_behind` event, `<repo>: comb N commits behind main` per repo, and tells the queen; `hive comb sync BEE` moves the comb onto main ([comb](/concepts/comb.md)). It then sends the prompt:
 
 > `[hive cell #N] title` + the spec + the rules (do only this cell; one commit; message `<type>: <lowercase imperative>`; do not push; reply `done`).
 
@@ -73,12 +73,14 @@ For a `--no-commit` cell the rules say instead: this cell makes no commit, do no
 
 After the bee stops working the keeper checks the main repo and each child repo in `subs` (children found in the comb since dispatch are added, as above). A `--no-commit` cell skips this check and the contract guards and `verify`: it is `done` as soon as the bee is idle after its turn.
 
-| Commits since base | Tree | Result for that repo |
+| Cell commits since base | Tree | Result for that repo |
 |---|---|---|
 | 0 | clean | untouched, ignored |
 | 1 | clean | ok; commit recorded |
 | 0 or 2+ | dirty | problem |
 | 2+ | clean | problem (squash) |
+
+A cell commit is one since `base` that the repo's main branch (`main`, else `master`, else `origin/HEAD`), read at check time, does not reach. Commits a bee brought in from main during the cell (`git merge --ff-only main`, or a merge after the queen merged its last cell) do not count, and the contract guards diff only the cell's commit. A repo checked out on its main branch itself counts every commit since `base`. When commits from main were left out the problem text says how many (`3 commits from main are not counted`) and asks the bee to squash only its own commits; it never suggests `git reset --soft <base>`, which would fold main's commits into the cell's commit.
 
 At least one repo must be touched. A done cell stores the commit id, or `<repo>:<sha>` per touched child, for example `cms:c0ffee1`. Problem texts name the repo: `In cms: There are 2 commits ...`. [^engine]
 

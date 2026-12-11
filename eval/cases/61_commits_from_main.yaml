@@ -1,0 +1,28 @@
+name: commits_from_main
+description: Commits the bee brought in from main (a fast-forward of its comb branch) do not count; the squash nudge counts only the bee's own commits and never cites git reset --soft, and one own commit finishes the cell.
+tags: [verify, nudge, regression]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 2, from_main: 3, head: def5678, dirty: false}
+  - tick: 4
+    status: {dev: working}
+  - tick: 5
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, from_main: 3, head: abc1234, dirty: false}
+expect:
+  cells:
+    1: {status: done, commit: abc1234, nudges: 1}
+  prompts:
+    - bee: dev
+      contains: ["There are 2 commits; the cell needs exactly one (3 commits from main are not counted)"]
+  events: [dispatched, nudged, done, gate_pending]

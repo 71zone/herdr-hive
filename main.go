@@ -55,6 +55,8 @@ Bees:
   comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
   comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes),
                          prune worktrees and delete leftover comb branches in every owning repo
+  comb sync BEE          move the bee's comb branch onto main in every repo when it holds no unmerged commit
+                         (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
   cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]
@@ -409,7 +411,7 @@ func cmdStatus(args []string) error {
 	h := realHost{}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
-	var drifts []string
+	var drifts, behind []string
 	for _, name := range sortedBees(st) {
 		w := st.Bees[name]
 		state := beeState(h, cfg, st, w)
@@ -419,12 +421,15 @@ func cmdStatus(args []string) error {
 			agent += "*"
 			drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive reset %s` applies it)", w.Bee, modelName(running), modelName(configured), w.Bee))
 		}
+		if bs := combBehind(h, w); len(bs) > 0 && state != "gone" {
+			behind = append(behind, fmt.Sprintf("* %s: %s (`hive comb sync %s` moves it onto main when nothing in it is unmerged)", w.Bee, behindText(bs), w.Bee))
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", w.Bee, agent, state, branch, dirty, last)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	for _, d := range drifts {
+	for _, d := range append(drifts, behind...) {
 		fmt.Println(d)
 	}
 	if len(st.Cells) > 0 {

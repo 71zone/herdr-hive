@@ -136,12 +136,11 @@ func nonDeletedFiles(h Host, dir, base string) ([]string, error) {
 	return splitLines(out), nil
 }
 
-func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []string) (string, error) {
+func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []touchedRepo) (string, error) {
 	var problems []string
-	for _, rel := range touched {
-		dir, base := w.CWD, t.Base
+	for _, tr := range touched {
+		rel, dir, base := tr.Rel, w.CWD, tr.Base
 		if rel != "" {
-			base = t.SubBases[rel]
 			dir = w.SubDir(rel)
 		}
 		if p, err := checkScope(h, cfg, t, rel, dir, base); err != nil {

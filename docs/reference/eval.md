@@ -86,7 +86,7 @@ script:
     screens: {dev: "screen text"}
     screen_files: {dev: omp/idle.txt}   # optional: load embedded fixture from eval/screens/
     git:
-      dev: {commits: 1, head: abc1234, dirty: false}
+      dev: {commits: 1, head: abc1234, dirty: false}   # from_main: N adds N commits since base that main reaches (not counted)
 
 expect:
   cells:

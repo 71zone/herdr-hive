@@ -492,9 +492,179 @@ func gcCombBranches(h Host, st *State, repo string, out io.Writer) (int, error) 
 	return n, nil
 }
 
+// behindRepo is one repo of a comb whose main branch has commits that the
+// comb's HEAD lacks: work merged by other bees or the queen since.
+type behindRepo struct {
+	Name   string // "." for the comb root, else the child or external repo
+	Main   string // short name of the main branch
+	Behind int
+}
+
+// combBehind lists every repo of w's comb that is behind its main branch.
+// A repo checked out on its main branch, or one that cannot be read, is
+// left out.
+func combBehind(h Host, w *Bee) []behindRepo {
+	if w == nil || w.Comb == "" {
+		return nil
+	}
+	var out []behindRepo
+	for _, rel := range append([]string{""}, w.Subs...) {
+		dir, name := w.CWD, "."
+		if rel != "" {
+			dir, name = w.SubDir(rel), rel
+		}
+		main := otherMainBranch(h, dir)
+		if main == "" {
+			continue
+		}
+		if n, err := revCount(h, dir, "rev-list", "--count", "HEAD.."+main); err == nil && n > 0 {
+			out = append(out, behindRepo{Name: name, Main: shortRef(main), Behind: n})
+		}
+	}
+	return out
+}
+
+// behindText reads "<repo>: comb N commits behind <main>" for each repo.
+func behindText(bs []behindRepo) string {
+	parts := make([]string, len(bs))
+	for i, b := range bs {
+		parts[i] = fmt.Sprintf("%s: comb %s behind %s", b.Name, nCommits(b.Behind), b.Main)
+	}
+	return strings.Join(parts, "; ")
+}
+
+func nCommits(n int) string {
+	if n == 1 {
+		return "1 commit"
+	}
+	return fmt.Sprintf("%d commits", n)
+}
+
+// combSync moves the comb branch of every repo of bee's comb onto that
+// repo's main branch. It moves nothing unless every repo is on a branch, has
+// a clean tree, and holds no commit that main lacks: by patch id, so a
+// commit the queen cherry-picked to main counts as merged, and no merge
+// commit main does not reach. No cell of the bee may be running. Otherwise
+// it prints what blocks each repo and returns an error.
+func combSync(h Host, st *State, bee string, out io.Writer) error {
+	w, ok := st.Bees[bee]
+	if !ok {
+		return fmt.Errorf("no bee %q", bee)
+	}
+	if w.Comb == "" {
+		return fmt.Errorf("bee %s has no comb; it works in the project repo", bee)
+	}
+	for _, t := range st.Cells {
+		if t.Bee == bee && t.Status == CellRunning {
+			return fmt.Errorf("cell #%d of bee %s is running; sync the comb when the bee is idle", t.ID, bee)
+		}
+	}
+	type move struct {
+		name, dir, main, branch, from string
+		ahead                         int
+	}
+	var moves []move
+	var blocks []string
+	for _, rel := range append([]string{""}, w.Subs...) {
+		dir, name := w.CWD, "."
+		if rel != "" {
+			dir, name = w.SubDir(rel), rel
+		}
+		block := func(why string) { blocks = append(blocks, name+": "+why) }
+		main, err := mainBranch(h, dir)
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		cur, err := h.Git(dir, "symbolic-ref", "-q", "HEAD")
+		if err != nil || cur == "" {
+			block("HEAD is detached; check out the comb branch first")
+			continue
+		}
+		if cur == main {
+			continue // the repo works on its main branch itself
+		}
+		if status, err := h.Git(dir, "status", "--porcelain"); err != nil {
+			block(err.Error())
+			continue
+		} else if status != "" {
+			block("the working tree has uncommitted changes")
+			continue
+		}
+		cherry, err := h.Git(dir, "cherry", "-v", main, "HEAD")
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		var unmerged []string
+		for _, l := range nonEmptyLines(cherry) {
+			if rest, ok := strings.CutPrefix(l, "+ "); ok {
+				unmerged = append(unmerged, rest)
+			}
+		}
+		merges, err := h.Git(dir, "log", "--merges", "--format=%H %s", "HEAD", "--not", main)
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		unmerged = append(unmerged, nonEmptyLines(merges)...)
+		if len(unmerged) > 0 {
+			block(fmt.Sprintf("%s not on %s: %s", nCommits(len(unmerged)), shortRef(main), strings.Join(unmerged, ", ")))
+			continue
+		}
+		behind, err := revCount(h, dir, "rev-list", "--count", "HEAD.."+main)
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		ahead, err := revCount(h, dir, "rev-list", "--count", main+"..HEAD")
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		if behind == 0 && ahead == 0 {
+			continue
+		}
+		from, err := h.Git(dir, "rev-parse", "--short", "HEAD")
+		if err != nil {
+			block(err.Error())
+			continue
+		}
+		moves = append(moves, move{name: name, dir: dir, main: main, branch: shortRef(cur), from: from, ahead: ahead})
+	}
+	if len(blocks) > 0 {
+		for _, b := range blocks {
+			fmt.Fprintln(out, "blocked "+b)
+		}
+		return fmt.Errorf("the comb of %s was not synced; nothing was moved", bee)
+	}
+	if len(moves) == 0 {
+		fmt.Fprintf(out, "the comb of %s is on main in every repo\n", bee)
+		return nil
+	}
+	for _, m := range moves {
+		// Every commit of the branch is on main (by patch id): a fast-forward
+		// when the branch has no commit of its own, else drop the copies.
+		args := []string{"merge", "--ff-only", "-q", m.main}
+		if m.ahead > 0 {
+			args = []string{"reset", "--keep", m.main}
+		}
+		if _, err := h.Git(m.dir, args...); err != nil {
+			recordBeeIdleHEAD(h, w)
+			return fmt.Errorf("%s: %v", m.name, err)
+		}
+		to, _ := h.Git(m.dir, "rev-parse", "--short", "HEAD")
+		fmt.Fprintf(out, "%s: %s moved from %s to %s (%s)\n", m.name, m.branch, m.from, to, shortRef(m.main))
+	}
+	recordBeeIdleHEAD(h, w) // the keeper must not take the move for a rogue commit
+	return nil
+}
+
+const combUsage = "usage: hive comb list | hive comb gc [--force] | hive comb sync BEE"
+
 func cmdComb(args []string) error {
-	if len(args) == 0 || (args[0] != "list" && args[0] != "gc") {
-		return fmt.Errorf("usage: hive comb list | hive comb gc [--force]")
+	if len(args) == 0 || (args[0] != "list" && args[0] != "gc" && args[0] != "sync") {
+		return errors.New(combUsage)
 	}
 	c := newCommon("comb " + args[0])
 	force := false
@@ -505,8 +675,8 @@ func cmdComb(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 0 {
-		return fmt.Errorf("usage: hive comb list | hive comb gc [--force]")
+	if (args[0] == "sync") != (len(pos) == 1) || len(pos) > 1 {
+		return errors.New(combUsage)
 	}
 	cfg, _, err := c.load()
 	if err != nil {
@@ -520,17 +690,27 @@ func cmdComb(args []string) error {
 	defer unlock()
 	st, err := loadState(cfg.Project)
 	if errors.Is(err, errNotUp) {
-		if args[0] == "gc" {
+		switch args[0] {
+		case "gc":
 			// Without a state no comb can be told live; gc would take every comb for an orphan.
 			return fmt.Errorf("project %q has no state in %s, so live combs cannot be told from orphans; run hive comb gc where the project's state is (HIVE_STATE_DIR)", cfg.Project, projectDir(cfg.Project))
+		case "sync":
+			return fmt.Errorf("project %q has no state in %s, so it has no bee %q", cfg.Project, projectDir(cfg.Project), pos[0])
 		}
 		st, err = newState(cfg.Project), nil
 	}
 	if err != nil {
 		return err
 	}
-	if args[0] == "list" {
+	switch args[0] {
+	case "list":
 		return combList(realHost{}, cfg, st, os.Stdout)
+	case "sync":
+		err := combSync(realHost{}, st, pos[0], os.Stdout)
+		if serr := st.save(); serr != nil && err == nil {
+			err = serr
+		}
+		return err
 	}
 	return combGC(realHost{}, cfg, st, force, os.Stdout)
 }

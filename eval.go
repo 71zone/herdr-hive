@@ -111,6 +111,7 @@ type EvalVerify struct {
 
 type EvalGit struct {
 	Commits    int               `yaml:"commits"`
+	FromMain   int               `yaml:"from_main,omitempty"` // more commits since base that main reaches; the keeper does not count them
 	Head       string            `yaml:"head,omitempty"`
 	FullHead   string            `yaml:"full_head,omitempty"`
 	Dirty      bool              `yaml:"dirty,omitempty"`
@@ -1068,6 +1069,7 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 		if g.RemoteRefs != nil {
 			f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
 		}
+		evalFromMain(func(k, v string) { f.gitOut[k] = v }, "base111", head, g, filesOut, addedOut)
 		return
 	}
 	var dir, base string
@@ -1112,6 +1114,23 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	if g.RemoteRefs != nil {
 		f.dirOut[dir+"|for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
 	}
+	evalFromMain(func(k, v string) { f.dirOut[dir+"|"+k] = v }, base, head, g, filesOut, addedOut)
+}
+
+// evalFromMain puts g.FromMain commits from main between base and HEAD: the
+// keeper counts g.Commits and diffs the cell's commit (head^..HEAD) for the
+// contract guards.
+func evalFromMain(set func(k, v string), base, head string, g EvalGit, filesOut, addedOut string) {
+	if g.FromMain == 0 {
+		return
+	}
+	set("rev-list --count "+base+"..HEAD", strconv.Itoa(g.Commits+g.FromMain))
+	set("rev-parse --verify --quiet refs/heads/main", "main000")
+	set("rev-list --count HEAD ^refs/heads/main ^"+base, strconv.Itoa(g.Commits))
+	set("diff --name-only "+head+"^..HEAD", filesOut)
+	set("diff --name-only --diff-filter=d "+head+"^..HEAD", filesOut)
+	set("diff --name-only --diff-filter=A "+head+"^..HEAD", addedOut)
+	set("diff -U0 --no-color "+head+"^..HEAD", g.Diff)
 }
 
 func runningCellBase(st *State, bee, fallback string) string {

@@ -158,7 +158,7 @@ func (k *tick) emit(t *Cell, typ, msg string) {
 		label = fmt.Sprintf("[hive] cell #%d %s (%s)", t.ID, typ, t.Bee)
 	}
 	k.evs = append(k.evs, e)
-	if typ == "done" || typ == "blocked" || typ == "swarm" {
+	if typ == "done" || typ == "blocked" || typ == "swarm" || typ == "comb_behind" {
 		k.tellQueen(label + ": " + msg)
 	}
 }
@@ -260,6 +260,9 @@ func (k *tick) dispatch(t *Cell) {
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned = false
 	k.emit(t, "dispatched", "to "+w.Agent)
+	if bs := combBehind(k.h, w); len(bs) > 0 {
+		k.emit(t, "comb_behind", behindText(bs)+"; `hive comb sync "+w.Bee+"` moves it onto main once the bee is idle and nothing in it is unmerged")
+	}
 }
 
 func (k *tick) check(t *Cell) {
@@ -602,11 +605,17 @@ func (k *tick) reserveFor(bee string) (string, error) {
 	return to, nil
 }
 
+// touchedRepo is a repo the cell touched and the base its one commit is
+// diffed against for the contract guards.
+type touchedRepo struct {
+	Rel, Base string
+}
+
 // verifyCell checks the bee's repo and every child repo it works in. A repo
 // the cell touched (a commit or uncommitted changes) must hold exactly one
 // commit and a clean tree; at least one repo must be touched. It returns the
 // problem text ("" when fine) and the commit ids.
-func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []string, err error) {
+func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touchedRepo, err error) {
 	addCombChildren(k.cfg, w)
 	subs := append([]string(nil), w.Subs...)
 	if k.cfg != nil && w.Comb == "" {
@@ -626,30 +635,39 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []stri
 		}
 	}
 	var problems, ids []string
+	var root repoCount
 	for _, rel := range append([]string{""}, subs...) {
 		dir, base := w.CWD, t.Base
 		if rel != "" {
 			base = t.SubBases[rel] // "" if child repo was added/created after dispatch
 			dir = w.SubDir(rel)
 		}
-		commits, head, dirty, err := verify(k.h, dir, base)
+		rc, err := verify(k.h, dir, base)
 		if err != nil {
 			return "", "", nil, err
 		}
+		if rel == "" {
+			root = rc
+		}
 		switch {
-		case commits == 0 && !dirty:
-		case commits == 1 && !dirty:
+		case rc.commits == 0 && !rc.dirty:
+		case rc.commits == 1 && !rc.dirty:
+			diffBase := base
+			if rc.fromMain > 0 { // HEAD is the cell's commit, on top of the commits from main
+				diffBase = rc.head + "^"
+			}
+			head := rc.head
 			if rel != "" {
 				head = rel + ":" + head
 			}
 			ids = append(ids, head)
-			touched = append(touched, rel)
+			touched = append(touched, touchedRepo{Rel: rel, Base: diffBase})
 		default:
-			problems = append(problems, describe(rel, commits, dirty, base))
+			problems = append(problems, describe(rel, rc, base))
 		}
 	}
 	if len(problems) == 0 && len(ids) == 0 {
-		problems = append(problems, describe("", 0, false, t.Base))
+		problems = append(problems, describe("", root, t.Base))
 	}
 	return strings.Join(problems, " "), strings.Join(ids, " "), touched, nil
 }
@@ -722,49 +740,117 @@ func (k *tick) dropGoneChildren(w *Bee) {
 }
 
 // describe tells the bee what is wrong in one repo (rel "" is the main one).
-func describe(rel string, commits int, dirty bool, base string) string {
+// Commits that came from the main branch are never part of a squash hint:
+// `git reset --soft <base>` would fold them into the cell's commit.
+func describe(rel string, rc repoCount, base string) string {
 	where := ""
 	if rel != "" {
 		where = "In `" + rel + "`: "
 	}
+	fromMain := ""
+	switch {
+	case rc.fromMain == 1:
+		fromMain = "1 commit from " + rc.main + " is not counted"
+	case rc.fromMain > 1:
+		fromMain = strconv.Itoa(rc.fromMain) + " commits from " + rc.main + " are not counted"
+	}
 	var p []string
 	switch {
-	case commits == 0:
+	case rc.commits == 0 && fromMain != "":
+		p = append(p, "No commit was made; "+fromMain+".")
+	case rc.commits == 0:
 		p = append(p, "No commit was made.")
-	case commits > 1 && base == "":
-		p = append(p, "There are "+strconv.Itoa(commits)+" commits; the cell needs exactly one. Squash them into one.")
-	case commits > 1:
-		p = append(p, "There are "+strconv.Itoa(commits)+" commits; the cell needs exactly one. Squash them: `git reset --soft "+base+" && git commit`.")
+	case rc.commits > 1 && fromMain != "":
+		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one ("+fromMain+"). Squash only your own commits into one and keep the commits from "+rc.main+" as they are.")
+	case rc.commits > 1 && base == "":
+		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one. Squash them into one.")
+	case rc.commits > 1:
+		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one. Squash them: `git reset --soft "+base+" && git commit`.")
 	}
-	if dirty {
+	if rc.dirty {
 		p = append(p, "The working tree has uncommitted changes; commit them (or delete them).")
 	}
 	return where + strings.Join(p, " ")
 }
 
-// verify counts commits since base and reports a dirty tree.
-func verify(h Host, dir, base string) (commits int, head string, dirty bool, err error) {
+// repoCount is what verify finds in one repo.
+type repoCount struct {
+	commits  int    // the cell's commits: since base and not reachable from main
+	fromMain int    // commits since base that main reaches: the bee brought main in
+	main     string // the main branch, short name, when fromMain > 0
+	head     string // short HEAD
+	dirty    bool
+}
+
+// verify counts the commits since base and reports a dirty tree. When the
+// repo is not on its main branch, commits the main branch reaches at check
+// time do not count: a bee that fast-forwarded or merged main into its
+// branch did not make them.
+func verify(h Host, dir, base string) (rc repoCount, err error) {
 	rng := base + "..HEAD"
 	if base == "" { // the repo had no commit when the cell started
 		rng = "HEAD"
 		if _, err := h.Git(dir, "rev-parse", "--verify", "HEAD"); err != nil {
 			out, err := h.Git(dir, "status", "--porcelain")
-			return 0, "", out != "", err
+			return repoCount{dirty: out != ""}, err
 		}
 	}
-	n, err := h.Git(dir, "rev-list", "--count", rng)
-	if err != nil {
-		return 0, "", false, err
+	if rc.commits, err = revCount(h, dir, "rev-list", "--count", rng); err != nil {
+		return repoCount{}, err
 	}
-	if commits, err = strconv.Atoi(n); err != nil {
-		return 0, "", false, fmt.Errorf("rev-list count %q: %w", n, err)
+	if rc.commits > 0 {
+		if main := otherMainBranch(h, dir); main != "" {
+			args := []string{"rev-list", "--count", "HEAD", "^" + main}
+			if base != "" {
+				args = append(args, "^"+base)
+			}
+			own, err := revCount(h, dir, args...)
+			if err != nil {
+				return repoCount{}, err
+			}
+			rc.fromMain, rc.commits, rc.main = rc.commits-own, own, shortRef(main)
+		}
 	}
-	if head, err = h.Git(dir, "rev-parse", "--short", "HEAD"); err != nil {
-		return 0, "", false, err
+	if rc.head, err = h.Git(dir, "rev-parse", "--short", "HEAD"); err != nil {
+		return repoCount{}, err
 	}
 	st, err := h.Git(dir, "status", "--porcelain")
 	if err != nil {
-		return 0, "", false, err
+		return repoCount{}, err
 	}
-	return commits, head, st != "", nil
+	rc.dirty = st != ""
+	return rc, nil
+}
+
+func revCount(h Host, dir string, args ...string) (int, error) {
+	n, err := h.Git(dir, args...)
+	if err != nil {
+		return 0, err
+	}
+	c, err := strconv.Atoi(n)
+	if err != nil {
+		return 0, fmt.Errorf("rev-list count %q: %w", n, err)
+	}
+	return c, nil
+}
+
+// otherMainBranch is the main branch of the repo at dir (see mainBranch)
+// when dir is not checked out on it, else "".
+func otherMainBranch(h Host, dir string) string {
+	main, err := mainBranch(h, dir)
+	if err != nil {
+		return ""
+	}
+	if cur, err := h.Git(dir, "symbolic-ref", "-q", "HEAD"); err == nil && cur == main {
+		return ""
+	}
+	return main
+}
+
+// shortRef drops refs/heads/ or refs/remotes/ from ref.
+func shortRef(ref string) string {
+	if s, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return s
+	}
+	return strings.TrimPrefix(ref, "refs/remotes/")
 }

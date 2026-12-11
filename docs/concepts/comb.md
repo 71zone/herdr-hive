@@ -45,5 +45,11 @@ An external repo in `repos` (an absolute or `~/` path outside `repo`) cannot liv
 - `hive comb gc` removes each orphan comb with `removeComb`, in every repo that owns one of its worktrees (found with `git rev-parse --git-common-dir`, so a child that left `repos:` is still handled). A repo's main branch is `main`, else `master`, else `origin/HEAD`, else its checked-out branch. Both the worktree `HEAD` and the comb branch must be reachable from it; otherwise gc prints the commits at risk and keeps the comb. Uncommitted changes keep the comb unless `--force`. gc refuses to run when the project has no state file, since every comb would look orphan. A child that is a repository of its own (a clone) keeps the comb too.
 - Then gc runs `git worktree prune` in every owning repo and deletes comb branches that no worktree has checked out, no bee records, and main fully contains.
 
+# Behind main
+
+A comb branch does not follow main by itself. After the queen merges or cherry-picks a cell's commit to main, the next cell would start on the old base. The keeper writes a `comb_behind` event at dispatch and tells the queen, and `hive status` prints a line under the table, for each repo of the comb that is behind: `<repo>: comb N commits behind main` (`.` is the comb root).
+
+`hive comb sync BEE` moves the comb branch of every repo of the bee's comb onto that repo's main branch: a fast-forward, or `git reset --keep <main>` when the branch only holds commits that main already has as cherry-picks. It moves nothing, and prints `blocked <repo>: <why>` per repo, unless every repo is on a branch, has a clean tree, and holds no commit main lacks, compared by patch id (so a cherry-picked commit counts as merged; a merge commit main does not reach blocks). It refuses while a cell of the bee is running. After a move it records the new HEADs, so the cancel lock does not take the move for a rogue commit. Nothing is ever reset automatically.
+
 [^spawn]: createComb and removeComb
-[^comb]: reusableComb, combList and combGC
+[^comb]: reusableComb, combList, combGC, combBehind and combSync
