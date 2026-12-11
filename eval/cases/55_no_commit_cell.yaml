@@ -1,0 +1,25 @@
+name: no_commit_cell
+description: A --no-commit cell (audit with a report file) is done when the bee reports done, with no commit and no reminder.
+tags: [no-commit, verify]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: audit the docs, bee: dev, no_commit: true, report: audit.md}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 0, dirty: true}
+expect:
+  cells:
+    1: {status: done, nudges: 0}
+  events: [dispatched, done, gate_pending]
+  prompts:
+    - bee: dev
+      contains: ["This cell makes NO commit", "audit.md"]

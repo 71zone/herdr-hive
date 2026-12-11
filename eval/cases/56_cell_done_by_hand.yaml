@@ -1,0 +1,23 @@
+name: cell_done_by_hand
+description: hive cell done closes a blocked cell with the given commit, and the cell waiting on it with after is then dispatched.
+tags: [dispatch, dependencies, cell-done]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    b1: {harness: omp, permissions: yolo, comb: true}
+    b2: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: step one, bee: b1, status: blocked}
+  - {id: 2, title: step two, bee: b2, after: [1]}
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    done_cells:
+      - {id: 1, commit: "web:abc1234"}
+    status: {b1: idle, b2: idle}
+expect:
+  cells:
+    1: {status: done, commit: "web:abc1234", note_contains: done by hand}
+    2: {status: running, bee: b2}
+  events: [done, dispatched]

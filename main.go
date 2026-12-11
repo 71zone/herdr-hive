@@ -54,9 +54,13 @@ Bees:
   down                   close every bee tab and forget the bees (combs and cells are kept)
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]
+                         --no-commit: the cell makes no commit (audit, report); done when the bee reports done
   cell cancel ID [--note TEXT]
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched)
+  cell done ID [--commit SHA|REPO:SHA]
+                         close a running or blocked cell as done by hand; cells --after it then run
+  cell show ID           print every field of one cell
   cell list
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
@@ -479,7 +483,11 @@ func printCells(st *State) {
 		if t.Note != "" {
 			title += "  [" + t.Note + "]"
 		}
-		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Bee, t.Status, strings.Join(after, ","), t.Commit, title)
+		commit := t.Commit
+		if commit == "" && t.NoCommit {
+			commit = "(no commit)"
+		}
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Bee, t.Status, strings.Join(after, ","), commit, title)
 	}
 	tw.Flush()
 }
@@ -788,7 +796,7 @@ func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 
 func cmdCell(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: hive cell add|list|cancel|resume")
+		return fmt.Errorf("usage: hive cell add|list|show|cancel|resume|done")
 	}
 	switch args[0] {
 	case "add":
@@ -797,6 +805,10 @@ func cmdCell(args []string) error {
 		return cmdCellCancel(args[1:])
 	case "resume":
 		return cmdCellResume(args[1:])
+	case "done":
+		return cmdCellDone(args[1:])
+	case "show":
+		return cmdCellShow(args[1:])
 	case "list":
 		c := newCommon("cell list")
 		if _, err := c.parse(args[1:]); err != nil {
@@ -896,6 +908,119 @@ func cmdCellResume(args []string) error {
 	return nil
 }
 
+func cmdCellDone(args []string) error {
+	c := newCommon("cell done")
+	commit := c.fs.String("commit", "", "")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive cell done ID [--commit SHA|REPO:SHA]")
+	}
+	id, err := strconv.Atoi(pos[0])
+	if err != nil {
+		return fmt.Errorf("cell id %q: %w", pos[0], err)
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var ev Event
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		var err error
+		ev, err = doneCell(realHost{}, st, id, *commit, time.Now().UTC())
+		return err
+	}); err != nil {
+		return err
+	}
+	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{ev})
+	fmt.Printf("cell #%d done by hand (%s): %s\n", id, ev.Bee, ev.Msg)
+	return nil
+}
+
+func cmdCellShow(args []string) error {
+	c := newCommon("cell show")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive cell show ID")
+	}
+	id, err := strconv.Atoi(pos[0])
+	if err != nil {
+		return fmt.Errorf("cell id %q: %w", pos[0], err)
+	}
+	cfg, _, err := c.load()
+	if err != nil {
+		return err
+	}
+	st, err := View(cfg.Project)
+	if err != nil {
+		return err
+	}
+	t := st.cell(id)
+	if t == nil {
+		return fmt.Errorf("cell #%d: not found", id)
+	}
+	fmt.Print(cellDetails(t, st.Bees[t.Bee]))
+	return nil
+}
+
+// cellDetails renders one cell for hive cell show. A relative report path
+// is shown resolved against the bee's working directory too.
+func cellDetails(t *Cell, w *Bee) string {
+	var b strings.Builder
+	line := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(&b, "%-11s %s\n", k+":", v)
+		}
+	}
+	after := make([]string, len(t.After))
+	for i, a := range t.After {
+		after[i] = "#" + strconv.Itoa(a)
+	}
+	line("cell", "#"+strconv.Itoa(t.ID))
+	line("title", t.Title)
+	line("bee", t.Bee)
+	line("status", t.Status)
+	line("after", strings.Join(after, " "))
+	line("commit", t.Commit)
+	if t.NoCommit {
+		line("no-commit", "yes (done when the bee reports done)")
+	}
+	if t.Report != "" {
+		report := t.Report
+		if !filepath.IsAbs(report) && w != nil {
+			report += " (" + filepath.Join(w.CWD, report) + ")"
+		}
+		line("report", report)
+	}
+	line("note", t.Note)
+	line("allow", strings.Join(t.Allow, ", "))
+	line("deny", strings.Join(t.Deny, ", "))
+	if t.Verify != nil {
+		line("verify", strconv.Quote(*t.Verify))
+	}
+	if t.TimeoutMin > 0 {
+		line("timeout", strconv.Itoa(t.TimeoutMin)+" min")
+	}
+	if t.Nudges > 0 {
+		line("nudges", strconv.Itoa(t.Nudges))
+	}
+	if !t.Created.IsZero() {
+		line("created", t.Created.Format(time.RFC3339))
+	}
+	if !t.Dispatched.IsZero() {
+		line("dispatched", t.Dispatched.Format(time.RFC3339))
+	}
+	if t.Spec != "" {
+		b.WriteString("spec:\n" + t.Spec + "\n")
+	}
+	return b.String()
+}
+
 type intList []int
 
 func (l *intList) String() string { return fmt.Sprint(*l) }
@@ -936,12 +1061,17 @@ func cmdCellAdd(args []string) error {
 	var after intList
 	c.fs.Var(&after, "after", "")
 	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
+	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee reports done")
+	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]")
+	}
+	if *report != "" && !*noCommit {
+		return fmt.Errorf("--report needs --no-commit (a cell with a commit carries its result in the commit)")
 	}
 	if *timeoutMin < 0 {
 		return fmt.Errorf("--timeout %d: must be >= 0 (0 = guards.cell_timeout_min)", *timeoutMin)
@@ -989,6 +1119,8 @@ func cmdCellAdd(args []string) error {
 			Status:     CellTodo,
 			Created:    time.Now().UTC(),
 			TimeoutMin: *timeoutMin,
+			NoCommit:   *noCommit,
+			Report:     *report,
 		}
 		if verifySet {
 			v := *verifyCmd

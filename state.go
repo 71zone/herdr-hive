@@ -61,6 +61,8 @@ type Cell struct {
 	Base               string                       `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
 	SubBases           map[string]string            `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
 	Commit             string                       `json:"commit,omitempty"`    // the one commit the cell produced
+	NoCommit           bool                         `json:"no_commit,omitempty"` // hive cell add --no-commit: done when the bee reports done
+	Report             string                       `json:"report,omitempty"`    // hive cell add --report: file the bee writes its report to
 	Note               string                       `json:"note,omitempty"`      // why blocked, or last nudge
 	From               string                       `json:"from,omitempty"`      // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`

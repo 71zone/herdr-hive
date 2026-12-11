@@ -73,7 +73,7 @@ config:
     bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
 
 cells:                        # optional initial cells (defaults to 1 todo cell)
-  - {id: 1, title: work, bee: dev}
+  - {id: 1, title: work, bee: dev}   # also: no_commit: true, report: FILE, status, after, allow, deny
 
 script:
   - tick: 1
@@ -101,6 +101,8 @@ Optional per-tick script actions:
 * `context_gate`: runs `compact`, `reset`, or `keep` on a bee before the tick.
 * `restart_keeper: true`: rebuilds the `keeper` from saved `state.json` and `hive.yaml` before the tick.
 * `add_cells`: appends new cells to state before the tick.
+* `cancel_cells: [ID]`: runs `hive cell cancel ID` before the tick.
+* `done_cells: [{id: ID, commit: SHA}]`: runs `hive cell done ID --commit SHA` before the tick.
 
 # Screen fixtures
 

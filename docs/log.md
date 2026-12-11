@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-11
+* **Child Repo Commits & Cell Done**: a comb bee's commit in a child repo that the comb was made without (added to `repos:` later, or cloned or worktreed into the comb by hand) now counts instead of "No commit was made." ([meta-workspace](concepts/meta-workspace.md)); added `hive cell add --no-commit [--report FILE]`, `hive cell done ID [--commit SHA]` and `hive cell show ID` ([commands](reference/commands.md), [cell](concepts/cell.md)); documented that a cancelled cell does not satisfy `after`; eval actions `cancel_cells` and `done_cells` ([eval](reference/eval.md)).
+
 ## 2026-12-10
 * **CLI Polish & External Repos**: `hive decide` reports every flag problem in one error; `hive COMMAND --help` and `hive help COMMAND` print usage and exit 0 ([commands](reference/commands.md)); `hive status` shows the newest commit across a bee's repos, labelled by repo, and reads the main repo for the queen row; `repos:` accepts external repo paths with comb worktrees at `<comb>--<name>` ([meta-workspace](concepts/meta-workspace.md), [comb](concepts/comb.md)).
 * **Cell Resume & Timeout**: Added `hive cell resume ID` and `hive cell add --timeout MIN` in [commands](reference/commands.md); `guards.cell_timeout_min` no longer blocks a `working` bee, only a stalled or idle one past the limit ([hive.yaml](reference/hive-yaml.md), [cell](concepts/cell.md)).

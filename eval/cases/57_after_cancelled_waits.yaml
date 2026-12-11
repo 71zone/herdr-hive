@@ -1,0 +1,22 @@
+name: after_cancelled_waits
+description: A cancelled cell does not satisfy after; the cell waiting on it stays todo until the queen cancels it or marks the first cell done.
+tags: [dispatch, dependencies]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    b1: {harness: omp, permissions: yolo, comb: true}
+    b2: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: step one, bee: b1, status: blocked}
+  - {id: 2, title: step two, bee: b2, after: [1]}
+script:
+  - tick: 1
+    cancel_cells: [1]
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: idle, b2: idle}
+expect:
+  cells:
+    1: {status: cancelled}
+    2: {status: todo}
+  events: [cancelled]

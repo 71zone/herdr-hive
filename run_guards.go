@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -96,6 +97,40 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 	t.SawWorking = status == "working"
 	captureCellRemoteRefs(h, w, t)
 	return t.Bee, was, nil
+}
+
+// commitRefRe is one commit id of a cell: a short or full sha, optionally
+// prefixed by its child or external repo name ("web:abc1234").
+var commitRefRe = regexp.MustCompile(`^([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*:)?[0-9a-fA-F]{4,40}$`)
+
+// doneCell closes a running or blocked cell as done by hand (hive cell done),
+// recording commit ("" for none: space-separated sha or repo:sha ids). Cells
+// that wait on it with --after are dispatched on the next tick, as after a
+// normal finish. The bee's HEADs are recorded so later commits count as
+// rogue. It returns the done event.
+func doneCell(h Host, st *State, id int, commit string, now time.Time) (Event, error) {
+	t := st.cell(id)
+	if t == nil {
+		return Event{}, fmt.Errorf("cell #%d: not found", id)
+	}
+	if t.Status != CellRunning && t.Status != CellBlocked {
+		return Event{}, fmt.Errorf("cell #%d is %s; only a running or blocked cell can be marked done", id, t.Status)
+	}
+	ids := strings.Fields(commit)
+	for _, c := range ids {
+		if !commitRefRe.MatchString(c) {
+			return Event{}, fmt.Errorf("--commit %q: want SHA or REPO:SHA (hex, 4 to 40 digits)", c)
+		}
+	}
+	was := t.Status
+	t.Status, t.Commit, t.Note = CellDone, strings.Join(ids, " "), "done by hand (was "+was+")"
+	t.VerifyStatus, t.VerifyStarted = "", time.Time{}
+	clearAskState(st, t.Bee, t, now)
+	if w, ok := st.Bees[t.Bee]; ok {
+		recordBeeIdleHEAD(h, w)
+		w.FinishedAt = now
+	}
+	return Event{Time: now, Type: "done", CellID: t.ID, Bee: t.Bee, Msg: doneMsg(t, t.Commit) + " (by hand)"}, nil
 }
 
 // recordBeeIdleHEAD snapshots the bee's HEAD (and child repo HEADs) when it

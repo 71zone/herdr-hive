@@ -49,9 +49,11 @@ Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that comma
 
 | Command | Effect |
 |---|---|
-| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN]` | Queue a [cell](/concepts/cell.md). `--timeout` sets this cell's limit in minutes (`0` = `guards.cell_timeout_min`). `--verify` runs in the bee's comb root (or the repo root for comb-less bees); relative paths resolve against it. |
+| `cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]]` | Queue a [cell](/concepts/cell.md). `--timeout` sets this cell's limit in minutes (`0` = `guards.cell_timeout_min`). `--verify` runs in the bee's comb root (or the repo root for comb-less bees); relative paths resolve against it. `--no-commit` makes a cell that leaves no commit (read-only audit, report): the bee is told not to commit, and the cell is `done` when the bee reports done, with no commit check, contract guard or `verify`. `--report FILE` (needs `--no-commit`) tells the bee where to write its report; it is recorded on the cell and shown by `cell show`. |
 | `cell cancel ID [--note TEXT]` | Cancel a queued, running, or blocked cell (records `HEAD` on running cells for the comb-only cancel lock). |
 | `cell resume ID` | Unblock a blocked cell: back to `running` on its bee (or `todo` if it was never dispatched). Clears the block note, restarts the timeout clock, resets the stall, busy, hook and nudge state, and takes a new push snapshot, so the same cause does not block it again at once. Refuses when the cell is not blocked, or its bee is gone, dead, exhausted, or runs another cell. Writes a `resumed` event. |
+| `cell done ID [--commit SHA\|REPO:SHA]` | Close a running or blocked cell as `done` by hand, recording the commit ids given (several: quote them, space-separated, e.g. `"c0ffee1 web:abc1234"`). Cells waiting on it with `--after` run on the next tick. Writes a `done` event. A `cancelled` cell never satisfies `--after`; close it with `cell done` instead of `cell cancel` when its dependents should run. |
+| `cell show ID` | Print every field of one cell, including `--no-commit` and the report path (resolved against the bee's working directory). |
 | `cell list` | List cells. |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |

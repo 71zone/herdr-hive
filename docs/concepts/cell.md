@@ -14,7 +14,7 @@ sources:
 
 # Definition
 
-A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. [^engine]
+A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. A cell added with `--no-commit` (a read-only audit, a report) is the exception: it makes no commit and is done when the bee reports done. [^engine]
 
 # Status
 
@@ -24,6 +24,12 @@ stateDiagram-v2
   todo --> running: keeper dispatches
   running --> running: nudge (max 2)
   running --> done: 1 commit, clean tree
+  running --> done: --no-commit, bee reports done
+  running --> done: hive cell done
+  blocked --> done: hive cell done
+  todo --> cancelled: hive cell cancel
+  running --> cancelled: hive cell cancel
+  blocked --> cancelled: hive cell cancel
   running --> blocked: 3rd failure, agent gone, git error, guard, timeout
   todo --> blocked: no usable reserve
   blocked --> running: hive cell resume (dispatched)
@@ -35,18 +41,20 @@ stateDiagram-v2
 # Dispatch rules
 
 A `todo` cell is dispatched when all of these hold:
-- every `after` cell is `done`;
+- every `after` cell is `done` (a `cancelled` cell does not count: a cell that waits on it stays `todo` until you cancel it too, or close the first cell with `hive cell done ID`);
 - its bee has no other `running` cell;
 - the bee is in the state and not exhausted;
 - Herdr reports the bee `idle` or `done`.
 
-On dispatch the keeper records the bee's HEAD as `base` and each child repo's HEAD in `sub_bases` (empty string means no commit yet). It then sends the prompt:
+On dispatch the keeper records the bee's HEAD as `base` and each child repo's HEAD in `sub_bases` (empty string means no commit yet). A comb bee's child repos are every child of `repos:` that is a git repo inside the comb at that moment, however it got there (a comb worktree, or a clone or worktree added by hand, or a child added to `repos:` after the comb was made). It then sends the prompt:
 
 > `[hive cell #N] title` + the spec + the rules (do only this cell; one commit; message `<type>: <lowercase imperative>`; do not push; reply `done`).
 
+For a `--no-commit` cell the rules say instead: this cell makes no commit, do not commit, do not push, and (with `--report FILE`) write the report to `FILE`, relative to the bee's working directory. Put the report outside the repo, or in a gitignored path: a report left in the comb makes its tree dirty for the bee's next cell.
+
 # Verification
 
-After the bee stops working the keeper checks the main repo and each child repo in `subs`:
+After the bee stops working the keeper checks the main repo and each child repo in `subs` (children found in the comb since dispatch are added, as above). A `--no-commit` cell skips this check and the contract guards and `verify`: it is `done` as soon as the bee is idle after its turn.
 
 | Commits since base | Tree | Result for that repo |
 |---|---|---|
@@ -64,6 +72,7 @@ At least one repo must be touched. A done cell stores the commit id, or `<repo>:
 - On a problem the keeper sends `[hive] <problem> Fix that now, then reply done.` and counts a nudge. After 2 nudges the next failure blocks the cell.
 - Cell timeout: `guards.cell_timeout_min` (default 30), or `hive cell add --timeout MIN` for one cell. At 80% the queen gets one notice. Past the limit the keeper does not block a bee that reads `working`; it blocks the cell only when the stall guard has fired or the bee is idle without a good commit (no nudge then). A finished cell past the limit is still verified and marked `done`.
 - `hive cell resume ID` undoes a block: the note clears, the timeout clock restarts, the stall, busy, hook and nudge state resets, and the push snapshot is taken again. It refuses a cell that is not blocked, or whose bee is gone, dead, exhausted, or runs another cell.
+- `hive cell done ID [--commit SHA|REPO:SHA]` closes a running or blocked cell as `done` by hand and records the commit ids you give (several ids: quote them, space-separated). Its note reads `done by hand (was <status>)`, the bee's HEADs are recorded for the cancel lock, and a `done` event is written. Cells that wait on it with `after` are dispatched on the next tick, as after a normal finish. No context gate is set.
 
 # Fields
 

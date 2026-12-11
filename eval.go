@@ -71,6 +71,14 @@ type EvalCell struct {
 	Allow            []string          `yaml:"allow,omitempty"`
 	Deny             []string          `yaml:"deny,omitempty"`
 	DispatchedOffset string            `yaml:"dispatched_offset,omitempty"`
+	NoCommit         bool              `yaml:"no_commit,omitempty"`
+	Report           string            `yaml:"report,omitempty"`
+}
+
+// EvalDoneCell closes a cell by hand, like hive cell done ID --commit SHA.
+type EvalDoneCell struct {
+	ID     int    `yaml:"id"`
+	Commit string `yaml:"commit,omitempty"`
 }
 
 type EvalStep struct {
@@ -87,6 +95,7 @@ type EvalStep struct {
 	RestartKeeper bool                `yaml:"restart_keeper,omitempty"`
 	AddCells      []EvalCell            `yaml:"add_cells,omitempty"`
 	CancelCells   []int                 `yaml:"cancel_cells,omitempty"`
+	DoneCells     []EvalDoneCell        `yaml:"done_cells,omitempty"`
 	DropGuard     []string              `yaml:"drop_guard,omitempty"`
 	Verify        map[string]EvalVerify `yaml:"verify,omitempty"`
 	StayBlocked   map[string]bool       `yaml:"stay_blocked,omitempty"`
@@ -555,6 +564,23 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 		}
 
+		if len(step.DoneCells) > 0 {
+			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
+				for _, dc := range step.DoneCells {
+					ev, err := doneCell(h, st, dc.ID, dc.Commit, now)
+					if err != nil {
+						return err
+					}
+					if err := appendEvents(eventsPath, []Event{ev}); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return fail("tick %d: done_cells: %v", tickNum, err)
+			}
+		}
+
 		if len(step.CancelCells) > 0 {
 			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
 				for _, id := range step.CancelCells {
@@ -928,6 +954,8 @@ func toStateCell(ec EvalCell, now time.Time) *Cell {
 		Verify:     ec.Verify,
 		Allow:      ec.Allow,
 		Deny:       ec.Deny,
+		NoCommit:   ec.NoCommit,
+		Report:     ec.Report,
 		Created:    now,
 		Dispatched: dispatched,
 	}

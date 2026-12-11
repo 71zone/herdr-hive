@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +42,14 @@ func cellPrompt(t *Cell, w *Bee) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nRules: do only this cell. When finished, leave the working tree clean with exactly ONE new git commit (message `<type>: <lowercase imperative>`). Do not push. Then reply `done`.")
+	switch {
+	case t.NoCommit && t.Report != "":
+		fmt.Fprintf(&b, "\nRules: do only this cell. This cell makes NO commit: do not commit and do not push. Write your report to `%s` (a relative path is relative to your working directory). Then reply `done`.", t.Report)
+	case t.NoCommit:
+		b.WriteString("\nRules: do only this cell. This cell makes NO commit: do not commit and do not push. Then reply `done`.")
+	default:
+		b.WriteString("\nRules: do only this cell. When finished, leave the working tree clean with exactly ONE new git commit (message `<type>: <lowercase imperative>`). Do not push. Then reply `done`.")
+	}
 	return b.String()
 }
 
@@ -158,7 +166,7 @@ func (k *tick) emitDone(t *Cell, sha string) {
 		CellID: t.ID,
 		Bee:    t.Bee,
 		Nudges: &nudges,
-		Msg:    sha + " " + t.Title,
+		Msg:    doneMsg(t, sha),
 	}
 	if !t.Dispatched.IsZero() {
 		d := math.Round(k.now.Sub(t.Dispatched).Seconds()*1000) / 1000
@@ -170,6 +178,14 @@ func (k *tick) emitDone(t *Cell, sha string) {
 	k.evs = append(k.evs, e)
 	label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
 	k.tellQueen(label + ": " + e.Msg)
+}
+
+// doneMsg is the text of a done event: the commit ids, then the title.
+func doneMsg(t *Cell, sha string) string {
+	if sha == "" {
+		return t.Title + " (no commit)"
+	}
+	return sha + " " + t.Title
 }
 
 func (k *tick) block(t *Cell, why string) {
@@ -206,6 +222,8 @@ func (k *tick) dispatch(t *Cell) {
 		if subs, ext, err := k.cfg.WorkRepos(); err == nil {
 			w.Subs, w.Ext = subs, ext
 		}
+	} else {
+		addCombChildren(k.cfg, w)
 	}
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w)); err != nil {
 		return // retry next tick
@@ -280,6 +298,10 @@ func (k *tick) check(t *Cell) {
 	}
 	if !t.SawWorking && k.now.Sub(graceFrom) < startGrace {
 		return // the prompt may not have started a turn yet
+	}
+	if t.NoCommit {
+		k.finishCell(w, t, "") // the bee reported done; nothing to count
+		return
 	}
 	problem, sha, touched, err := k.verifyCell(w, t)
 	if err != nil {
@@ -502,6 +524,7 @@ func (k *tick) reserveFor(bee string) (string, error) {
 // commit and a clean tree; at least one repo must be touched. It returns the
 // problem text ("" when fine) and the commit ids.
 func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []string, err error) {
+	addCombChildren(k.cfg, w)
 	subs := append([]string(nil), w.Subs...)
 	if k.cfg != nil && w.Comb == "" {
 		if cfgSubs, ext, err := k.cfg.WorkRepos(); err == nil {
@@ -546,6 +569,26 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []stri
 		problems = append(problems, describe("", 0, false, t.Base))
 	}
 	return strings.Join(problems, " "), strings.Join(ids, " "), touched, nil
+}
+
+// addCombChildren adds to w.Subs every child repo of repos: that is now a
+// git repo inside the bee's comb but is not in w.Subs yet: one the comb was
+// made without (added to repos: later, or a repo without a commit then), or
+// one put there by hand (a clone or a worktree). Its commits then count
+// like those of any other child repo.
+func addCombChildren(cfg *Config, w *Bee) {
+	if cfg == nil || w.Comb == "" {
+		return
+	}
+	children, err := cfg.SubRepos()
+	if err != nil {
+		return
+	}
+	for _, c := range children {
+		if !contains(w.Subs, c) && hasGit(filepath.Join(w.CWD, c)) {
+			w.Subs = append(w.Subs, c)
+		}
+	}
 }
 
 // describe tells the bee what is wrong in one repo (rel "" is the main one).
