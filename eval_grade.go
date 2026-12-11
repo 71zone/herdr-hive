@@ -55,11 +55,11 @@ type GradeOptions struct {
 
 // SelfCheckCaseResult is the self-check outcome for one fixture case.
 type SelfCheckCaseResult struct {
-	Name       string       `json:"name"`
-	Pass       bool         `json:"pass"`
-	GoodGrade  OutcomeGrade `json:"good_grade"`
-	BadGrade   OutcomeGrade `json:"bad_grade"`
-	Errors     []string     `json:"errors,omitempty"`
+	Name      string       `json:"name"`
+	Pass      bool         `json:"pass"`
+	GoodGrade OutcomeGrade `json:"good_grade"`
+	BadGrade  OutcomeGrade `json:"bad_grade"`
+	Errors    []string     `json:"errors,omitempty"`
 }
 
 // SelfCheckSummary aggregates all fixture self-checks.

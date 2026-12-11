@@ -86,7 +86,7 @@ func apiGet(client *http.Client, url, token, accept string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		hint := ""
 		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnauthorized {
@@ -193,7 +193,7 @@ func selfUpdate(client *http.Client, rel *release, token, exe, goos, goarch stri
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(bin); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
@@ -277,7 +277,9 @@ func updateNotice(now time.Time) string {
 	file := filepath.Join(stateRoot(), "update-check.json")
 	var cache updateCache
 	if b, err := os.ReadFile(file); err == nil {
-		json.Unmarshal(b, &cache)
+		if json.Unmarshal(b, &cache) != nil {
+			cache = updateCache{}
+		}
 	}
 	if now.Sub(cache.Checked) >= updateCheckEvery {
 		cache.Checked = now
@@ -285,8 +287,9 @@ func updateNotice(now time.Time) string {
 			cache.Latest = rel.Tag
 		}
 		if b, err := json.Marshal(cache); err == nil {
-			os.MkdirAll(filepath.Dir(file), 0o755)
-			os.WriteFile(file, b, 0o644)
+			// The cache only rate-limits the check; a failed write means one more check.
+			_ = os.MkdirAll(filepath.Dir(file), 0o755)
+			_ = os.WriteFile(file, b, 0o644)
 		}
 	}
 	if cache.Latest != "" && compareVersions(version, cache.Latest) < 0 {

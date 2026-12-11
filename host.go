@@ -98,7 +98,7 @@ func (realHost) Git(dir string, args ...string) (string, error) {
 
 func (realHost) Notify(title, msg string) {
 	script := "display notification " + strconv.Quote(msg) + " with title " + strconv.Quote(title)
-	exec.Command("osascript", "-e", script).Run()
+	_ = exec.Command("osascript", "-e", script).Run() // best effort
 }
 
 func (realHost) Daemon(argv, env []string, logPath string) error {
@@ -106,7 +106,7 @@ func (realHost) Daemon(argv, env []string, logPath string) error {
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }() // the daemon keeps its own descriptor
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = log, log

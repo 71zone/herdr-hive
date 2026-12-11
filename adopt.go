@@ -184,7 +184,7 @@ func cmdBee(args []string) error {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy ...")
+		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [flags]")
 	}
 	path, err := c.configPath()
 	if err != nil {

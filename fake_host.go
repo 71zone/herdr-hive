@@ -10,25 +10,25 @@ import (
 type prompt struct{ agent, text string }
 
 type fakeHost struct {
-	status    map[string]string // agent -> herdr status; absent = gone
-	prompts   []prompt
-	sentKeys  []string
-	sendKeyFn func(name string, keys ...string) error
-	gitOut    map[string]string // joined args -> output
-	gitCalls  []string
-	dirOut    map[string]string // "dir|git args" -> output, wins over gitOut
-	dirCalls  []string          // "dir: git args"
-	startFail int               // AgentStart fails this many times first
-	startArgs []string
-	tabEnv    []string
-	tabs      int
-	closed    []string
-	promptErr error
-	notes     []string
-	ran       []string
-	daemons   []string
-	screens   map[string]string     // agent -> visible screen text
-	readErrs  map[string][]error    // agent -> queued errors for next AgentRead calls
+	status      map[string]string // agent -> herdr status; absent = gone
+	prompts     []prompt
+	sentKeys    []string
+	sendKeyFn   func(name string, keys ...string) error
+	gitOut      map[string]string // joined args -> output
+	gitCalls    []string
+	dirOut      map[string]string // "dir|git args" -> output, wins over gitOut
+	dirCalls    []string          // "dir: git args"
+	startFail   int               // AgentStart fails this many times first
+	startArgs   []string
+	tabEnv      []string
+	tabs        int
+	closed      []string
+	promptErr   error
+	notes       []string
+	ran         []string
+	daemons     []string
+	screens     map[string]string     // agent -> visible screen text
+	readErrs    map[string][]error    // agent -> queued errors for next AgentRead calls
 	infos       map[string]*agentInfo // pane id or name -> info
 	renames     []string
 	verifyRes   map[string]fakeVerifyResult // key: "dir|cmd" or cmd

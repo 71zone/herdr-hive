@@ -17,13 +17,13 @@ import (
 
 // Config is the on-disk hive.yaml. Keep in sync with schema/hive.schema.json.
 type Config struct {
-	Version   int                 `yaml:"version"`
-	Project   string              `yaml:"project"`
-	Repo      string              `yaml:"repo"`
-	Workspace string              `yaml:"workspace,omitempty"`
-	Repos     []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored; absolute or ~/ paths are external repos
-	Combs     Combs               `yaml:"combs,omitempty"`
-	Queen     BeeSpec             `yaml:"queen"`
+	Version     int                 `yaml:"version"`
+	Project     string              `yaml:"project"`
+	Repo        string              `yaml:"repo"`
+	Workspace   string              `yaml:"workspace,omitempty"`
+	Repos       []string            `yaml:"repos,omitempty"` // child repos under repo (relative paths, or "auto"), also when gitignored; absolute or ~/ paths are external repos
+	Combs       Combs               `yaml:"combs,omitempty"`
+	Queen       BeeSpec             `yaml:"queen"`
 	Bees        map[string]BeeSpec  `yaml:"bees,omitempty"`
 	Quota       map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
 	ContextGate *bool               `yaml:"context_gate,omitempty"`
@@ -31,12 +31,12 @@ type Config struct {
 }
 
 const (
-	defaultVerifyTimeoutS = 300
-	defaultCommitFormat   = `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]`
-	defaultMaxFileMB      = 5.0
-	defaultCellTimeoutMin = 30
-	defaultStallMin       = 10
-	defaultQuietS         = 30
+	defaultVerifyTimeoutS       = 300
+	defaultCommitFormat         = `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]`
+	defaultMaxFileMB            = 5.0
+	defaultCellTimeoutMin       = 30
+	defaultStallMin             = 10
+	defaultQuietS               = 30
 	defaultAskAfterS            = 10
 	defaultAskRemindMin         = 10
 	defaultAutoAnswerMaxPerCell = 2
@@ -61,14 +61,14 @@ func (r AutoAnswerRule) MaxPerCellOrDefault() int {
 var defaultGuardDeny = []string{"hive.yaml", "lefthook-local.*", ".husky/**"}
 
 type Guards struct {
-	Verify         string   `yaml:"verify,omitempty"`
-	VerifyTimeoutS *int     `yaml:"verify_timeout_s,omitempty"`
-	Allow          []string `yaml:"allow,omitempty"`
-	Deny           []string `yaml:"deny,omitempty"`
-	CommitFormat   *string  `yaml:"commit_format,omitempty"`
-	MaxFileMB      *float64 `yaml:"max_file_mb,omitempty"`
-	Secrets        *bool    `yaml:"secrets,omitempty"`
-	SecretAllow    []string `yaml:"secret_allow,omitempty"`
+	Verify         string              `yaml:"verify,omitempty"`
+	VerifyTimeoutS *int                `yaml:"verify_timeout_s,omitempty"`
+	Allow          []string            `yaml:"allow,omitempty"`
+	Deny           []string            `yaml:"deny,omitempty"`
+	CommitFormat   *string             `yaml:"commit_format,omitempty"`
+	MaxFileMB      *float64            `yaml:"max_file_mb,omitempty"`
+	Secrets        *bool               `yaml:"secrets,omitempty"`
+	SecretAllow    []string            `yaml:"secret_allow,omitempty"`
 	CellTimeoutMin *int                `yaml:"cell_timeout_min,omitempty"`
 	StallMin       *int                `yaml:"stall_min,omitempty"`
 	Busy           map[string][]string `yaml:"busy,omitempty"`

@@ -12,6 +12,8 @@ sources:
     resource: ../../.github/workflows/release.yml
   - id: dist
     resource: ../../scripts/dist.sh
+  - id: check
+    resource: ../../scripts/check.sh
 ---
 
 # Flow
@@ -33,7 +35,7 @@ Commit subjects are `<type>: <lowercase imperative>`. `feat` makes a minor bump 
 
 # CI
 
-`ci.yml` runs on pull requests and on pushes to main. It checks the PR title, that `vendor/` matches `go.mod`, then vet, tests and shellcheck. The build runs offline: `GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`.
+`ci.yml` runs on pull requests and on pushes to main. It checks the PR title and that `vendor/` matches `go.mod`, then runs `scripts/check.sh`: gofmt, `go vet`, `go test -race` and shellcheck. Run the same script locally before a commit. `golangci-lint` (config in `.golangci.yml`) is not vendored and CI installs nothing over the network, so the script runs it only where it is already installed. The gates and the build run offline: `GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`.
 
 # Assets
 

@@ -82,17 +82,17 @@ type EvalDoneCell struct {
 }
 
 type EvalStep struct {
-	Tick          int                `yaml:"tick,omitempty"`
-	Advance       string             `yaml:"advance,omitempty"`
-	Status        map[string]string  `yaml:"status,omitempty"`
-	Screens       map[string]string   `yaml:"screens,omitempty"`
-	ScreenFiles   map[string]string   `yaml:"screen_files,omitempty"`
-	ReadErrors    map[string][]string `yaml:"read_errors,omitempty"`
-	Git           map[string]EvalGit `yaml:"git,omitempty"`
-	ConfigEdit    *EvalConfig        `yaml:"config_edit,omitempty"`
-	ContextGate   []EvalGateAction    `yaml:"context_gate,omitempty"`
-	Answer        []EvalAnswerAction  `yaml:"answer,omitempty"`
-	RestartKeeper bool                `yaml:"restart_keeper,omitempty"`
+	Tick          int                   `yaml:"tick,omitempty"`
+	Advance       string                `yaml:"advance,omitempty"`
+	Status        map[string]string     `yaml:"status,omitempty"`
+	Screens       map[string]string     `yaml:"screens,omitempty"`
+	ScreenFiles   map[string]string     `yaml:"screen_files,omitempty"`
+	ReadErrors    map[string][]string   `yaml:"read_errors,omitempty"`
+	Git           map[string]EvalGit    `yaml:"git,omitempty"`
+	ConfigEdit    *EvalConfig           `yaml:"config_edit,omitempty"`
+	ContextGate   []EvalGateAction      `yaml:"context_gate,omitempty"`
+	Answer        []EvalAnswerAction    `yaml:"answer,omitempty"`
+	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
 	AddCells      []EvalCell            `yaml:"add_cells,omitempty"`
 	CancelCells   []int                 `yaml:"cancel_cells,omitempty"`
 	DoneCells     []EvalDoneCell        `yaml:"done_cells,omitempty"`
@@ -133,11 +133,11 @@ type EvalAnswerAction struct {
 }
 
 type EvalExpect struct {
-	Cells       map[int]EvalCellExpect `yaml:"cells,omitempty"`
-	Events      []string               `yaml:"events,omitempty"`
-	Exhausted   map[string]bool        `yaml:"exhausted,omitempty"`
-	ContextGate map[string]string      `yaml:"context_gate,omitempty"`
-	BeeState    map[string]string      `yaml:"bee_state,omitempty"`
+	Cells             map[int]EvalCellExpect `yaml:"cells,omitempty"`
+	Events            []string               `yaml:"events,omitempty"`
+	Exhausted         map[string]bool        `yaml:"exhausted,omitempty"`
+	ContextGate       map[string]string      `yaml:"context_gate,omitempty"`
+	BeeState          map[string]string      `yaml:"bee_state,omitempty"`
 	Prompts           []EvalPromptExpect     `yaml:"prompts,omitempty"`
 	SentKeys          map[string][]string    `yaml:"sent_keys,omitempty"`
 	KeeperLogContains []string               `yaml:"keeper_log_contains,omitempty"`
@@ -308,10 +308,10 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 	keeperStartWait = 0
 	answerPollInterval = time.Millisecond
 	answerWaitTimeout = 10 * time.Millisecond
-	os.Setenv("HIVE_STATE_DIR", filepath.Join(tmpDir, "state"))
+	_ = os.Setenv("HIVE_STATE_DIR", filepath.Join(tmpDir, "state"))
 	agyPath := filepath.Join(tmpDir, "agy.json")
-	os.Setenv("AGY_SETTINGS", agyPath)
-	os.Setenv("HERDR_WORKSPACE_ID", "eval-ws")
+	_ = os.Setenv("AGY_SETTINGS", agyPath)
+	_ = os.Setenv("HERDR_WORKSPACE_ID", "eval-ws")
 	if err := os.WriteFile(agyPath, []byte("{}"), 0o644); err != nil {
 		return fail("write agy settings: %v", err)
 	}
@@ -897,9 +897,9 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 
 func restoreEnv(k, v string, had bool) {
 	if had {
-		os.Setenv(k, v)
+		_ = os.Setenv(k, v)
 	} else {
-		os.Unsetenv(k)
+		_ = os.Unsetenv(k)
 	}
 }
 

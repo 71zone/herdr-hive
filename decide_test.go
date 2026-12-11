@@ -88,17 +88,17 @@ func TestHarvestGroupsAndWindow(t *testing.T) {
 	st := newState("p")
 	st.Forage = true
 	old := t0.Add(-48 * time.Hour)
-	Decide(st, req(true), old) // auto, before the window
+	mustDecide(t, st, req(true), old) // auto, before the window
 	st.Decisions[0].Decided = old
 	hi := req(true)
 	hi.Question, hi.HighImpact = "Which CSS?", true
-	Decide(st, hi, t0)
+	mustDecide(t, st, hi, t0)
 	lo := req(true)
 	lo.Question = "Tab or space?"
-	Decide(st, lo, t0)
+	mustDecide(t, st, lo, t0)
 	irr := req(false)
 	irr.Question = "Drop the table?"
-	Decide(st, irr, t0)
+	mustDecide(t, st, irr, t0)
 	st.Cells = []*Cell{
 		{ID: 1, Title: "login", Bee: "dev", Status: CellBlocked, Note: "after 2 reminders"},
 		{ID: 2, Title: "later", Bee: "dev", Status: CellTodo},
@@ -133,11 +133,13 @@ func TestHarvestEmpty(t *testing.T) {
 
 func TestRenderDecisions(t *testing.T) {
 	st := newState("p")
-	Decide(st, req(false), t0)
+	mustDecide(t, st, req(false), t0)
 	if out := RenderDecisions(st); !strings.Contains(out, "PENDING") || !strings.Contains(out, "irreversible") {
 		t.Fatal(out)
 	}
-	Answer(st, 1, "kv", "", t0)
+	if _, err := Answer(st, 1, "kv", "", t0); err != nil {
+		t.Fatal(err)
+	}
 	if out := RenderDecisions(st); strings.Contains(out, "PENDING") || !strings.Contains(out, "Chosen: kv (by human") {
 		t.Fatal(out)
 	}
@@ -165,7 +167,7 @@ func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
 	if f.tabs != 0 || len(f.daemons) != 1 || !strings.HasSuffix(f.daemons[0], "keeper -c /x/hive.yaml") {
 		t.Fatalf("tabs=%d daemons=%v", f.tabs, f.daemons)
 	}
-	os.WriteFile(filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
+	mustWriteFile(t, filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
 	if err := ensureKeeper(f, cfg, "/x/hive.yaml"); err != nil || len(f.daemons) != 1 {
 		t.Fatalf("started a second keeper: daemons=%v err=%v", f.daemons, err)
 	}
@@ -278,3 +280,10 @@ func TestWriteKeeperPID(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+func mustDecide(t *testing.T, st *State, r DecideReq, now time.Time) {
+	t.Helper()
+	if _, err := Decide(st, r, now); err != nil {
+		t.Fatal(err)
+	}
+}

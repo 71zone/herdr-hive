@@ -205,14 +205,6 @@ func hasLefthookGuard(repo string) bool {
 	return ok
 }
 
-func hasHuskyGuard(repo string) bool {
-	b, err := os.ReadFile(filepath.Join(repo, ".husky", "pre-push"))
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(b), huskyGuardStart)
-}
-
 func inspectRepoGuard(h Host, label, repo string) repoGuardStatus {
 	fw := detectHookFramework(h, repo)
 	st := repoGuardStatus{Label: label, Repo: repo, Framework: fw, File: "-"}

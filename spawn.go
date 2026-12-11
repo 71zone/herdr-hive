@@ -68,13 +68,19 @@ func agyTrust(add bool, paths ...string) error {
 		return err
 	}
 	if _, err := tmp.Write(append(out, '\n')); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		os.Remove(tmp.Name())
 		return err
 	}
-	tmp.Close()
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
 	if fi, err := os.Stat(sp); err == nil {
-		os.Chmod(tmp.Name(), fi.Mode())
+		if err := os.Chmod(tmp.Name(), fi.Mode()); err != nil {
+			os.Remove(tmp.Name())
+			return err
+		}
 	}
 	return os.Rename(tmp.Name(), sp)
 }
@@ -137,7 +143,7 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 			continue
 		}
 		if err := add(p.repo, p.dir); err != nil {
-			removeComb(h, c.Repo, path, subs, ext, true, branch)
+			_ = removeComb(h, c.Repo, path, subs, ext, true, branch) // rollback; the add error wins
 			return "", "", nil, nil, fmt.Errorf("comb for %s: %w", p.name, err)
 		}
 		subs = append(subs, p.name)
@@ -500,7 +506,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	}
 	undoWT := func() {
 		if createdWT {
-			removeComb(h, c.Repo, wtPath, subs, ext, true, branch)
+			_ = removeComb(h, c.Repo, wtPath, subs, ext, true, branch) // rollback
 		}
 	}
 	if r.Harness == "agy" {
@@ -528,7 +534,7 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 		time.Sleep(startRetryDelay)
 	}
 	if startErr != nil {
-		h.TabClose(tab)
+		_ = h.TabClose(tab) // rollback; the start error wins
 		undoWT()
 		return nil, false, startErr
 	}

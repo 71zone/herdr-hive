@@ -111,7 +111,7 @@ func TestRealCombWithExternalRepo(t *testing.T) {
 	}
 	mainBase, _ := h.Git(path, "rev-parse", "HEAD")
 	extBase, _ := h.Git(extWT, "rev-parse", "HEAD")
-	os.WriteFile(filepath.Join(extWT, "lib.go"), []byte("package lib\n"), 0o644)
+	mustWriteFile(t, filepath.Join(extWT, "lib.go"), []byte("package lib\n"), 0o644)
 	gitIn(t, extWT, "add", ".")
 	commitAt(t, extWT, "2026-01-02T00:00:00Z", "feat: add lib")
 	cell := &Cell{ID: 1, Bee: "dev", Status: CellRunning, Base: mainBase, SubBases: map[string]string{"shared": extBase}}

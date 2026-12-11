@@ -21,7 +21,7 @@ func adoptFixture(t *testing.T) (*fakeHost, string, adoptOpts) {
 	startRetryDelay = 0
 	keeperStartWait = 0
 	repo := filepath.Join(root, "My Repo")
-	os.MkdirAll(repo, 0o755)
+	mustMkdirAll(t, repo)
 	f := newFake()
 	f.gitOut["rev-parse --show-toplevel"] = repo
 	info := &agentInfo{Agent: "omp", PaneID: "w9:p2", TabID: "w9:t2", CWD: repo, WorkspaceID: "w9"}
@@ -63,7 +63,7 @@ func TestAdoptMakesThisSessionTheQueen(t *testing.T) {
 func TestAdoptKeepsExistingConfigAndRejectsOtherHarness(t *testing.T) {
 	f, repo, o := adoptFixture(t)
 	cfgPath := filepath.Join(repo, "hive.yaml")
-	os.WriteFile(cfgPath, []byte("version: 1\nproject: tn\nrepo: "+repo+"\nqueen: {harness: agy}\n"), 0o644)
+	mustWriteFile(t, cfgPath, []byte("version: 1\nproject: tn\nrepo: "+repo+"\nqueen: {harness: agy}\n"), 0o644)
 	if _, err := adopt(f, o); err == nil || !strings.Contains(err.Error(), "queen runs agy") {
 		t.Fatalf("err %v", err)
 	}
@@ -187,7 +187,7 @@ func TestAdoptMetaWorkspaceAlreadyNamedQueenThenUpAndKeeperNotifies(t *testing.T
 	startRetryDelay = 0
 	keeperStartWait = 0
 	repo := filepath.Join(root, "zone71")
-	os.MkdirAll(filepath.Join(repo, "ui-engine", ".git"), 0o755)
+	mustMkdirAll(t, filepath.Join(repo, "ui-engine", ".git"))
 	f := newFake()
 	f.gitOut["rev-parse --show-toplevel"] = repo
 	info := &agentInfo{Agent: "zone71-queen", Status: "idle", PaneID: "w2Z:p1", TabID: "w2Z:t1", CWD: repo, WorkspaceID: "w2Z"}
@@ -260,7 +260,7 @@ func TestUpWithTakenQueenNameAndNoStateQueenOffersAdoptHint(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
 	startRetryDelay = 0
 	repo := filepath.Join(root, "zone71")
-	os.MkdirAll(repo, 0o755)
+	mustMkdirAll(t, repo)
 	cfg := &Config{Version: 1, Project: "zone71", Repo: repo, Workspace: "w2Z", Queen: BeeSpec{Harness: "omp", Permissions: "yolo"}, Combs: Combs{Root: filepath.Join(root, "combs"), Base: "HEAD"}}
 	cfg.applyDefaults()
 	f := newFake()

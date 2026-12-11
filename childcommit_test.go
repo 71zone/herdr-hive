@@ -33,7 +33,7 @@ func initCommitted(t *testing.T, dir string, files map[string]string) {
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	for name, body := range files {
 		p := filepath.Join(dir, name)
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		mustMkdirAll(t, filepath.Dir(p))
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func childCfg(t *testing.T, root string) *Config {
 func commitFile(t *testing.T, dir, file, body string) string {
 	t.Helper()
 	p := filepath.Join(dir, file)
-	os.MkdirAll(filepath.Dir(p), 0o755)
+	mustMkdirAll(t, filepath.Dir(p))
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}

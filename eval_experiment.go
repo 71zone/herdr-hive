@@ -21,7 +21,7 @@ var evalExperimentsFS embed.FS
 
 const (
 	evalBootstrapSeed       int64 = 42
-	evalBootstrapIterations       = 2000
+	evalBootstrapIterations int   = 2000
 )
 
 type EvalBootstrapCI struct {

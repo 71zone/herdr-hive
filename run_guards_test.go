@@ -478,7 +478,7 @@ func TestSharedTreeWarning(t *testing.T) {
 		}
 		os.Stderr = w
 		addErr := cmdBee([]string{"add", "dev", "--harness", "omp", "-c", cfgPath})
-		w.Close()
+		_ = w.Close()
 		os.Stderr = oldStderr
 		var buf bytes.Buffer
 		_, _ = buf.ReadFrom(r)

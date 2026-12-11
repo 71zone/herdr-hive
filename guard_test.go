@@ -135,11 +135,11 @@ func TestLefthookPreservesExistingLocalConfigAndExcludes(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	h := realHost{}
 	repo := initTempGitRepo(t)
-	os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
-	os.WriteFile(filepath.Join(repo, "lefthook-local.yml"), []byte("pre-commit:\n  commands:\n    lint:\n      run: echo lint\npre-push:\n  commands:\n    extra:\n      run: echo extra\n"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook-local.yml"), []byte("pre-commit:\n  commands:\n    lint:\n      run: echo lint\npre-push:\n  commands:\n    extra:\n      run: echo extra\n"), 0o644)
 	excl := filepath.Join(repo, ".git", "info", "exclude")
-	os.MkdirAll(filepath.Dir(excl), 0o755)
-	os.WriteFile(excl, []byte(".envrc\n"), 0o644)
+	mustMkdirAll(t, filepath.Dir(excl))
+	mustWriteFile(t, excl, []byte(".envrc\n"), 0o644)
 
 	if _, _, err := installRepoGuard(h, repo); err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestHuskyUsesCoreHooksPathEnvAndUninstallCleansLegacy(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	h := realHost{}
 	repo := initTempGitRepo(t)
-	os.MkdirAll(filepath.Join(repo, ".husky"), 0o755)
+	mustMkdirAll(t, filepath.Join(repo, ".husky"))
 
 	// Status reports core.hooksPath (env) and is installed by default.
 	st := inspectRepoGuard(h, ".", repo)
@@ -184,7 +184,7 @@ func TestHuskyUsesCoreHooksPathEnvAndUninstallCleansLegacy(t *testing.T) {
 
 	// Uninstall cleans up legacy # hive-push-guard:start..end block if present.
 	pp := filepath.Join(repo, ".husky", "pre-push")
-	os.WriteFile(pp, []byte("#!/bin/sh\n"+huskyGuardStart+"\necho blocked\n"+huskyGuardEnd+"\nnpm test\n"), 0o755)
+	mustWriteFile(t, pp, []byte("#!/bin/sh\n"+huskyGuardStart+"\necho blocked\n"+huskyGuardEnd+"\nnpm test\n"), 0o755)
 	if _, err := uninstallRepoGuard(h, repo); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestPlainPrePushHookBlocksBeeAndChainsForHumanAndQueen(t *testing.T) {
 	}
 
 	// Make a new commit to push.
-	os.WriteFile(filepath.Join(repo, "f.txt"), []byte("v2\n"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "f.txt"), []byte("v2\n"), 0o644)
 	runGit(t, repo, "add", "f.txt")
 	runGit(t, repo, "commit", "-m", "v2")
 
@@ -253,7 +253,7 @@ func TestPlainPrePushHookBlocksBeeAndChainsForHumanAndQueen(t *testing.T) {
 
 	// Human (env unset) is NOT blocked.
 	os.Remove(marker)
-	os.WriteFile(filepath.Join(repo, "f.txt"), []byte("v3\n"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "f.txt"), []byte("v3\n"), 0o644)
 	runGit(t, repo, "add", "f.txt")
 	runGit(t, repo, "commit", "-m", "v3")
 	humanCmd := exec.Command("git", "-C", repo, "push", "origin", "main")
@@ -273,7 +273,7 @@ func TestSpawnSkipsCoreHooksPathForLefthookAndSetsCoreHooksPathForHusky(t *testi
 
 	// Case 1: lefthook repo -> no GIT_CONFIG_KEY_0=core.hooksPath, HIVE_PUSH_GUARD=1 for bee, unset for queen.
 	repo := initTempGitRepo(t)
-	os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 	cfg := &Config{
 		Version: 1, Project: "p", Repo: repo, Workspace: "w1",
 		Combs: Combs{Root: filepath.Join(t.TempDir(), "wt"), Base: "HEAD"},
@@ -302,8 +302,8 @@ func TestSpawnSkipsCoreHooksPathForLefthookAndSetsCoreHooksPathForHusky(t *testi
 	// Case 2: meta-workspace where parent is none and child is husky -> core.hooksPath IS set.
 	parent := initTempGitRepo(t)
 	child := filepath.Join(parent, "api")
-	os.MkdirAll(filepath.Join(child, ".git"), 0o755)
-	os.MkdirAll(filepath.Join(child, ".husky"), 0o755)
+	mustMkdirAll(t, filepath.Join(child, ".git"))
+	mustMkdirAll(t, filepath.Join(child, ".husky"))
 	metaCfg := &Config{
 		Version: 1, Project: "pm", Repo: parent, Repos: []string{"auto"}, Workspace: "w1",
 		Combs: Combs{Root: filepath.Join(t.TempDir(), "wt"), Base: "HEAD"},
@@ -323,7 +323,7 @@ func TestCombCopiesLefthookLocal(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	h := realHost{}
 	repo := initTempGitRepo(t)
-	os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 	runGit(t, repo, "add", "lefthook.yml")
 	runGit(t, repo, "commit", "-m", "lefthook")
 	// Even without installing on main first, createComb writes lefthook-local.yml in the comb.
@@ -335,7 +335,7 @@ func TestCombCopiesLefthookLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer removeComb(h, repo, wt, nil, nil, true)
+	defer func() { _ = removeComb(h, repo, wt, nil, nil, true) }()
 	if !hasLefthookGuard(wt) {
 		t.Fatalf("lefthook-local.yml guard missing in comb")
 	}
@@ -348,7 +348,7 @@ func TestWorkspaceTargetsIncludesCombs(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	h := realHost{}
 	repo := initTempGitRepo(t)
-	os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 	runGit(t, repo, "add", "lefthook.yml")
 	runGit(t, repo, "commit", "-m", "lefthook")
 
@@ -383,7 +383,7 @@ func TestGuardWarnings(t *testing.T) {
 	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	h := realHost{}
 	repo := initTempGitRepo(t)
-	os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+	mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 	cfg := &Config{Version: 1, Project: "p", Repo: repo}
 	warns, err := guardWarnings(h, cfg)
 	if err != nil || len(warns) != 1 || !strings.Contains(warns[0], "lefthook") {
@@ -405,17 +405,6 @@ func cleanGitEnv(env []string) []string {
 			continue
 		}
 		out = append(out, e)
-	}
-	return out
-}
-
-func filterEnv(env []string, drop string) []string {
-	prefix := drop + "="
-	var out []string
-	for _, e := range env {
-		if !strings.HasPrefix(e, prefix) {
-			out = append(out, e)
-		}
 	}
 	return out
 }
@@ -521,8 +510,8 @@ func TestFrameworkE2E(t *testing.T) {
 		if out, err := runShellCmd(t, mainRepo, baseEnv, "npm", "install", "-D", "lefthook"); err != nil {
 			t.Fatalf("npm install lefthook: %v\n%s", err, out)
 		}
-		os.WriteFile(filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
-		os.WriteFile(filepath.Join(mainRepo, "lefthook.yml"), []byte("pre-push:\n  commands:\n    proj:\n      run: echo PROJECT_HOOK_RAN\n"), 0o644)
+		mustWriteFile(t, filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
+		mustWriteFile(t, filepath.Join(mainRepo, "lefthook.yml"), []byte("pre-push:\n  commands:\n    proj:\n      run: echo PROJECT_HOOK_RAN\n"), 0o644)
 		if out, err := runShellCmd(t, mainRepo, baseEnv, "npx", "lefthook", "install"); err != nil {
 			t.Fatalf("npx lefthook install: %v\n%s", err, out)
 		}
@@ -541,7 +530,7 @@ func TestFrameworkE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("createComb: %v", err)
 		}
-		defer removeComb(h, mainRepo, combDir, nil, nil, true)
+		defer func() { _ = removeComb(h, mainRepo, combDir, nil, nil, true) }()
 
 		verifySixCases(t, "lefthook", mainRepo, cfg, combDir, true)
 	})
@@ -557,9 +546,9 @@ func TestFrameworkE2E(t *testing.T) {
 		if out, err := runShellCmd(t, mainRepo, baseEnv, "npx", "husky", "init"); err != nil {
 			t.Fatalf("npx husky init: %v\n%s", err, out)
 		}
-		os.WriteFile(filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
-		os.WriteFile(filepath.Join(mainRepo, ".husky", "pre-commit"), []byte("exit 0\n"), 0o755)
-		os.WriteFile(filepath.Join(mainRepo, ".husky", "pre-push"), []byte("echo PROJECT_HOOK_RAN\n"), 0o755)
+		mustWriteFile(t, filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
+		mustWriteFile(t, filepath.Join(mainRepo, ".husky", "pre-commit"), []byte("exit 0\n"), 0o755)
+		mustWriteFile(t, filepath.Join(mainRepo, ".husky", "pre-push"), []byte("echo PROJECT_HOOK_RAN\n"), 0o755)
 		runGit(t, mainRepo, "add", ".")
 		runGit(t, mainRepo, "commit", "-m", "init husky")
 		runGit(t, mainRepo, "push", "-u", "origin", "main")
@@ -575,7 +564,7 @@ func TestFrameworkE2E(t *testing.T) {
 		if err != nil {
 			t.Fatalf("createComb: %v", err)
 		}
-		defer removeComb(h, mainRepo, combDir, nil, nil, true)
+		defer func() { _ = removeComb(h, mainRepo, combDir, nil, nil, true) }()
 
 		verifySixCases(t, "husky", mainRepo, cfg, combDir, false)
 	})
@@ -588,8 +577,8 @@ func TestFrameworkE2E(t *testing.T) {
 		if out, err := runShellCmd(t, mainRepo, baseEnv, "npm", "install", "-D", "lefthook"); err != nil {
 			t.Fatalf("npm install lefthook: %v\n%s", err, out)
 		}
-		os.WriteFile(filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
-		os.WriteFile(filepath.Join(mainRepo, "lefthook.yml"), []byte("pre-push:\n  commands:\n    proj:\n      run: echo PROJECT_HOOK_RAN\n"), 0o644)
+		mustWriteFile(t, filepath.Join(mainRepo, ".gitignore"), []byte("node_modules\n"), 0o644)
+		mustWriteFile(t, filepath.Join(mainRepo, "lefthook.yml"), []byte("pre-push:\n  commands:\n    proj:\n      run: echo PROJECT_HOOK_RAN\n"), 0o644)
 		if out, err := runShellCmd(t, mainRepo, baseEnv, "npx", "lefthook", "install"); err != nil {
 			t.Fatalf("npx lefthook install: %v\n%s", err, out)
 		}
@@ -614,7 +603,7 @@ func TestFrameworkE2E(t *testing.T) {
 		if err != nil || !started {
 			t.Fatalf("Spawn(dev2): started=%v err=%v", started, err)
 		}
-		defer removeComb(h, mainRepo, w.Comb, w.Subs, nil, true)
+		defer func() { _ = removeComb(h, mainRepo, w.Comb, w.Subs, nil, true) }()
 
 		if st := runGit(t, w.Comb, "status", "--porcelain"); st != "" {
 			t.Fatalf("comb git status not clean: %q", st)
@@ -675,7 +664,7 @@ func TestSpawnLefthookCombGuardAndFailClosed(t *testing.T) {
 
 	t.Run("new_comb_and_reuse_after_install", func(t *testing.T) {
 		repo := initTempGitRepo(t)
-		os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+		mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 		runGit(t, repo, "add", "lefthook.yml")
 		runGit(t, repo, "commit", "-m", "lefthook")
 		if _, _, err := installRepoGuard(realHost{}, repo); err != nil {
@@ -697,7 +686,7 @@ func TestSpawnLefthookCombGuardAndFailClosed(t *testing.T) {
 		if err != nil || !started {
 			t.Fatalf("Spawn(dev): started=%v err=%v", started, err)
 		}
-		defer removeComb(realHost{}, repo, w.Comb, w.Subs, nil, true)
+		defer func() { _ = removeComb(realHost{}, repo, w.Comb, w.Subs, nil, true) }()
 
 		if !hasLefthookGuard(w.Comb) {
 			t.Fatalf("expected lefthook-local.yml guard in new comb %s", w.Comb)
@@ -723,9 +712,9 @@ func TestSpawnLefthookCombGuardAndFailClosed(t *testing.T) {
 
 	t.Run("failing_install_aborts_spawn_and_removes_comb", func(t *testing.T) {
 		repo := initTempGitRepo(t)
-		os.WriteFile(filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
+		mustWriteFile(t, filepath.Join(repo, "lefthook.yml"), []byte("{}"), 0o644)
 		// Corrupt lefthook-local.yml in repo so installRepoGuard fails in the new comb.
-		os.WriteFile(filepath.Join(repo, lefthookLocalFile), []byte("[invalid yaml"), 0o644)
+		mustWriteFile(t, filepath.Join(repo, lefthookLocalFile), []byte("[invalid yaml"), 0o644)
 		runGit(t, repo, "add", "lefthook.yml")
 		runGit(t, repo, "commit", "-m", "lefthook")
 

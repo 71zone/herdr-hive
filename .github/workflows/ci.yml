@@ -39,15 +39,9 @@ jobs:
           go mod verify
           go mod vendor
           git diff --exit-code -- go.mod go.sum vendor
-      - name: Shell scripts
-        run: shellcheck install.sh scripts/dist.sh
-      - name: Vet and test (offline)
-        env:
-          GOFLAGS: -mod=vendor
-          GOPROXY: "off"
-          GOTOOLCHAIN: local
-        run: |
-          go vet ./...
-          go test ./...
+      # gofmt, vet, race tests and shellcheck, offline. golangci-lint is not
+      # vendored, so it runs only locally (scripts/check.sh skips it here).
+      - name: Quality gates (offline)
+        run: scripts/check.sh
       - name: Build every release asset (offline)
         run: scripts/dist.sh 0.0.0-ci

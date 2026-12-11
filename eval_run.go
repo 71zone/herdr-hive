@@ -385,9 +385,10 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 			}})
 			if opts.Log != nil {
 				cmdSent := "(none)"
-				if policy == "compact" {
+				switch policy {
+				case "compact":
 					cmdSent = contextCommands[opts.Experiment.Harness].compact
-				} else if policy == "reset" {
+				case "reset":
 					cmdSent = contextCommands[opts.Experiment.Harness].reset
 				}
 				screenNote := ""

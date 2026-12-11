@@ -499,7 +499,7 @@ func cmdTell(args []string) error {
 		return err
 	}
 	if len(pos) < 2 {
-		return fmt.Errorf("usage: hive tell BEE TEXT...")
+		return fmt.Errorf("usage: hive tell BEE TEXT [TEXT ...]")
 	}
 	w, err := c.bee(pos[0])
 	if err != nil {
@@ -762,7 +762,7 @@ func cmdDown(args []string) error {
 			}
 		}
 		if pid := keeperPID(cfg.Project); pid != 0 {
-			syscall.Kill(pid, syscall.SIGTERM)
+			_ = syscall.Kill(pid, syscall.SIGTERM)
 			fmt.Println("stopped keeper")
 		}
 		return nil
@@ -776,7 +776,9 @@ func removeBee(h Host, cfg *Config, st *State, w *Bee, wt, force bool) error {
 			return err
 		}
 		if w.Harness == "agy" {
-			agyTrust(false, w.Comb, real)
+			if err := agyTrust(false, w.Comb, real); err != nil {
+				fmt.Fprintln(os.Stderr, "hive: warning: agy trust cleanup:", err)
+			}
 		}
 		fmt.Printf("removed comb %s (branch %s removed)\n", w.Comb, w.Branch)
 	} else if w.Comb != "" {
@@ -1159,8 +1161,8 @@ func logKeeperLine(logPath, line string) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
 	_, _ = fmt.Fprintln(f, line)
+	_ = f.Close()
 }
 
 func cmdRun(args []string) (retErr error) {
@@ -1273,7 +1275,7 @@ func (k *keeper) pass(now time.Time) error {
 	return nil
 }
 
-func appendEvents(path string, evs []Event) error {
+func appendEvents(path string, evs []Event) (err error) {
 	if len(evs) == 0 {
 		return nil
 	}
@@ -1281,7 +1283,11 @@ func appendEvents(path string, evs []Event) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	enc := json.NewEncoder(f)
 	for _, e := range evs {
 		if err := enc.Encode(e); err != nil {
@@ -1585,7 +1591,7 @@ func readEvents(path string) []Event {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var evs []Event
 	dec := json.NewDecoder(f)
 	for {
@@ -1695,8 +1701,6 @@ func ensureKeeper(h Host, cfg *Config, configPath string) error {
 	fmt.Printf("%-16s started (log %s)\n", "keeper", logPath)
 	return nil
 }
-
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 func printUpdateNotice() {
 	if n := updateNotice(time.Now()); n != "" {

@@ -240,7 +240,6 @@ func TestAskTimeoutPausedAndNoNudgeStall(t *testing.T) {
 	}
 }
 
-
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	old := os.Stderr
@@ -251,9 +250,9 @@ func captureStderr(t *testing.T, fn func()) string {
 	os.Stderr = w
 	defer func() { os.Stderr = old }()
 	fn()
-	w.Close()
+	_ = w.Close()
 	b, _ := io.ReadAll(r)
-	r.Close()
+	_ = r.Close()
 	return string(b)
 }
 

@@ -20,7 +20,7 @@ func captureRunStdout(t *testing.T, fn func() error) (string, error) {
 	}
 	os.Stdout = w
 	runErr := fn()
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r)

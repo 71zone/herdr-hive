@@ -23,10 +23,18 @@ func tarball(t *testing.T, name string, content []byte) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(content)), Typeflag: tar.TypeReg})
-	tw.Write(content)
-	tw.Close()
-	gz.Close()
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
 	return buf.Bytes()
 }
 
@@ -47,14 +55,13 @@ func newFakeReleases(t *testing.T, tag string, archive []byte, checksum string) 
 	mux.HandleFunc("/repos/"+releaseRepo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		f.latestHit.Add(1)
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
-		type a struct{ Name, URL string }
 		var assets []map[string]string
 		for _, plat := range []string{"linux_amd64", "darwin_arm64"} {
 			n := fmt.Sprintf("hive_%s_%s.tar.gz", strings.TrimPrefix(tag, "v"), plat)
 			assets = append(assets, map[string]string{"name": n, "url": base + "/assets/" + n})
 		}
 		assets = append(assets, map[string]string{"name": "checksums.txt", "url": base + "/assets/checksums.txt"})
-		json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "assets": assets})
+		_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "assets": assets})
 	})
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
 		n := strings.TrimPrefix(r.URL.Path, "/assets/")
@@ -66,7 +73,7 @@ func newFakeReleases(t *testing.T, tag string, archive []byte, checksum string) 
 			}
 			return
 		}
-		w.Write(archive)
+		_, _ = w.Write(archive)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -95,7 +102,7 @@ func TestSelfUpdateReplacesBinaryAndSendsToken(t *testing.T) {
 	arc := tarball(t, "hive", []byte("NEW BINARY"))
 	f := newFakeReleases(t, "v0.2.0", arc, sumHex(arc))
 	exe := filepath.Join(t.TempDir(), "hive")
-	os.WriteFile(exe, []byte("OLD"), 0o755)
+	mustWriteFile(t, exe, []byte("OLD"), 0o755)
 	rel, err := latestRelease(http.DefaultClient, "tok123")
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +132,7 @@ func TestSelfUpdateRejectsBadChecksumAndMissingPlatform(t *testing.T) {
 	arc := tarball(t, "hive", []byte("EVIL"))
 	newFakeReleases(t, "v0.2.0", arc, strings.Repeat("0", 64))
 	exe := filepath.Join(t.TempDir(), "hive")
-	os.WriteFile(exe, []byte("OLD"), 0o755)
+	mustWriteFile(t, exe, []byte("OLD"), 0o755)
 	rel, _ := latestRelease(http.DefaultClient, "")
 	if err := selfUpdate(http.DefaultClient, rel, "", exe, "linux", "amd64"); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Fatalf("err %v", err)

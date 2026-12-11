@@ -598,11 +598,6 @@ func sharedTreeWarningsFromConfig(cfg *Config, activeOnly bool) []string {
 	return warns
 }
 
-func sharedTreeWarningsFromState(st *State) []string {
-	_, warns := sharedTreeStateWarns(st, false)
-	return warns
-}
-
 func sharedTreeStateWarns(st *State, onlyUnwarned bool) (bees []string, warns []string) {
 	if st == nil {
 		return nil, nil

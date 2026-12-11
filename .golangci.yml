@@ -1,0 +1,16 @@
+version: "2"
+
+linters:
+  # The default set: errcheck, govet, ineffassign, staticcheck, unused.
+  settings:
+    errcheck:
+      # Ignored on purpose. Everything else must check its error or say `_ =`.
+      exclude-functions:
+        # Report output to stdout/stderr: a failed terminal write has no recovery.
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*text/tabwriter.Writer).Flush
+        # Best-effort cleanup of temp files and directories.
+        - os.Remove
+        - os.RemoveAll

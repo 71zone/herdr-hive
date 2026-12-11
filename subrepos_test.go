@@ -18,8 +18,8 @@ func metaRepo(t *testing.T, kids ...string) string {
 			t.Fatal(err)
 		}
 	}
-	os.MkdirAll(filepath.Join(root, "docs"), 0o755)
-	os.MkdirAll(filepath.Join(root, ".hidden", ".git"), 0o755)
+	mustMkdirAll(t, filepath.Join(root, "docs"))
+	mustMkdirAll(t, filepath.Join(root, ".hidden", ".git"))
 	return root
 }
 
@@ -172,14 +172,14 @@ func TestRealCombIncludesGitignoredChildRepo(t *testing.T) {
 	}
 	root := t.TempDir()
 	gitIn(t, root, "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(root, ".gitignore"), []byte("/cms/\n"), 0o644)
-	os.WriteFile(filepath.Join(root, "README.md"), []byte("ws"), 0o644)
+	mustWriteFile(t, filepath.Join(root, ".gitignore"), []byte("/cms/\n"), 0o644)
+	mustWriteFile(t, filepath.Join(root, "README.md"), []byte("ws"), 0o644)
 	gitIn(t, root, "add", ".")
 	gitIn(t, root, "commit", "-q", "-m", "init")
 	child := filepath.Join(root, "cms")
-	os.MkdirAll(child, 0o755)
+	mustMkdirAll(t, child)
 	gitIn(t, child, "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(child, "app.txt"), []byte("child"), 0o644)
+	mustWriteFile(t, filepath.Join(child, "app.txt"), []byte("child"), 0o644)
 	gitIn(t, child, "add", ".")
 	gitIn(t, child, "commit", "-q", "-m", "init")
 

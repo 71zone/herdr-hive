@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -72,8 +73,12 @@ func TestAgyUntrustDeletedDirNeedsRealpath(t *testing.T) {
 	sp := agyEnv(t, `{}`)
 	link := filepath.Join(t.TempDir(), "link")
 	real := t.TempDir()
-	os.Symlink(real, link)
-	agyTrust(true, link)
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := agyTrust(true, link); err != nil {
+		t.Fatal(err)
+	}
 	resolved, _ := filepath.EvalSymlinks(link)
 	os.RemoveAll(real)
 	if err := agyTrust(false, link, resolved); err != nil {
@@ -113,7 +118,9 @@ func TestSpawnBuildsAgentAndGuardsPush(t *testing.T) {
 	}
 	st.ConfigPath = "/x/hive.yaml"
 	f2 := newFake()
-	Spawn(f2, cfg, &State{Project: "p", ConfigPath: "/x/hive.yaml", Bees: map[string]*Bee{}}, "rev")
+	if _, _, err := Spawn(f2, cfg, &State{Project: "p", ConfigPath: "/x/hive.yaml", Bees: map[string]*Bee{}}, "rev"); err != nil {
+		t.Fatal(err)
+	}
 	if !slices.Contains(f2.tabEnv, "HIVE_CONFIG=/x/hive.yaml") || !slices.Contains(f2.tabEnv, "HIVE_STATE_DIR="+stateRoot()) {
 		t.Fatalf("hive env missing: %v", f2.tabEnv)
 	}
@@ -139,7 +146,9 @@ func TestSpawnBuildsAgentAndGuardsPush(t *testing.T) {
 func TestSpawnIsIdempotentWhileAgentLives(t *testing.T) {
 	cfg := testCfg(t)
 	f, st := newFake(), newState("p")
-	Spawn(f, cfg, st, "rev")
+	if _, _, err := Spawn(f, cfg, st, "rev"); err != nil {
+		t.Fatal(err)
+	}
 	_, started, err := Spawn(f, cfg, st, "rev")
 	if err != nil || started || f.tabs != 1 {
 		t.Fatalf("started=%v tabs=%d err=%v", started, f.tabs, err)
@@ -149,7 +158,9 @@ func TestSpawnIsIdempotentWhileAgentLives(t *testing.T) {
 func TestSpawnPermissionsAsk(t *testing.T) {
 	cfg := testCfg(t)
 	f, st := newFake(), newState("p")
-	Spawn(f, cfg, st, "rev")
+	if _, _, err := Spawn(f, cfg, st, "rev"); err != nil {
+		t.Fatal(err)
+	}
 	if want := []string{"omp"}; !slices.Equal(f.startArgs, want) {
 		t.Fatalf("args %v, want %v", f.startArgs, want)
 	}
@@ -253,8 +264,12 @@ func TestMutateKeepsEveryConcurrentCell(t *testing.T) {
 
 func TestMutateErrorDoesNotSave(t *testing.T) {
 	testCfg(t)
-	Mutate("p", "", true, func(*State) error { return nil })
-	Mutate("p", "", false, func(s *State) error { s.NextCellID = 99; return errBoom })
+	if err := Mutate("p", "", true, func(*State) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mutate("p", "", false, func(s *State) error { s.NextCellID = 99; return errBoom }); !errors.Is(err, errBoom) {
+		t.Fatalf("Mutate err = %v, want errBoom", err)
+	}
 	s, _ := View("p")
 	if s.NextCellID == 99 {
 		t.Fatal("state saved despite error")
