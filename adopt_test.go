@@ -141,6 +141,49 @@ func TestBeeAddKeepsFileMinimalAndValidates(t *testing.T) {
 	}
 }
 
+func TestBeeAddArgsAndThinking(t *testing.T) {
+	f, _, o := adoptFixture(t)
+	path, err := adopt(f, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdBee([]string{"add", "dev", "--harness", "omp", "--arg", "--tools", "--arg", "read,bash", "--thinking", "high", "-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdBee([]string{"add", "ag", "--harness", "agy", "--arg", "--effort=high", "-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(cfg.Bees["dev"].Args, " "), "--tools read,bash --thinking high"; got != want {
+		t.Fatalf("dev args = %q, want %q", got, want)
+	}
+	if got := agentArgs(cfg.Bees["ag"]); got[len(got)-1] != "--effort=high" {
+		t.Fatalf("ag launch args = %v", got)
+	}
+	before, _ := os.ReadFile(path)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"add", "x", "--harness", "agy", "--thinking", "high"}, "agy has no --thinking flag"},
+		{[]string{"add", "x", "--harness", "omp", "--thinking", "huge"}, `got "huge"`},
+		{[]string{"add", "x", "--harness", "omp", "--thinking", "low", "--arg", "--thinking=high"}, "set twice"},
+		{[]string{"add", "x", "--harness", "omp", "--arg", "--thinking", "--arg", "huge"}, `got "huge"`},
+		{[]string{"add", "x", "--harness", "agy", "--arg", "--thinking=high"}, "agy has no --thinking flag"},
+	} {
+		err := cmdBee(append(tc.args, "-c", path))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: err = %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatal("a rejected bee changed hive.yaml")
+	}
+}
+
 func TestSkillInstallWritesSkillWithValidFrontmatter(t *testing.T) {
 	p, err := installSkill(t.TempDir())
 	if err != nil {

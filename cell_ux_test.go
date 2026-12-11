@@ -154,7 +154,7 @@ func TestCellListNotesAndBranchColumn(t *testing.T) {
 		{ID: 1, Title: "gone", Bee: "dev", Status: CellCancelled},
 		{ID: 2, Title: "after gone", Bee: "dev", Status: CellTodo, After: []int{1}},
 	}
-	out := captureStdout(t, func() { printCells(st, nil) })
+	out := captureStdout(t, func() { printCells(st, st.Cells, nil) })
 	if !strings.Contains(out, "[waiting on cancelled #1]") {
 		t.Fatalf("list lacks the waiting note:\n%s", out)
 	}
@@ -162,7 +162,7 @@ func TestCellListNotesAndBranchColumn(t *testing.T) {
 		t.Fatalf("BRANCH column with no branch:\n%s", out)
 	}
 	st.Cells = append(st.Cells, &Cell{ID: 3, Title: "merged", Bee: "dev", Status: CellDone, Commit: "abc1234", Branch: "hive/dev-20260101-000000"})
-	out = captureStdout(t, func() { printCells(st, nil) })
+	out = captureStdout(t, func() { printCells(st, st.Cells, nil) })
 	if !strings.Contains(out, "BRANCH") || !strings.Contains(out, "abc1234  hive/dev-20260101-000000") {
 		t.Fatalf("list lacks the branch next to the sha:\n%s", out)
 	}
@@ -225,14 +225,14 @@ func TestCellListHidesNudgeNoteWhileBeeWorks(t *testing.T) {
 		{beeLive{"working", "0"}, "edit", "["},
 		{beeLive{"idle", "3"}, "No commit was made", "uncommitted:"},
 	} {
-		out := captureStdout(t, func() { printCells(st, map[string]beeLive{"dev": c.live}) })
+		out := captureStdout(t, func() { printCells(st, st.Cells, map[string]beeLive{"dev": c.live}) })
 		if !strings.Contains(out, c.want) || strings.Contains(out, c.not) {
 			t.Fatalf("%+v: want %q, not %q:\n%s", c.live, c.want, c.not, out)
 		}
 	}
 	// A blocked cell keeps its note even while its bee works on.
 	st.Cells[0].Status = CellBlocked
-	if out := captureStdout(t, func() { printCells(st, map[string]beeLive{"dev": {"working", "3"}}) }); !strings.Contains(out, "No commit was made") {
+	if out := captureStdout(t, func() { printCells(st, st.Cells, map[string]beeLive{"dev": {"working", "3"}}) }); !strings.Contains(out, "No commit was made") {
 		t.Fatalf("blocked note hidden:\n%s", out)
 	}
 }

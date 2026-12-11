@@ -224,6 +224,40 @@ var (
 	contextPolicies = []string{"keep", "compact", "reset"}
 )
 
+// ompThinkingLevels are the values of omp --thinking (omp --help).
+var ompThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"}
+
+// thinkingArg returns the value of a --thinking or --thinking=V harness arg.
+func thinkingArg(args []string) (value string, ok bool) {
+	for i, a := range args {
+		if a == "--thinking" {
+			if i+1 < len(args) {
+				return args[i+1], true
+			}
+			return "", true
+		}
+		if v, found := strings.CutPrefix(a, "--thinking="); found {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// thinkingArgError checks a --thinking harness arg: omp takes one of
+// ompThinkingLevels and agy has none (its reasoning flag is --effort).
+func thinkingArgError(harness string, args []string) string {
+	v, ok := thinkingArg(args)
+	switch {
+	case !ok:
+		return ""
+	case harness == "agy":
+		return "agy has no --thinking flag (its reasoning flag is --effort=LEVEL)"
+	case harness == "omp" && !contains(ompThinkingLevels, v):
+		return fmt.Sprintf("--thinking must be one of %s, got %q", strings.Join(ompThinkingLevels, ", "), v)
+	}
+	return ""
+}
+
 func LoadConfig(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -333,6 +367,9 @@ func (c *Config) Validate() error {
 		}
 		if r.Context != "" && !contains(contextPolicies, r.Context) {
 			add("%s.context: must be one of %v, got %q", where, contextPolicies, r.Context)
+		}
+		if msg := thinkingArgError(r.Harness, r.Args); msg != "" {
+			add("%s.args: %s", where, msg)
 		}
 	}
 	check("queen", c.Queen)

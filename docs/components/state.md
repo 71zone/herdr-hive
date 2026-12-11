@@ -39,7 +39,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Cell record
 
-`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, no_commit, report, note, from, nudges, saw_working, created, dispatched, timeout_min`. Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
+`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, no_commit, report, note, from, nudges, saw_working, created, dispatched, timeout_min, finished` (`finished`: when the cell became `done` or `cancelled`). Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
 
 # Decision record
 

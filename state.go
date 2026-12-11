@@ -119,12 +119,17 @@ func (e *TransitionError) Error() string {
 	return fmt.Sprintf("%s: illegal %s transition %q -> %q", e.What, e.Field, e.From, e.To)
 }
 
-// transition sets the cell status to to when cellTransitions allows it.
+// transition sets the cell status to to when cellTransitions allows it. A
+// cell that becomes done or cancelled records when (hive status hides it
+// once it is older than --since).
 func (c *Cell) transition(to string) error {
 	if _, ok := cellTransitions[c.Status][to]; !ok {
 		return &TransitionError{What: fmt.Sprintf("cell #%d", c.ID), Field: "status", From: c.Status, To: to}
 	}
 	c.Status = to
+	if to == CellDone || to == CellCancelled {
+		c.Finished = time.Now().UTC()
+	}
 	return nil
 }
 
@@ -178,6 +183,7 @@ type Cell struct {
 	GraceSince         time.Time                    `json:"grace_since,omitempty"`
 	BlockedSince       time.Time                    `json:"blocked_since,omitempty"`
 	AskLastTick        time.Time                    `json:"ask_last_tick,omitempty"`
+	Finished           time.Time                    `json:"finished,omitempty"` // when the cell became done or cancelled
 }
 
 type BeeQuestion struct {

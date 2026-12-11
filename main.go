@@ -32,7 +32,10 @@ Usage: hive <command> [flags]
 Setup (from a running agent session):
   adopt [--name P] [--repo DIR]   make this session the queen; creates hive.yaml if missing
   bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE]
-                         add or replace one bee in hive.yaml (validated before it is written)
+          [--arg ARG]... [--thinking LEVEL]
+                         add or replace one bee in hive.yaml (validated before it is written);
+                         --arg: one harness arg, repeatable (saved as args:); --thinking: omp thinking level
+                         (off|minimal|low|medium|high|xhigh|max|auto), refused for agy
   skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow
   skill print            print the skill
 
@@ -43,13 +46,19 @@ Bees:
   compact BEE            compact an idle bee's context and clear its context gate
   reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate
   keep BEE               leave an idle bee's context as-is and clear its context gate
-  status                 bees (agent state, branch, newest commit across its repos, dirty files) and cells
+  status [--all] [--status S,S] [--since DUR] [-n N]
+                         bees (agent state, branch, newest commit across its repos, dirty files) and cells;
+                         cells: todo, running, blocked, and done or cancelled in the last 24h (--since);
+                         --all: every cell; --status: only these statuses; -n: only the last N
   tell BEE TEXT...       send a prompt to a bee
   answer BEE (TEXT | --decision ID | --keys KEY...)
                          answer a bee's pending question (status asking)
   ask list               list pending and recent bee questions
   ask show ID            print the full saved screen of a bee question
-  read BEE [-n N]        print a bee's recent output
+  read BEE [-n N] [--plain | --last-message]
+                         print a bee's recent output; --plain: conversation text only (no icon glyphs,
+                         separator lines, prompt frame or status bar); --last-message: the bee's last
+                         finished answer (omp bees)
   rm BEE                 close a bee's tab and forget it (--comb also removes its comb; else the next spawn reuses it)
   down                   close every bee tab and forget the bees (combs and cells are kept)
   comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
@@ -76,7 +85,8 @@ Cells:
   cell done ID [--commit SHA|REPO:SHA]
                          close a running or blocked cell as done by hand; cells --after it then run
   cell show ID           print every field of one cell
-  cell list
+  cell list [--all] [--status S,S] [--since DUR] [-n N]
+                         the cells hive status shows, with the same filter flags
   keeper                 foreground loop: dispatch cells, check commits, remind or block
   eval [--tag T] [--case NAME] [--list] [--json]
                          run the deterministic scenario eval suite against the keeper
@@ -405,7 +415,11 @@ func cmdSpawn(args []string) error {
 
 func cmdStatus(args []string) error {
 	c := newCommon("status")
+	filt := addCellFilterFlags(c.fs)
 	if _, err := c.parse(args); err != nil {
+		return err
+	}
+	if err := filt.check(); err != nil {
 		return err
 	}
 	printUpdateNotice()
@@ -443,10 +457,7 @@ func cmdStatus(args []string) error {
 	for _, d := range append(drifts, behind...) {
 		fmt.Println(d)
 	}
-	if len(st.Cells) > 0 {
-		fmt.Println()
-		printCells(st, live)
-	}
+	printFilteredCells(st, live, filt, time.Now(), true)
 	return nil
 }
 
@@ -530,12 +541,13 @@ func liveCellBees(h Host, cfg *Config, st *State) map[string]beeLive {
 	return live
 }
 
-// printCells prints the cell table. A running cell whose bee is working shows
-// no stale note (the last nudge, e.g. "No commit was made"): the bee is still
-// at it, so it shows "uncommitted: N files" when its trees are dirty.
-func printCells(st *State, live map[string]beeLive) {
+// printCells prints the cell table of cells. A running cell whose bee is
+// working shows no stale note (the last nudge, e.g. "No commit was made"): the
+// bee is still at it, so it shows "uncommitted: N files" when its trees are
+// dirty.
+func printCells(st *State, cells []*Cell, live map[string]beeLive) {
 	branches := false
-	for _, t := range st.Cells {
+	for _, t := range cells {
 		if t.Branch != "" {
 			branches = true
 			break
@@ -547,7 +559,7 @@ func printCells(st *State, live map[string]beeLive) {
 		head += "BRANCH\t"
 	}
 	fmt.Fprintln(tw, head+"TITLE / NOTE")
-	for _, t := range st.Cells {
+	for _, t := range cells {
 		after := make([]string, len(t.After))
 		for i, a := range t.After {
 			after[i] = strconv.Itoa(a)
@@ -612,21 +624,50 @@ func cmdTell(args []string) error {
 func cmdRead(args []string) error {
 	c := newCommon("read")
 	lines := c.fs.Int("n", 60, "")
+	plain := c.fs.Bool("plain", false, "")
+	last := c.fs.Bool("last-message", false, "")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive read BEE [-n LINES]")
+		return fmt.Errorf("usage: hive read BEE [-n LINES] [--plain | --last-message]")
 	}
 	w, err := c.bee(pos[0])
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(herdrBin(), "agent", "read", w.Agent, "--source", "recent-unwrapped", "--lines", strconv.Itoa(*lines))
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	if !*plain && !*last {
+		cmd := exec.Command(herdrBin(), "agent", "read", w.Agent, "--source", "recent-unwrapped", "--lines", strconv.Itoa(*lines))
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		return cmd.Run()
+	}
+	if *last && w.Harness != "omp" {
+		return fmt.Errorf("--last-message needs an omp bee: a %s screen marks no end of an answer; use --plain", w.Harness)
+	}
+	n := *lines
+	if *last {
+		n = max(n, lastMessageLines)
+	}
+	screen, err := runAgentRead(herdrBin(), w.Agent, "recent-unwrapped", n)
+	if err != nil {
+		return err
+	}
+	if !*last {
+		fmt.Println(plainScreen(screen))
+		return nil
+	}
+	msg, ok := lastMessage(screen)
+	if !ok {
+		return fmt.Errorf("%s: no finished answer in its last %d lines (omp prints a time/token line under each answer)", w.Bee, n)
+	}
+	fmt.Println(msg)
+	return nil
 }
+
+// lastMessageLines is the fewest screen lines hive read --last-message
+// searches for the last answer.
+const lastMessageLines = 200
 
 func (c *common) bee(bee string) (*Bee, error) {
 	cfg, _, err := c.load()
@@ -952,7 +993,11 @@ func cmdCell(args []string) error {
 		return cmdCellShow(args[1:])
 	case "list":
 		c := newCommon("cell list")
+		filt := addCellFilterFlags(c.fs)
 		if _, err := c.parse(args[1:]); err != nil {
+			return err
+		}
+		if err := filt.check(); err != nil {
 			return err
 		}
 		cfg, _, err := c.load()
@@ -963,7 +1008,7 @@ func cmdCell(args []string) error {
 		if err != nil {
 			return err
 		}
-		printCells(st, liveCellBees(realHost{}, cfg, st))
+		printFilteredCells(st, liveCellBees(realHost{}, cfg, st), filt, time.Now(), false)
 		return nil
 	}
 	return fmt.Errorf("unknown cell subcommand %q", args[0])
@@ -1174,6 +1219,9 @@ func cellDetails(t *Cell, w *Bee) string {
 	}
 	if !t.Dispatched.IsZero() {
 		line("dispatched", t.Dispatched.Format(time.RFC3339))
+	}
+	if !t.Finished.IsZero() {
+		line("finished", t.Finished.Format(time.RFC3339))
 	}
 	if t.VerifyOutput != "" {
 		b.WriteString("verify output (last 20 lines):\n" + strings.TrimRight(t.VerifyOutput, "\n") + "\n")

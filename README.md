@@ -114,6 +114,9 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 
 - Every comb then gets a worktree of each child repo at the same relative path, on the same branch name, so a bee sees and edits all of them. `hive adopt` sets `repos: [auto]` for you when it finds child repos.
 - A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit". A cell that should leave no commit (an audit, a report) is added with `hive cell add ... --no-commit [--report FILE]`: the bee is told not to commit, and the cell is done when the bee reports done.
+- `hive status` and `hive cell list` show open cells (todo, running, blocked) and the cells finished in the last 24 hours, then `N older cells hidden, --all to show`; `--all`, `--status a,b`, `--since DUR` and `-n N` pick others.
+- `hive read BEE --plain` prints the conversation text without icon glyphs, separator lines, prompt frame or status bar; `--last-message` prints only an omp bee's last finished answer.
+- `hive bee add NAME ... --arg ARG` (repeatable) saves harness arguments as `args:`; `--thinking LEVEL` sets omp's thinking level (refused for agy, which takes `--arg --effort=LEVEL`).
 - `hive cell add ... --json` prints `{"id":N,"bee":"BEE"}` for scripts. `hive cell list` (and `hive status`) notes `waiting on cancelled #N` on a todo cell whose `--after` target is cancelled (`cell add` and `cell resume` warn about it), and shows a `BRANCH` column next to the commit of done cells: the bee's comb branch to merge.
 - Bees without a comb already work in the real directories; `repos` makes hive check the children too.
 - A child with no commit yet is left out of new combs (it prints a note). Child repos added later appear in combs created afterwards. A child of `repos:` that is a git repo inside an existing comb (cloned or worktreed there by hand) is checked too, from the cell's dispatch on.

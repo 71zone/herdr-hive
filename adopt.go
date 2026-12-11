@@ -184,22 +184,31 @@ func cmdAdopt(args []string) error {
 // hive.yaml. The file is validated before it is replaced.
 func cmdBee(args []string) error {
 	if len(args) == 0 || args[0] != "add" {
-		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE]")
+		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE] [--arg ARG]... [--thinking LEVEL]")
 	}
 	c := newCommon("bee add")
 	spec := BeeSpec{}
+	var thinking string
 	c.fs.StringVar(&spec.Harness, "harness", "", "")
 	c.fs.StringVar(&spec.Model, "model", "", "")
 	c.fs.StringVar(&spec.Permissions, "permissions", "", "")
 	c.fs.BoolVar(&spec.Comb, "comb", false, "")
 	c.fs.BoolVar(&spec.Dormant, "dormant", false, "")
 	c.fs.StringVar(&spec.Reserve, "reserve", "", "")
+	c.fs.Func("arg", "", func(v string) error {
+		spec.Args = append(spec.Args, v)
+		return nil
+	})
+	c.fs.StringVar(&thinking, "thinking", "", "")
 	pos, err := c.parse(args[1:])
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
 		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [flags]")
+	}
+	if err := addThinkingArg(&spec, thinking); err != nil {
+		return fmt.Errorf("bee %s not saved: %w", pos[0], err)
 	}
 	path, err := c.configPath()
 	if err != nil {
@@ -258,4 +267,27 @@ func beeAddDriftNote(h Host, c *common, name string) {
 	if running, configured, drift := modelDrift(cfg, w); drift {
 		fmt.Fprintln(os.Stderr, "hive: note:", driftNote(name, running, configured))
 	}
+}
+
+// addThinkingArg appends `--thinking LEVEL` to an omp bee's harness args. agy
+// has no --thinking flag, so it is refused there instead of failing at spawn.
+func addThinkingArg(spec *BeeSpec, level string) error {
+	if level == "" {
+		return nil
+	}
+	switch spec.Harness {
+	case "omp":
+	case "agy":
+		return fmt.Errorf("--thinking is for omp bees; agy has no --thinking flag (set its reasoning effort with --arg --effort=LEVEL)")
+	default:
+		return fmt.Errorf("--thinking needs --harness omp")
+	}
+	if _, ok := thinkingArg(spec.Args); ok {
+		return fmt.Errorf("--thinking is set twice: once with --thinking and once with --arg")
+	}
+	if !contains(ompThinkingLevels, level) {
+		return fmt.Errorf("--thinking must be one of %s, got %q", strings.Join(ompThinkingLevels, ", "), level)
+	}
+	spec.Args = append(spec.Args, "--thinking", level)
+	return nil
 }
