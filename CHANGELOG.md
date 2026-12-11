@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.10.0](https://github.com/71zone/herdr-hive/compare/v0.9.0...v0.10.0) (2026-12-11)
+
+
+### Features
+
+* add context policy, cell add --json and cell list notes ([4edf7f4](https://github.com/71zone/herdr-hive/commit/4edf7f4e1dfc576e2206bf4c21aea053bf98d4ce))
+* reuse combs on spawn, add comb list and gc, skip vanished child repos ([5f4acc5](https://github.com/71zone/herdr-hive/commit/5f4acc5e91399575d8619f1d22a5357e6a07496c))
+
+
+### Bug Fixes
+
+* apply model changes from hive.yaml on reset ([361f193](https://github.com/71zone/herdr-hive/commit/361f19341c019cb045ea022cf9ab76d90c408492))
+
+
+### Refactoring
+
+* route cell status and context gate through transition tables ([5078c44](https://github.com/71zone/herdr-hive/commit/5078c4449d6f26c64c3aece69a86eba0fb0abe9e))
+
 ## [0.9.0](https://github.com/71zone/herdr-hive/compare/v0.8.0...v0.9.0) (2026-12-11)
 
 
