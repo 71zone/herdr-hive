@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/71zone/herdr-hive/compare/v0.8.0...v0.9.0) (2026-12-11)
+
+
+### Features
+
+* check every comb child repo, add no-commit cells and cell done ([882d75f](https://github.com/71zone/herdr-hive/commit/882d75f95878cede3069708d76c834ed9bf06c06))
+
 ## [0.8.0](https://github.com/71zone/herdr-hive/compare/v0.7.2...v0.8.0) (2026-12-10)
 
 
