@@ -1,0 +1,39 @@
+name: push_no_commit_cell_ignored
+description: The queen pushes main from the checkout a bee without a comb shares while a --no-commit cell runs there. A --no-commit cell makes no commit to push, so the keeper runs no push detection for it; no push_unclear reaches the queen.
+tags: [guards, push_detected, no-commit]
+bees:
+  dev:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+    branch: main
+cells:
+  - {id: 1, title: audit the docs, bee: dev, no_commit: true, report: audit.md}
+script:
+  - tick: 1
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: base111
+  - tick: 2
+    status: {dev: working}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: pushed9
+        remote_reflog:
+          refs/remotes/origin/main: ["pushed9 update by push"]
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: pushed9
+expect:
+  cells:
+    1: {status: done}
+  events: [shared_tree, dispatched, done, gate_pending]

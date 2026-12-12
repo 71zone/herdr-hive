@@ -73,7 +73,7 @@ Bees:
   comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
   comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes),
                          prune worktrees and delete leftover comb branches in every owning repo
-  comb sync BEE          move the bee's comb branch onto main in every repo when it holds no unmerged commit
+  comb sync BEE          move each repo of the bee's comb onto main when it holds no unmerged commit
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:

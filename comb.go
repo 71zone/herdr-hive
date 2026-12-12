@@ -540,12 +540,15 @@ func nCommits(n int) string {
 	return fmt.Sprintf("%d commits", n)
 }
 
-// combSync moves the comb branch of every repo of bee's comb onto that
-// repo's main branch. It moves nothing unless every repo is on a branch, has
-// a clean tree, and holds no commit that main lacks: by patch id, so a
-// commit the queen cherry-picked to main counts as merged, and no merge
-// commit main does not reach. No cell of the bee may be running. Otherwise
-// it prints what blocks each repo and returns an error.
+// combSync moves every repo of bee's comb onto that repo's main branch, each
+// repo on its own. A repo on the comb branch moves when its tree is clean and
+// it holds no commit main lacks: by patch id, so a commit the queen
+// cherry-picked to main counts as merged, and no merge commit main does not
+// reach. A repo on a detached HEAD under the same conditions is checked out
+// detached at main's tip; no branch is made. No cell of the bee may be
+// running. It prints one line per repo that moved or is blocked (with why,
+// and for unmerged detached commits the command that keeps or drops them),
+// and returns an error when any repo is blocked.
 func combSync(h Host, st *State, bee string, out io.Writer) error {
 	w, ok := st.Bees[bee]
 	if !ok {
@@ -559,105 +562,115 @@ func combSync(h Host, st *State, bee string, out io.Writer) error {
 			return fmt.Errorf("cell #%d of bee %s is running; sync the comb when the bee is idle", t.ID, bee)
 		}
 	}
-	type move struct {
-		name, dir, main, branch, from string
-		ahead                         int
-	}
-	var moves []move
-	var blocks []string
+	moved, blocked := 0, 0
 	for _, rel := range append([]string{""}, w.Subs...) {
 		dir, name := w.CWD, "."
 		if rel != "" {
 			dir, name = w.SubDir(rel), rel
 		}
-		block := func(why string) { blocks = append(blocks, name+": "+why) }
-		main, err := mainBranch(h, dir)
-		if err != nil {
-			block(err.Error())
-			continue
+		line, err := syncRepo(h, bee, dir, name)
+		switch {
+		case err != nil:
+			blocked++
+			fmt.Fprintf(out, "blocked %s: %v\n", name, err)
+		case line != "":
+			moved++
+			fmt.Fprintln(out, line)
 		}
-		cur, err := h.Git(dir, "symbolic-ref", "-q", "HEAD")
-		if err != nil || cur == "" {
-			block("HEAD is detached; check out the comb branch first")
-			continue
-		}
-		if cur == main {
-			continue // the repo works on its main branch itself
-		}
-		if status, err := h.Git(dir, "status", "--porcelain"); err != nil {
-			block(err.Error())
-			continue
-		} else if status != "" {
-			block("the working tree has uncommitted changes")
-			continue
-		}
-		cherry, err := h.Git(dir, "cherry", "-v", main, "HEAD")
-		if err != nil {
-			block(err.Error())
-			continue
-		}
-		var unmerged []string
-		for _, l := range nonEmptyLines(cherry) {
-			if rest, ok := strings.CutPrefix(l, "+ "); ok {
-				unmerged = append(unmerged, rest)
-			}
-		}
-		merges, err := h.Git(dir, "log", "--merges", "--format=%H %s", "HEAD", "--not", main)
-		if err != nil {
-			block(err.Error())
-			continue
-		}
-		unmerged = append(unmerged, nonEmptyLines(merges)...)
-		if len(unmerged) > 0 {
-			block(fmt.Sprintf("%s not on %s: %s", nCommits(len(unmerged)), shortRef(main), strings.Join(unmerged, ", ")))
-			continue
-		}
-		behind, err := revCount(h, dir, "rev-list", "--count", "HEAD.."+main)
-		if err != nil {
-			block(err.Error())
-			continue
-		}
-		ahead, err := revCount(h, dir, "rev-list", "--count", main+"..HEAD")
-		if err != nil {
-			block(err.Error())
-			continue
-		}
-		if behind == 0 && ahead == 0 {
-			continue
-		}
-		from, err := h.Git(dir, "rev-parse", "--short", "HEAD")
-		if err != nil {
-			block(err.Error())
-			continue
-		}
-		moves = append(moves, move{name: name, dir: dir, main: main, branch: shortRef(cur), from: from, ahead: ahead})
 	}
-	if len(blocks) > 0 {
-		for _, b := range blocks {
-			fmt.Fprintln(out, "blocked "+b)
-		}
-		return fmt.Errorf("the comb of %s was not synced; nothing was moved", bee)
+	if moved > 0 {
+		recordBeeIdleHEAD(h, w) // the keeper must not take the move for a rogue commit
 	}
-	if len(moves) == 0 {
+	switch {
+	case blocked > 0 && moved > 0:
+		return fmt.Errorf("the comb of %s was synced in part: %s moved, %s blocked", bee, nRepos(moved), nRepos(blocked))
+	case blocked > 0:
+		return fmt.Errorf("the comb of %s was not synced; %s blocked, nothing was moved", bee, nRepos(blocked))
+	case moved == 0:
 		fmt.Fprintf(out, "the comb of %s is on main in every repo\n", bee)
-		return nil
 	}
-	for _, m := range moves {
-		// Every commit of the branch is on main (by patch id): a fast-forward
-		// when the branch has no commit of its own, else drop the copies.
-		args := []string{"merge", "--ff-only", "-q", m.main}
-		if m.ahead > 0 {
-			args = []string{"reset", "--keep", m.main}
-		}
-		if _, err := h.Git(m.dir, args...); err != nil {
-			recordBeeIdleHEAD(h, w)
-			return fmt.Errorf("%s: %v", m.name, err)
-		}
-		to, _ := h.Git(m.dir, "rev-parse", "--short", "HEAD")
-		fmt.Fprintf(out, "%s: %s moved from %s to %s (%s)\n", m.name, m.branch, m.from, to, shortRef(m.main))
-	}
-	recordBeeIdleHEAD(h, w) // the keeper must not take the move for a rogue commit
 	return nil
+}
+
+func nRepos(n int) string {
+	if n == 1 {
+		return "1 repo"
+	}
+	return fmt.Sprintf("%d repos", n)
+}
+
+// syncRepo moves one repo of bee's comb onto its main branch and returns the
+// line that says so, or "" when it is there already. An error says why the
+// repo does not move; nothing in it changed then.
+func syncRepo(h Host, bee, dir, name string) (string, error) {
+	main, err := mainBranch(h, dir)
+	if err != nil {
+		return "", err
+	}
+	cur, err := h.Git(dir, "symbolic-ref", "-q", "HEAD")
+	detached := err != nil || cur == ""
+	if cur == main {
+		return "", nil // the repo works on its main branch itself
+	}
+	if status, err := h.Git(dir, "status", "--porcelain"); err != nil {
+		return "", err
+	} else if status != "" {
+		return "", errors.New("the working tree has uncommitted changes")
+	}
+	cherry, err := h.Git(dir, "cherry", "-v", main, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	var unmerged []string
+	for _, l := range nonEmptyLines(cherry) {
+		if rest, ok := strings.CutPrefix(l, "+ "); ok {
+			unmerged = append(unmerged, rest)
+		}
+	}
+	merges, err := h.Git(dir, "log", "--merges", "--format=%H %s", "HEAD", "--not", main)
+	if err != nil {
+		return "", err
+	}
+	unmerged = append(unmerged, nonEmptyLines(merges)...)
+	mainName := shortRef(main)
+	if len(unmerged) > 0 && detached {
+		head, _ := h.Git(dir, "rev-parse", "--short", "HEAD")
+		return "", fmt.Errorf("detached HEAD %s has %s not on %s, at risk: %s; to keep them run `git -C %q switch -c hive/%s-keep` and merge that branch to %s; to drop them run `git -C %q checkout --detach %s`; then run `hive comb sync %s` again",
+			head, nCommits(len(unmerged)), mainName, strings.Join(unmerged, ", "), dir, bee, mainName, dir, mainName, bee)
+	}
+	if len(unmerged) > 0 {
+		return "", fmt.Errorf("%s not on %s: %s", nCommits(len(unmerged)), mainName, strings.Join(unmerged, ", "))
+	}
+	behind, err := revCount(h, dir, "rev-list", "--count", "HEAD.."+main)
+	if err != nil {
+		return "", err
+	}
+	ahead, err := revCount(h, dir, "rev-list", "--count", main+"..HEAD")
+	if err != nil {
+		return "", err
+	}
+	if behind == 0 && ahead == 0 {
+		return "", nil
+	}
+	from, err := h.Git(dir, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	// Every commit of HEAD is on main (by patch id): a fast-forward when the
+	// branch has no commit of its own, else drop the copies. A detached HEAD
+	// stays detached, at main's tip.
+	args, what := []string{"merge", "--ff-only", "-q", main}, shortRef(cur)
+	switch {
+	case detached:
+		args, what = []string{"checkout", "-q", "--detach", main}, "detached HEAD"
+	case ahead > 0:
+		args = []string{"reset", "--keep", main}
+	}
+	if _, err := h.Git(dir, args...); err != nil {
+		return "", err
+	}
+	to, _ := h.Git(dir, "rev-parse", "--short", "HEAD")
+	return fmt.Sprintf("%s: %s moved from %s to %s (%s)", name, what, from, to, mainName), nil
 }
 
 const combUsage = "usage: hive comb list | hive comb gc [--force] | hive comb sync BEE"

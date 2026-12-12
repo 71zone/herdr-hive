@@ -471,7 +471,12 @@ func snapshotRemoteRefs(h Host, dir string) (map[string]string, error) {
 	return refs, nil
 }
 
+// captureCellRemoteRefs snapshots the remote-tracking refs at dispatch. A
+// --no-commit cell makes no commit to push, so it gets no push detection.
 func captureCellRemoteRefs(h Host, w *Bee, t *Cell) {
+	if t.NoCommit {
+		return
+	}
 	refs, err := snapshotRemoteRefs(h, w.CWD)
 	if err != nil {
 		return
@@ -493,6 +498,19 @@ func captureCellRemoteRefs(h Host, w *Bee, t *Cell) {
 
 type remoteRefMove struct {
 	ref, from, to string
+}
+
+// PushNotice is one unclear push seen while a cell ran: a remote-tracking ref
+// of Repo ("." or a child repo) moved from From to To.
+type PushNotice struct {
+	Repo string `json:"repo"`
+	Ref  string `json:"ref"`
+	From string `json:"from,omitempty"`
+	To   string `json:"to"`
+}
+
+func (n PushNotice) String() string {
+	return remoteRefMove{ref: n.Ref, from: n.From, to: n.To}.String() + " in " + n.Repo
 }
 
 func (m remoteRefMove) String() string {
@@ -566,7 +584,9 @@ func remoteRefUpdates(h Host, dir, ref, from string) (subjects []string, known b
 //     pushed its cell work under another name);
 //   - with its own comb (ownTree) that is the bee's push; in a tree the bee
 //     shares with the queen or another bee, the keeper cannot tell who
-//     pushed, so it is unclear.
+//     pushed, so it is unclear, unless the cell's base already reaches the
+//     pushed commit: then the push holds nothing made during the cell, like
+//     the queen pushing her earlier commits from the same checkout.
 func classifyRemoteMove(h Host, dir, base string, ownTree bool, m remoteRefMove) pushVerdict {
 	rest, ok := strings.CutPrefix(m.ref, "refs/remotes/")
 	if !ok {
@@ -584,6 +604,11 @@ func classifyRemoteMove(h Host, dir, base string, ownTree bool, m remoteRefMove)
 	}
 	if ownTree {
 		return pushByBee
+	}
+	if base != "" {
+		if _, err := h.Git(dir, "merge-base", "--is-ancestor", m.to, base); err == nil {
+			return pushNone
+		}
 	}
 	return pushUnclear
 }
@@ -614,16 +639,18 @@ func carriesCellCommits(h Host, dir, base, to string) bool {
 }
 
 // checkPushDetected compares the remote-tracking refs with the cell's
-// snapshot. A bee push blocks the cell; an unclear push tells the queen once
-// and the cell runs on. Moves that do not block are taken into the snapshot,
+// snapshot. A bee push blocks the cell; an unclear push is written to the
+// event log once per (repo, ref, sha) and the cell runs on. The queen hears
+// of the unclear pushes of a cell in one message when it stops running
+// (flushPushUnclear). Moves that do not block are taken into the snapshot,
 // so each is judged once.
 func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
-	if !t.RemoteRefsCaptured {
+	if !t.RemoteRefsCaptured || t.NoCommit {
 		return false
 	}
 	ownTree := w.Comb != ""
 	var detected string
-	var unclear []string
+	var unclear []PushNotice
 	scan := func(label, dir, base string, old map[string]string) map[string]string {
 		cur, err := snapshotRemoteRefs(k.h, dir)
 		if err != nil {
@@ -635,7 +662,10 @@ func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 				detected = m.String() + " in " + label
 				return nil
 			case pushUnclear:
-				unclear = append(unclear, m.String()+" in "+label)
+				n := PushNotice{Repo: label, Ref: m.ref, From: m.from, To: m.to}
+				if !slices.ContainsFunc(t.PushUnclear, func(o PushNotice) bool { return o.Repo == n.Repo && o.Ref == n.Ref && o.To == n.To }) {
+					unclear = append(unclear, n)
+				}
 			}
 		}
 		return cur
@@ -665,11 +695,34 @@ func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 		t.SubRemoteRefs[sub] = cur
 	}
 	if len(unclear) > 0 {
-		msg := fmt.Sprintf("push to a branch bee %s shares (it has no comb): %s; the keeper cannot tell whether the bee or the queen pushed, so the cell is not blocked", w.Bee, strings.Join(unclear, "; "))
-		k.emit(t, "push_unclear", msg)
-		k.tellQueen(fmt.Sprintf("[hive] cell #%d push_unclear (%s): %s", t.ID, w.Bee, msg))
+		t.PushUnclear = append(t.PushUnclear, unclear...)
+		k.emit(t, "push_unclear", pushUnclearText(w.Bee, unclear))
 	}
 	return false
+}
+
+// pushUnclearText reads the unclear pushes of one bee: the repos, then
+// each move.
+func pushUnclearText(bee string, ns []PushNotice) string {
+	var repos, moves []string
+	for _, n := range ns {
+		if !slices.Contains(repos, n.Repo) {
+			repos = append(repos, n.Repo)
+		}
+		moves = append(moves, n.String())
+	}
+	return fmt.Sprintf("push to a branch bee %s shares (it has no comb) in %s: %s; the keeper cannot tell whether the bee or the queen pushed (a push from the queen pane in the same checkout looks the same), so the cell is not blocked", bee, strings.Join(repos, ", "), strings.Join(moves, "; "))
+}
+
+// flushPushUnclear tells the queen, in one message, about the unclear pushes
+// of a cell that stopped running and she has not heard of yet.
+func (k *tick) flushPushUnclear(t *Cell) {
+	if t.Status == CellRunning || t.PushUnclearTold >= len(t.PushUnclear) {
+		return
+	}
+	ns := t.PushUnclear[t.PushUnclearTold:]
+	t.PushUnclearTold = len(t.PushUnclear)
+	k.tellQueen(fmt.Sprintf("[hive] cell #%d push_unclear (%s): %s", t.ID, t.Bee, pushUnclearText(t.Bee, ns)))
 }
 
 func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {

@@ -179,6 +179,8 @@ type Cell struct {
 	RemoteRefs         map[string]string            `json:"remote_refs,omitempty"`
 	SubRemoteRefs      map[string]map[string]string `json:"sub_remote_refs,omitempty"`
 	RemoteRefsCaptured bool                         `json:"remote_refs_captured,omitempty"`
+	PushUnclear        []PushNotice                 `json:"push_unclear,omitempty"`      // unclear pushes seen while the cell ran, each (repo, ref, sha) once
+	PushUnclearTold    int                          `json:"push_unclear_told,omitempty"` // how many of PushUnclear the queen was told about
 	HookWarned         bool                         `json:"hook_warned,omitempty"`
 	Created            time.Time                    `json:"created"`
 	TimeoutMin         int                          `json:"timeout_min,omitempty"` // hive cell add --timeout; 0 = guards.cell_timeout_min

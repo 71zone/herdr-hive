@@ -143,7 +143,8 @@ func TestPushDetectionBlocksPushFromComb(t *testing.T) {
 }
 
 // A push of the shared branch from a tree the bee shares with the queen
-// cannot be told apart from the queen's push: warn once, never block.
+// cannot be told apart from the queen's push: an event once, never a block,
+// and the queen hears of it when the cell stops running.
 func TestPushDetectionWarnsForSharedBranchPush(t *testing.T) {
 	t0 := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 	w := newPushWorld(t)
@@ -161,12 +162,96 @@ func TestPushDetectionWarnsForSharedBranchPush(t *testing.T) {
 	if st.Cells[0].Status != CellRunning || hasEvent(evs, "push_detected") || !hasEvent(evs, "push_unclear") {
 		t.Fatalf("expected push_unclear warning, no block: status=%s note=%q events=%v", st.Cells[0].Status, st.Cells[0].Note, eventTypes(evs))
 	}
-	if !strings.Contains(strings.Join(f.promptsTo("p-queen"), "\n"), "push_unclear") {
-		t.Fatalf("queen not told: %v", f.promptsTo("p-queen"))
-	}
 	evs = Tick(f, cfg, st, t0.Add(2*time.Minute))
 	if hasEvent(evs, "push_unclear") {
 		t.Fatalf("warned twice for one push: %v", eventTypes(evs))
+	}
+	if q := strings.Join(f.promptsTo("p-queen"), "\n"); strings.Contains(q, "push_unclear") {
+		t.Fatalf("queen interrupted while the cell runs: %q", q)
+	}
+	f.status["p-dev"] = "idle"
+	Tick(f, cfg, st, t0.Add(3*time.Minute))
+	if st.Cells[0].Status == CellRunning {
+		t.Fatalf("cell still running: %q", st.Cells[0].Note)
+	}
+	if n := strings.Count(strings.Join(f.promptsTo("p-queen"), "\n"), "push_unclear"); n != 1 {
+		t.Fatalf("queen told %d times, want once: %v", n, f.promptsTo("p-queen"))
+	}
+}
+
+// Issue #50: unclear pushes of one cell, in several ticks, reach the queen as
+// one message that lists them; a (repo, ref, sha) seen again is not repeated.
+func TestPushUnclearMergedPerCell(t *testing.T) {
+	t0 := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	w := newPushWorld(t)
+	f := realGitFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "idle"
+	st := pushTestState(&Bee{Bee: "dev", Agent: "p-dev", CWD: w.repo}, w.repo)
+	st.Cells = []*Cell{{ID: 1, Title: "work", Bee: "dev", Status: CellTodo}}
+	cfg := pushTestCfg(w.repo)
+	Tick(f, cfg, st, t0)
+	dispatchRefs := st.Cells[0].RemoteRefs
+	commitFile(t, w.repo, "a.txt", "a\n")
+	gitPush(t, w.repo, "origin", "main")
+	f.status["p-dev"] = "working"
+	evs := Tick(f, cfg, st, t0.Add(time.Minute))
+	gitPush(t, w.repo, "origin", "HEAD:refs/heads/other")
+	st.Cells[0].RemoteRefs = dispatchRefs // the origin/main move shows again
+	evs = append(evs, Tick(f, cfg, st, t0.Add(2*time.Minute))...)
+	var unclear []string
+	for _, e := range evs {
+		if e.Type == "push_unclear" {
+			unclear = append(unclear, e.Msg)
+		}
+	}
+	if len(unclear) != 2 || strings.Contains(unclear[1], "origin/main") {
+		t.Fatalf("push_unclear events %q, want origin/main then origin/other only", unclear)
+	}
+	f.status["p-dev"] = "idle"
+	Tick(f, cfg, st, t0.Add(3*time.Minute))
+	var told []string
+	for _, p := range f.promptsTo("p-queen") {
+		if strings.Contains(p, "push_unclear") {
+			told = append(told, p)
+		}
+	}
+	if len(told) != 1 || !strings.Contains(told[0], "refs/remotes/origin/main") || !strings.Contains(told[0], "refs/remotes/origin/other") {
+		t.Fatalf("queen told %q, want one message with both pushes", told)
+	}
+}
+
+// Issue #50: a --no-commit cell gets no push detection, and the queen pushing
+// commits made before the cell started is not taken for the bee's push.
+func TestPushUnclearQuietForQueenPushes(t *testing.T) {
+	t0 := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name     string
+		noCommit bool
+	}{{"no_commit_cell", true}, {"queen_pushes_earlier_commit", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newPushWorld(t)
+			f := realGitFake()
+			f.status["p-queen"] = "idle"
+			f.status["p-dev"] = "idle"
+			st := pushTestState(&Bee{Bee: "dev", Agent: "p-dev", CWD: w.repo}, w.repo)
+			st.Cells = []*Cell{{ID: 1, Title: "audit", Bee: "dev", Status: CellTodo, NoCommit: c.noCommit}}
+			cfg := pushTestCfg(w.repo)
+			commitFile(t, w.repo, "queen.txt", "q\n") // the queen's commit, not pushed yet
+			Tick(f, cfg, st, t0)
+			if st.Cells[0].Status != CellRunning {
+				t.Fatalf("cell not dispatched: %s %q", st.Cells[0].Status, st.Cells[0].Note)
+			}
+			if c.noCommit {
+				commitFile(t, w.repo, "queen2.txt", "q\n") // made during the cell
+			}
+			gitPush(t, w.repo, "origin", "main")
+			f.status["p-dev"] = "working"
+			evs := Tick(f, cfg, st, t0.Add(time.Minute))
+			if hasEvent(evs, "push_unclear") || hasEvent(evs, "push_detected") || st.Cells[0].Status != CellRunning {
+				t.Fatalf("queen push reported: status=%s events=%v", st.Cells[0].Status, eventTypes(evs))
+			}
+		})
 	}
 }
 

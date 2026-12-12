@@ -253,3 +253,77 @@ func TestCombSyncBlocksAndMovesNothing(t *testing.T) {
 		})
 	}
 }
+
+// Issue #49: a comb repo on a detached HEAD whose commits are all on main
+// (an older main commit, or a commit cherry-picked to main) is moved to
+// main's tip and stays detached; no branch is made.
+func TestCombSyncMovesDetachedHEAD(t *testing.T) {
+	for _, c := range []struct{ name, at string }{
+		{"ancestor of main", "HEAD~1"},
+		{"cherry-picked commit", "HEAD"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root, _, f, st, w := cherryPickedWorkspace(t)
+			alpha := w.SubDir("alpha")
+			gitIn(t, alpha, "checkout", "-q", "--detach", c.at)
+			branches := gitOut(t, alpha, "branch", "--list")
+			var out strings.Builder
+			if err := combSync(f, st, "dev", &out); err != nil {
+				t.Fatalf("%v\n%s", err, out.String())
+			}
+			if gitOut(t, alpha, "rev-parse", "HEAD") != gitOut(t, filepath.Join(root, "alpha"), "rev-parse", "main") {
+				t.Fatalf("alpha not on main:\n%s", out.String())
+			}
+			if _, err := (realHost{}).Git(alpha, "symbolic-ref", "-q", "HEAD"); err == nil {
+				t.Fatal("HEAD is on a branch, want detached")
+			}
+			if got := gitOut(t, alpha, "branch", "--list"); strings.Count(got, "\n") != strings.Count(branches, "\n") {
+				t.Fatalf("branches changed:\n%s\nwas:\n%s", got, branches)
+			}
+			if !strings.Contains(out.String(), "alpha: detached HEAD moved from") {
+				t.Fatalf("output %q", out.String())
+			}
+		})
+	}
+}
+
+// Issue #49: a detached HEAD with a commit main lacks blocks and names the
+// commit at risk and the commands that keep or drop it.
+func TestCombSyncDetachedHEADWithUnmergedCommit(t *testing.T) {
+	_, _, f, st, w := cherryPickedWorkspace(t)
+	alpha := w.SubDir("alpha")
+	gitIn(t, alpha, "checkout", "-q", "--detach")
+	commitFile(t, alpha, "audit.txt", "a\n")
+	before := gitOut(t, alpha, "rev-parse", "HEAD")
+	var out strings.Builder
+	err := combSync(f, st, "dev", &out)
+	if err == nil || !strings.Contains(err.Error(), "nothing was moved") {
+		t.Fatalf("err %v", err)
+	}
+	for _, want := range []string{"blocked alpha: detached HEAD", "1 commit not on main", "feat: change audit.txt", "switch -c hive/dev-keep", "checkout --detach main", "hive comb sync dev"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("output %q lacks %q", out.String(), want)
+		}
+	}
+	if gitOut(t, alpha, "rev-parse", "HEAD") != before {
+		t.Fatal("sync moved a blocked repo")
+	}
+}
+
+// Issue #49: a blocked repo does not stop the other repos of the comb; the
+// output names each and the error says the sync was partial.
+func TestCombSyncReportsPerRepo(t *testing.T) {
+	root, _, f, st, w := cherryPickedWorkspace(t)
+	mustWriteFile(t, filepath.Join(w.CWD, "scratch.txt"), []byte("x\n"), 0o644)
+	var out strings.Builder
+	err := combSync(f, st, "dev", &out)
+	if err == nil || !strings.Contains(err.Error(), "synced in part: 1 repo moved, 1 repo blocked") {
+		t.Fatalf("err %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "blocked .: the working tree has uncommitted changes") || !strings.Contains(out.String(), "alpha: hive/dev-") {
+		t.Fatalf("output %q", out.String())
+	}
+	if gitOut(t, w.SubDir("alpha"), "rev-parse", "HEAD") != gitOut(t, filepath.Join(root, "alpha"), "rev-parse", "main") {
+		t.Fatal("alpha not moved")
+	}
+}

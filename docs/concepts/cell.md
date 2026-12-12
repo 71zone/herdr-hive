@@ -119,6 +119,8 @@ Bees without a comb, or bees that work in the same comb, share one working tree:
 - **`--parallel`.** `hive cell add --parallel` is the opt-in: the cell is dispatched while another cell runs in its tree. `cell add` prints a warning. The commit-count and scope checks are off for that cell, and for every cell that runs in the tree at the same time; a `tree_shared` event (also sent to the queen) names each pair, and each cell records the other in `shared_with` (`hive cell show` prints `parallel:` and `shared:`). A blocked cell resumed while another cell runs in its tree is marked the same way.
 - **Checks off.** Such a cell is done once the bee is idle and at least one repo has a commit since `base`: the count, the clean-tree rule and the scope guard are skipped, and the stored commit is `HEAD` (it may hold the other cell's commits). The commit-format, size and secret guards still run, but their findings go to the queen as a `guard_warning` event, never to the bee. A failed `verify` tells the bee to fix it in a new commit. No message to a bee in a shared tree says to squash, amend, revert or delete.
 
+- **Pushes.** Remote-tracking refs are shared by the tree, so a push the queen makes from her pane in the same checkout looks like a push of the bee. When a push moves the bee's branch, or carries commits made during the cell, the keeper writes a `push_unclear` event (once per repo, ref and commit) and never blocks the cell. The queen gets one `[hive] cell #N push_unclear (BEE)` message per cell, listing the repos and pushes, when the cell stops running. It means: someone pushed while the cell ran; if it was not you, check what the bee pushed. A push of commits the cell's base already holds (the queen's earlier work) is ignored, and a `--no-commit` cell gets no push detection.
+
 Give each bee its own comb (`comb: true`) when cells must run in parallel and still be checked. [^sharedtree]
 
 # Timing rules
@@ -135,4 +137,4 @@ Give each bee its own comb (`comb: true`) when cells must run in parallel and st
 See [state](/components/state.md) for the JSON shape. `from` records the bee a cell moved from in a [swarm](/concepts/swarm.md).
 
 [^engine]: Tick, verifyCell, cellPrompt
-[^sharedtree]: holdForTree, markShared, checksOff
+[^sharedtree]: holdForTree, markShared, checksOff, checkPushDetected, flushPushUnclear

@@ -114,6 +114,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 		case CellRunning:
 			k.check(t)
 		}
+		k.flushPushUnclear(t) // after the cell's own done or blocked notice
 	}
 	return k.evs, k.queenIssue
 }
