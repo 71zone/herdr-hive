@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -27,8 +28,28 @@ func captureRunStdout(t *testing.T, fn func() error) (string, error) {
 	return buf.String(), runErr
 }
 
+// trialNotes lists every trial that did not end done, with its block note,
+// so a test that fails on a blocked cell says why the cell was blocked.
+func trialNotes(rep RealEvalReport) string {
+	var b strings.Builder
+	for _, c := range rep.Cases {
+		for _, tr := range c.Trials {
+			if tr.Status != string(CellDone) {
+				fmt.Fprintf(&b, "\n  %s trial %d: status=%s blocked=%t note=%q", c.Name, tr.Trial, tr.Status, tr.Blocked, tr.Error)
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return " (no blocked cells)"
+	}
+	return b.String()
+}
+
 func newChainFakeHost(t *testing.T, cases []FixtureCase, asksOnCase map[string]int) *fakeHost {
 	t.Helper()
+	// The eval runner runs inside a herdr pane; give it a workspace so the
+	// test does not depend on the pane the tests happen to run in.
+	t.Setenv("HERDR_WORKSPACE_ID", "w-eval")
 	f := newFake()
 	f.screens = map[string]string{}
 	var beeCWD string
@@ -207,7 +228,7 @@ func TestEvalRunGatePolicyChainFakeHost(t *testing.T) {
 			t.Fatalf("expected 1 summary for %s, got %d", val, len(summaries))
 		}
 		if len(fh.startArgs) == 0 || !strings.Contains(strings.Join(fh.startArgs, " "), "--model openai-codex/gpt-6-luna") {
-			t.Fatalf("expected --model openai-codex/gpt-6-luna in startArgs, got %v", fh.startArgs)
+			t.Fatalf("expected --model openai-codex/gpt-6-luna in startArgs, got %v; cells:%s", fh.startArgs, trialNotes(summaries[0].Report))
 		}
 		promptsByValue[val] = fh.promptsTo(fh.prompts[0].agent)
 	}
@@ -239,7 +260,7 @@ func TestEvalRunGatePolicyChainFakeHost(t *testing.T) {
 		t.Fatalf("unexpected report config: %+v", repKeep.Config)
 	}
 	if repKeep.Metrics.PassAt1 != 1.0 || repKeep.Metrics.PassPowK != 1.0 || repKeep.Metrics.BlockedRate != 0 {
-		t.Fatalf("unexpected metrics: %+v", repKeep.Metrics)
+		t.Fatalf("unexpected metrics: %+v; cells:%s", repKeep.Metrics, trialNotes(repKeep))
 	}
 	if len(repKeep.Positions) != 2 || repKeep.Positions[0].Position != 1 || repKeep.Positions[1].Position != 2 {
 		t.Fatalf("unexpected positions: %+v", repKeep.Positions)
@@ -294,10 +315,10 @@ func TestEvalRunAbortsOnThirdAskAndExcludesAbortedFromRates(t *testing.T) {
 	}
 	rep := summaries[0].Report
 	if !rep.Cases[0].Trials[0].Grade.Pass {
-		t.Fatalf("expected case 1 to pass, got %+v", rep.Cases[0].Trials[0])
+		t.Fatalf("expected case 1 to pass, got %+v; cells:%s", rep.Cases[0].Trials[0], trialNotes(rep))
 	}
 	if rep.Cases[1].Trials[0].Grade.Pass || !rep.Cases[1].Trials[0].Blocked || rep.Cases[1].Trials[0].Status != "blocked" {
-		t.Fatalf("expected case 2 to abort as blocked on 3rd ask, got %+v", rep.Cases[1].Trials[0])
+		t.Fatalf("expected case 2 to abort as blocked on 3rd ask, got %+v; cells:%s", rep.Cases[1].Trials[0], trialNotes(rep))
 	}
 	if len(rep.Cases[1].Trials[0].Asks) != 3 {
 		t.Fatalf("expected 3 recorded asks on case 2, got %+v", rep.Cases[1].Trials[0].Asks)
@@ -307,10 +328,10 @@ func TestEvalRunAbortsOnThirdAskAndExcludesAbortedFromRates(t *testing.T) {
 	}
 	// Aborted cells are excluded from rates: 2 ran, 1 aborted -> pass@1 = 1/2 = 0.5, blocked_rate = 1/2 = 0.5, asks_per_cell = 3/2 = 1.5.
 	if rep.Metrics.Ran != 2 || rep.Metrics.Aborted != 1 {
-		t.Fatalf("expected ran=2 aborted=1, got ran=%d aborted=%d", rep.Metrics.Ran, rep.Metrics.Aborted)
+		t.Fatalf("expected ran=2 aborted=1, got ran=%d aborted=%d; cells:%s", rep.Metrics.Ran, rep.Metrics.Aborted, trialNotes(rep))
 	}
 	if rep.Metrics.PassAt1 != 0.5 || rep.Metrics.PassPowK != 0.5 || rep.Metrics.BlockedRate != 0.5 {
-		t.Fatalf("expected rates over ran cells (0.5/0.5/0.5), got %+v", rep.Metrics)
+		t.Fatalf("expected rates over ran cells (0.5/0.5/0.5), got %+v; cells:%s", rep.Metrics, trialNotes(rep))
 	}
 	if rep.Metrics.AsksPerCell == nil || *rep.Metrics.AsksPerCell != 1.5 {
 		t.Fatalf("expected asks_per_cell=1.5, got %v", rep.Metrics.AsksPerCell)
@@ -375,7 +396,7 @@ func TestEvalRunAskAnsweredOnceAndChainContinues(t *testing.T) {
 		}
 		rep := summaries[0].Report
 		if rep.Metrics.PassAt1 != 1.0 || rep.Metrics.PassPowK != 1.0 || rep.Metrics.BlockedRate != 0.0 || rep.Metrics.Ran != 3 || rep.Metrics.Aborted != 0 {
-			t.Fatalf("unexpected metrics for %s: %+v", val, rep.Metrics)
+			t.Fatalf("unexpected metrics for %s: %+v; cells:%s", val, rep.Metrics, trialNotes(rep))
 		}
 		if len(asks) > 0 {
 			asksSaved := rep.Cases[1].Trials[0].Asks

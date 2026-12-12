@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,8 @@ func keeperFixture(t *testing.T, yamlText string) (*fakeHost, *keeper, string, *
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
+	// The keeper runs inside the queen's herdr pane, which sets the workspace.
+	t.Setenv("HERDR_WORKSPACE_ID", "w1")
 	startRetryDelay = 0
 	agyEnv(t, `{}`)
 
@@ -55,6 +58,16 @@ func keeperFixture(t *testing.T, yamlText string) (*fakeHost, *keeper, string, *
 	return f, k, cfgPath, &logBuf
 }
 
+// cellNotes lists every cell with its bee, status and note, so a failure
+// on a blocked or unmoved cell says why.
+func cellNotes(st *State) string {
+	var b strings.Builder
+	for _, c := range st.Cells {
+		fmt.Fprintf(&b, "\n  #%d bee=%s from=%s status=%s note=%q", c.ID, c.Bee, c.From, c.Status, c.Note)
+	}
+	return b.String()
+}
+
 func TestKeeperReloadsReserveAfterFirstPass(t *testing.T) {
 	const initialYAML = `version: 1
 project: p
@@ -81,7 +94,7 @@ bees:
 		t.Fatal(err)
 	}
 	if st.Cells[0].Status != CellRunning {
-		t.Fatalf("cell not dispatched on first pass: %+v", st.Cells[0])
+		t.Fatalf("cell not dispatched on first pass; cells:%s", cellNotes(st))
 	}
 
 	// Simulate adding a reserve bee while the keeper is already running.
@@ -104,13 +117,13 @@ bees:
 		t.Fatal(err)
 	}
 	if !st.Bees["dev"].Exhausted {
-		t.Fatalf("dev not marked exhausted: %+v", st.Bees["dev"])
+		t.Fatalf("dev not marked exhausted: %+v; cells:%s", st.Bees["dev"], cellNotes(st))
 	}
 	if _, ok := st.Bees["bk"]; !ok {
-		t.Fatal("reserve bk was not started after config reload")
+		t.Fatalf("reserve bk was not started after config reload; cells:%s", cellNotes(st))
 	}
 	if got := st.Cells[0]; got.Bee != "bk" || got.From != "dev" || got.Status != CellTodo {
-		t.Fatalf("cell not swarmed to newly added reserve: %+v", got)
+		t.Fatalf("cell not swarmed to newly added reserve; cells:%s", cellNotes(st))
 	}
 }
 

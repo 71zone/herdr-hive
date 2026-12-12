@@ -42,7 +42,7 @@ go build -o hive .
 
 Dependencies are committed in `vendor/`, so builds need no network. After a dependency change run `go mod tidy && go mod vendor`.
 
-Run `scripts/check.sh` before a commit: it runs the CI gates (gofmt, `go vet`, `go test -race`, shellcheck, and `golangci-lint` with `.golangci.yml` when installed) offline.
+Run `scripts/check.sh` before a commit: it runs the CI gates (gofmt, `go vet`, `go test -race`, shellcheck, and `golangci-lint` with `.golangci.yml` when installed) offline. The tests run as on the CI runner: a fresh copy of the tree, empty `HOME`, no git config or identity, no herdr or hive variables, `TZ=UTC` ([release](docs/reference/release.md#ci)).
 
 ## Release
 
