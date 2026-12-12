@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/71zone/herdr-hive/compare/v0.11.0...v0.12.0) (2026-12-12)
+
+
+### Features
+
+* add .hive directory, hive log, signals and migrate orca ([e052a71](https://github.com/71zone/herdr-hive/commit/e052a71ca9722c564daf1f78f40abd4fcf6a4cfe))
+* manage hive.yaml by commands with bee rm, list, set and config ([9759331](https://github.com/71zone/herdr-hive/commit/975933124da06596dfe3ef4f6b934c4d2af7a96a))
+
 ## [0.11.0](https://github.com/71zone/herdr-hive/compare/v0.10.0...v0.11.0) (2026-12-11)
 
 
