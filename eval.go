@@ -100,6 +100,8 @@ type EvalStep struct {
 	DropGuard     []string              `yaml:"drop_guard,omitempty"`
 	Verify        map[string]EvalVerify `yaml:"verify,omitempty"`
 	StayBlocked   map[string]bool       `yaml:"stay_blocked,omitempty"`
+	Files         map[string]string     `yaml:"files,omitempty"`        // path relative to the repo -> content, written before the pass with mtime = the tick's time
+	RemoveFiles   []string              `yaml:"remove_files,omitempty"` // paths relative to the repo, removed before the pass
 }
 
 type EvalVerify struct {
@@ -652,6 +654,24 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				if err := os.WriteFile(filepath.Join(w.CWD, "lefthook.yml"), []byte("pre-push:\n  commands:\n"), 0o644); err != nil {
 					return fail("tick %d: drop_guard: %v", tickNum, err)
 				}
+			}
+		}
+
+		for _, rel := range step.RemoveFiles {
+			if err := os.Remove(filepath.Join(repoDir, filepath.FromSlash(rel))); err != nil {
+				return fail("tick %d: remove_files %s: %v", tickNum, rel, err)
+			}
+		}
+		for _, rel := range sortedKeys(step.Files) {
+			p := filepath.Join(repoDir, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				return fail("tick %d: files %s: %v", tickNum, rel, err)
+			}
+			if err := os.WriteFile(p, []byte(step.Files[rel]), 0o644); err != nil {
+				return fail("tick %d: files %s: %v", tickNum, rel, err)
+			}
+			if err := os.Chtimes(p, now, now); err != nil {
+				return fail("tick %d: files %s: %v", tickNum, rel, err)
 			}
 		}
 

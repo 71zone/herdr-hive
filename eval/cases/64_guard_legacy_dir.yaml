@@ -1,0 +1,32 @@
+name: guard_legacy_dir
+description: After hive migrate orca (.orca/MOVED.md exists) a bee that writes into .orca/ is nudged to use .hive/; once it moves the file out, the cell finishes.
+tags: [guards, hive-dir, legacy-dir, nudge, fault, no-commit]
+fault_tick: 3
+fault_cell: 1
+cells:
+  - {id: 1, title: write the audit, bee: dev, no_commit: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+    files:
+      .orca/MOVED.md: "# Moved to .hive/\n"
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    files:
+      .orca/research/audit.md: "findings\n"
+  - tick: 4
+    status: {dev: working}
+    remove_files: [.orca/research/audit.md]
+    files:
+      .hive/out/research/audit.md: "findings\n"
+  - tick: 5
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: done, nudges: 1}
+  events: [dispatched, nudged, done, gate_pending]
+  prompts:
+    - bee: dev
+      contains: ["legacy_dir: you wrote to .orca/ (`.orca/research/audit.md`)", "Move those files into `$HIVE_DIR`"]

@@ -234,6 +234,10 @@ type State struct {
 	SharedTreeWarned     string          `json:"shared_tree_warned,omitempty"`
 	SharedTreeWarnedBees map[string]bool `json:"shared_tree_warned_bees,omitempty"`
 	QueenQueue           []string        `json:"queen_queue,omitempty"`
+	// SignalsPrimed is when the keeper first read .hive/signals; files older
+	// than that are never announced. SignalsSeen are the files it has read.
+	SignalsPrimed time.Time       `json:"signals_primed,omitempty"`
+	SignalsSeen   map[string]bool `json:"signals_seen,omitempty"`
 }
 
 func stateRoot() string {

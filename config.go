@@ -77,6 +77,7 @@ type Guards struct {
 	AskRemindMin   *int                `yaml:"ask_remind_min,omitempty"`
 	AutoAnswers    []AutoAnswerRule    `yaml:"auto_answers,omitempty"`
 	SharedTree     *bool               `yaml:"shared_tree,omitempty"`
+	LegacyDir      *bool               `yaml:"legacy_dir,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -139,6 +140,20 @@ func (c *Config) SharedTreeEnabled() bool {
 		return *c.Guards.SharedTree
 	}
 	return true
+}
+
+// LegacyDirGuard reports whether the keeper rejects bee writes into .orca/:
+// guards.legacy_dir when set, else on only once `hive migrate orca` ran in
+// the project (it leaves .orca/MOVED.md).
+func (c *Config) LegacyDirGuard() bool {
+	if c == nil {
+		return false
+	}
+	if c.Guards.LegacyDir != nil {
+		return *c.Guards.LegacyDir
+	}
+	_, err := os.Stat(filepath.Join(c.Repo, legacyDirName, "MOVED.md"))
+	return err == nil
 }
 
 // beeSharedTree reports whether shared_tree warnings apply to one bee: the

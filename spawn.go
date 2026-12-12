@@ -419,10 +419,10 @@ func pushGuardEnv(h Host, c *Config, bee string, subs []string, ext map[string]E
 	), nil
 }
 
-// hiveEnv lets an agent run `hive` from its tab: the binary on PATH, and the
-// config and state locations that this process uses.
-func hiveEnv(configPath, bee string) []string {
-	env := []string{"HIVE_STATE_DIR=" + stateRoot(), "HIVE_BEE=" + bee}
+// hiveEnv lets an agent run `hive` from its tab: the binary on PATH, the
+// config and state locations that this process uses, and the shared hive dir.
+func hiveEnv(configPath, hiveDir, bee string) []string {
+	env := []string{"HIVE_STATE_DIR=" + stateRoot(), "HIVE_BEE=" + bee, "HIVE_DIR=" + hiveDir}
 	if configPath != "" {
 		env = append(env, "HIVE_CONFIG="+configPath)
 	}
@@ -524,6 +524,7 @@ func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee,
 			_ = removeComb(h, c.Repo, wtPath, subs, ext, true, branch) // rollback
 		}
 	}
+	prepareHiveDir(c.Repo, wtPath)
 	if r.Harness == "agy" {
 		if err := agyTrust(true, cwd); err != nil {
 			undoWT()
@@ -535,7 +536,7 @@ func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee,
 		undoWT()
 		return nil, false, err
 	}
-	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath, bee)...))
+	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath, hiveDirOf(c.Repo), bee)...))
 	if err != nil {
 		undoWT()
 		return nil, false, err

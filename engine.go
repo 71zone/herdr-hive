@@ -20,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -30,7 +30,9 @@ type Event struct {
 	Msg       string    `json:"msg"`
 }
 
-func cellPrompt(t *Cell, w *Bee) string {
+// cellPrompt is the text the keeper sends a bee to start cell t. hiveDir is
+// the shared .hive directory ("" leaves it out).
+func cellPrompt(t *Cell, w *Bee, hiveDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[hive cell #%d] %s\n", t.ID, t.Title)
 	if t.Spec != "" {
@@ -42,6 +44,9 @@ func cellPrompt(t *Cell, w *Bee) string {
 			fmt.Fprintf(&b, "\n- `%s`: %s", name, w.Ext[name].Dir)
 		}
 		b.WriteString("\n")
+	}
+	if hiveDir != "" {
+		fmt.Fprintf(&b, "\nShared hive dir: `$HIVE_DIR` (%s), the same for the queen and every bee: specs in specs/, reports in reports/, other files in out/. Append to the log with `hive log add \"text\"`; send the queen a note with `hive signal send \"text\"`.\n", hiveDir)
 	}
 	switch {
 	case t.NoCommit && t.Report != "":
@@ -94,6 +99,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k := &tick{h: h, cfg: cfg, st: st, now: now}
 	k.checkQueen()
 	k.checkSharedTree()
+	k.checkSignals()
 	k.checkCancelLock()
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
@@ -158,7 +164,7 @@ func (k *tick) emit(t *Cell, typ, msg string) {
 		label = fmt.Sprintf("[hive] cell #%d %s (%s)", t.ID, typ, t.Bee)
 	}
 	k.evs = append(k.evs, e)
-	if typ == "done" || typ == "blocked" || typ == "swarm" || typ == "comb_behind" {
+	if typ == "done" || typ == "blocked" || typ == "swarm" || typ == "comb_behind" || typ == "signal" {
 		k.tellQueen(label + ": " + msg)
 	}
 }
@@ -240,7 +246,11 @@ func (k *tick) dispatch(t *Cell) {
 	} else {
 		addCombChildren(k.cfg, w)
 	}
-	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w)); err != nil {
+	hiveDir := ""
+	if k.cfg != nil && k.cfg.Repo != "" {
+		hiveDir = hiveDirOf(k.cfg.Repo)
+	}
+	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w, hiveDir)); err != nil {
 		return // retry next tick
 	}
 	if err := t.transition(CellRunning); err != nil {
@@ -320,6 +330,10 @@ func (k *tick) check(t *Cell) {
 	}
 	if !t.SawWorking && k.now.Sub(graceFrom) < startGrace {
 		return // the prompt may not have started a turn yet
+	}
+	if problem := k.legacyDirProblem(w, t); problem != "" {
+		k.nudgeOrBlock(w, t, problem)
+		return
 	}
 	if t.NoCommit {
 		k.finishCell(w, t, "") // the bee reported done; nothing to count
@@ -800,7 +814,7 @@ func verify(h Host, dir, base string) (rc repoCount, err error) {
 		rng = "HEAD"
 		if _, err := h.Git(dir, "rev-parse", "--verify", "HEAD"); err != nil {
 			out, err := h.Git(dir, "status", "--porcelain")
-			return repoCount{dirty: out != ""}, err
+			return repoCount{dirty: treeDirty(out)}, err
 		}
 	}
 	if rc.commits, err = revCount(h, dir, "rev-list", "--count", rng); err != nil {
@@ -826,7 +840,7 @@ func verify(h Host, dir, base string) (rc repoCount, err error) {
 	if err != nil {
 		return repoCount{}, err
 	}
-	rc.dirty = st != ""
+	rc.dirty = treeDirty(st)
 	return rc, nil
 }
 

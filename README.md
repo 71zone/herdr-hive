@@ -102,6 +102,20 @@ hive eval compare A.json B.json   # paired comparison with fixed-seed 95% bootst
 
 Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/eval-design.md](docs/eval-design.md) for the full eval design and [docs/reference/eval.md](docs/reference/eval.md) for the case format, outcome eval fixture (`eval/fixture/`), and experiment workflow.
 
+## Shared hive dir (.hive/)
+
+The queen and every bee share one directory, `.hive/` at the project root (the workspace root of a meta-workspace). `hive adopt` and `hive up` create it and add `.hive/` to `.gitignore` once. Every bee tab has `$HIVE_DIR`, and each comb has a `.hive` link to the same directory, so there is no copy per comb and no comb ever reads as dirty because of it.
+
+| Path | Use |
+|---|---|
+| `.hive/log.md` | Append-only log: `hive log add "text"` writes `- <UTC time> <bee or queen>: text`. |
+| `.hive/specs/` | Cell specs: `hive cell add T --to BEE --spec NAME` reads `.hive/specs/NAME(.md)`. |
+| `.hive/reports/` | A `--no-commit` cell without `--report` writes `.hive/reports/cell-<id>.md` (`hive cell show ID` prints it). |
+| `.hive/signals/` | `hive signal send "text"` writes a note; the keeper tells the queen in one line. |
+| `.hive/out/` | Other files and artifacts. |
+
+A project that used the older `.orca/` convention runs `hive migrate orca` (`--dry-run` first): it moves the files into `.hive/` without replacing any file and keeps their modification times, leaves `.orca/MOVED.md`, and lists the `AGENTS.md`, `CLAUDE.md` and skill files that still mention `.orca`. After that the keeper reminds a bee that writes into `.orca/` to use `.hive/` instead (`guards.legacy_dir`). The mapping is in [docs/concepts/hive-dir.md](docs/concepts/hive-dir.md).
+
 ## Meta-workspaces (child repos that the parent ignores)
 
 If `repo` is a workspace that only holds child git repos and lists them in `.gitignore`, a plain git worktree would not contain them. Set `repos` in `hive.yaml`:
@@ -113,7 +127,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 ```
 
 - Every comb then gets a worktree of each child repo at the same relative path, on the same branch name, so a bee sees and edits all of them. `hive adopt` sets `repos: [auto]` for you when it finds child repos.
-- A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit". A cell that should leave no commit (an audit, a report) is added with `hive cell add ... --no-commit [--report FILE]`: the bee is told not to commit, and the cell is done when the bee reports done.
+- A cell must end in exactly one commit in every repo it touched (the workspace or any child), with clean trees. A cell that touches nothing counts as "no commit". A cell that should leave no commit (an audit, a report) is added with `hive cell add ... --no-commit [--report FILE]`: the bee is told not to commit, and the cell is done when the bee reports done. Without `--report` the report goes to `.hive/reports/cell-<id>.md`.
 - `hive status` and `hive cell list` show open cells (todo, running, blocked) and the cells finished in the last 24 hours, then `N older cells hidden, --all to show`; `--all`, `--status a,b`, `--since DUR` and `-n N` pick others.
 - `hive read BEE --plain` prints the conversation text without icon glyphs, separator lines, prompt frame or status bar; `--last-message` prints only an omp bee's last finished answer.
 - `hive bee add NAME ... --arg ARG` (repeatable) saves harness arguments as `args:`; `--thinking LEVEL` sets omp's thinking level (refused for agy, which takes `--arg --effort=LEVEL`).

@@ -161,6 +161,10 @@
           "default": true,
           "description": "Warn once per bee when non-comb bees share a checkout with another bee or the queen. Set to false to disable."
         },
+        "legacy_dir": {
+          "type": "boolean",
+          "description": "Reject bee writes into .orca/ with a reminder to use .hive/ ($HIVE_DIR). Unset: on only once `hive migrate orca` ran (.orca/MOVED.md exists). false turns it off; true turns it on before a migration."
+        },
         "auto_answers": {
           "type": "array",
           "description": "Ordered rules that auto-answer routine bee prompts (for example quota-reserve fallback) before notifying the queen. hive does not remember queen answers: hive reset clears a bee's context, so a question the queen answered by hand comes back. Write the answer as a rule to have it given every time.",

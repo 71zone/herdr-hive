@@ -104,6 +104,8 @@ Optional per-tick script actions:
 * `add_cells`: appends new cells to state before the tick.
 * `cancel_cells: [ID]`: runs `hive cell cancel ID` before the tick.
 * `done_cells: [{id: ID, commit: SHA}]`: runs `hive cell done ID --commit SHA` before the tick.
+* `files: {PATH: CONTENT}`: writes each file (relative to the case's repo, parent directories created) before the tick, with its modification time set to the tick's fake clock, for the [hive dir](/concepts/hive-dir.md) signal and `legacy_dir` cases.
+* `remove_files: [PATH]`: removes each file (relative to the repo) before the tick.
 
 # Screen fixtures
 

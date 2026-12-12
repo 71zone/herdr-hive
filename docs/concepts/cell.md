@@ -65,9 +65,9 @@ A `todo` cell is dispatched when all of these hold:
 
 On dispatch the keeper records the bee's HEAD as `base` and each child repo's HEAD in `sub_bases` (empty string means no commit yet). A comb bee's child repos are every child of `repos:` that is a git repo inside the comb at that moment, however it got there (a comb worktree, or a clone or worktree added by hand, or a child added to `repos:` after the comb was made). When a repo of the comb is behind its main branch (work merged by other bees or the queen since, for example a cherry-pick of the bee's last commit), the keeper writes one `comb_behind` event, `<repo>: comb N commits behind main` per repo, and tells the queen; `hive comb sync BEE` moves the comb onto main ([comb](/concepts/comb.md)). It then sends the prompt:
 
-> `[hive cell #N] title` + the spec + the rules (do only this cell; one commit; message `<type>: <lowercase imperative>`; do not push; reply `done`).
+> `[hive cell #N] title` + the spec + the shared [hive dir](/concepts/hive-dir.md) line (`$HIVE_DIR`, its `specs/`, `reports/` and `out/`, `hive log add`, `hive signal send`) + the rules (do only this cell; one commit; message `<type>: <lowercase imperative>`; do not push; reply `done`).
 
-For a `--no-commit` cell the rules say instead: this cell makes no commit, do not commit, do not push, and (with `--report FILE`) write the report to `FILE`, relative to the bee's working directory. Put the report outside the repo, or in a gitignored path: a report left in the comb makes its tree dirty for the bee's next cell.
+For a `--no-commit` cell the rules say instead: this cell makes no commit, do not commit, do not push, and write the report to `--report FILE` (relative to the bee's working directory), else to `.hive/reports/cell-<id>.md`. The default is in the gitignored hive dir; a report left in the comb makes its tree dirty for the bee's next cell.
 
 # Verification
 

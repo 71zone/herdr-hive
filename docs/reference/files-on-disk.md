@@ -22,10 +22,23 @@ Root: `$HIVE_STATE_DIR`, else `$XDG_STATE_HOME/hive`, else `~/.local/state/hive`
 | `<project>/state.lock` | The advisory lock file. |
 | `<project>/keeper.pid` | Pid of the live [keeper](/concepts/keeper.md). |
 | `<project>/keeper.log` | Keeper output; overwritten at each start. |
-| `<project>/events.jsonl` | One JSON event per line (`time, type, msg`, plus optional `cell, bee, from, to, duration_s, nudges`). Types: `dispatched`, `done`, `nudged`, `blocked`, `quota_hit`, `swarm`, `revive`, `gate_pending`, `gate_compact`, `gate_reset`, `gate_keep`, `illegal_transition` (the keeper refused a cell status or context gate change that is not in the transition table; the cell or bee keeps its old value), `child_dropped` (a child or external repo left `repos:` or its worktree is gone; the keeper stops checking it for that bee), `comb_behind` (at dispatch a repo of the bee's comb is behind its main branch; `hive comb sync BEE` moves it), `cancelled_commit` (a bee committed after `hive cell cancel` cancelled its cell while it was working; no context gate). |
+| `<project>/events.jsonl` | One JSON event per line (`time, type, msg`, plus optional `cell, bee, from, to, duration_s, nudges`). Types: `dispatched`, `done`, `nudged`, `blocked`, `quota_hit`, `swarm`, `revive`, `gate_pending`, `gate_compact`, `gate_reset`, `gate_keep`, `illegal_transition` (the keeper refused a cell status or context gate change that is not in the transition table; the cell or bee keeps its old value), `child_dropped` (a child or external repo left `repos:` or its worktree is gone; the keeper stops checking it for that bee), `comb_behind` (at dispatch a repo of the bee's comb is behind its main branch; `hive comb sync BEE` moves it), `cancelled_commit` (a bee committed after `hive cell cancel` cancelled its cell while it was working; no context gate), `signal` (a new file in `.hive/signals/`; the queen gets one line, see [hive dir](/concepts/hive-dir.md)). |
 | `<project>/decisions.md` | Generated list of [decisions](/concepts/forage.md). |
 | `hooks/pre-push` | The [push guard](/concepts/push-guard.md) script. |
 | `update-check.json` | Time and tag of the last update check. |
+
+# Project directory
+
+The [hive dir](/concepts/hive-dir.md) `<repo>/.hive/` is shared by the queen and every bee (`$HIVE_DIR` in bee tabs; each comb has a `.hive` link to it). It is gitignored.
+
+| Path | Content |
+|---|---|
+| `.hive/log.md` | Append-only log (`hive log add`). |
+| `.hive/specs/` | Cell specs (`hive cell add --spec NAME`). |
+| `.hive/reports/` | Reports of `--no-commit` cells (`cell-<id>.md` by default). |
+| `.hive/signals/` | Bee notes to the queen (`hive signal send`). |
+| `.hive/out/` | Other files; `hive migrate orca` puts the old `research/` and `archive/` here, and `orca-references.md`. |
+| `.orca/MOVED.md` | Left by `hive migrate orca`; turns the `legacy_dir` guard on. |
 
 # Elsewhere
 

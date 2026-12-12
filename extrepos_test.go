@@ -106,7 +106,7 @@ func TestRealCombWithExternalRepo(t *testing.T) {
 	}
 
 	w := &Bee{Bee: "dev", Agent: "p-dev", CWD: path, Comb: path, Branch: branch, Subs: subs, Ext: ext}
-	if p := cellPrompt(&Cell{ID: 1, Title: "x"}, w); !strings.Contains(p, "`shared`: "+extWT) {
+	if p := cellPrompt(&Cell{ID: 1, Title: "x"}, w, ""); !strings.Contains(p, "`shared`: "+extWT) {
 		t.Fatalf("prompt does not name the external worktree:\n%s", p)
 	}
 	mainBase, _ := h.Git(path, "rev-parse", "HEAD")

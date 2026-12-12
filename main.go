@@ -68,8 +68,10 @@ Bees:
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]
-                         --no-commit: the cell makes no commit (audit, report); done when the bee reports done
+  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]
+                         --spec NAME: a bare name that is not a file is read from .hive/specs/NAME (or NAME.md)
+                         --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
+                         its report goes to .hive/reports/cell-<id>.md unless --report FILE
                          --context: compact, reset or keep the bee after the cell without asking the queen
                          --json: print {"id":N,"bee":"BEE"}
                          --verify CMD: once the bee is idle with one good commit and the guards pass, sh -c CMD runs
@@ -102,6 +104,14 @@ Cells:
                          print experiment run matrix and cost estimate without running bees
   eval run EXPERIMENT [--yes] [--dry-run] [--out-dir DIR] [--trials K] [--values a,b] [--cases a,b] [--max-runs N]
                          run a gate_policy experiment chain on real bees (uses agent quota)
+
+Shared dir (.hive/ at the project root; $HIVE_DIR in every bee tab):
+  log add TEXT           append "- <UTC time> <bee or queen>: TEXT" to .hive/log.md
+  signal send TEXT       write .hive/signals/<UTC time>-<bee>.md; the keeper tells the queen in one line
+  migrate orca [--dry-run]
+                         move .orca/ into .hive/ (log.md, specs, signals, out, logs; research and archive under out/),
+                         keep mtimes, never overwrite (a taken name gets a .orca suffix), leave .orca/MOVED.md, and
+                         list the files that still mention .orca; .orca/state.json stays
 
 Decisions:
   decide "Q" --options a,b --recommend a --reason WHY (--reversible --undo HOW | --irreversible) [--high-impact]
@@ -173,6 +183,12 @@ func main() {
 		err = cmdComb(args)
 	case "cell":
 		err = cmdCell(args)
+	case "log":
+		err = cmdLog(args)
+	case "signal":
+		err = cmdSignal(args)
+	case "migrate":
+		err = cmdMigrate(args)
 	case "decide":
 		err = cmdDecide(args)
 	case "answer":
@@ -331,6 +347,11 @@ func cmdUp(args []string) error {
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
+	}
+	if added, err := ensureHiveDir(cfg.Repo, true); err != nil {
+		fmt.Fprintf(os.Stderr, "hive: warning: %s: %v\n", hiveDirOf(cfg.Repo), err)
+	} else if added {
+		fmt.Printf("added .hive/ to %s (commit it)\n", filepath.Join(cfg.Repo, ".gitignore"))
 	}
 	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
 		for _, w := range warns {
@@ -1310,9 +1331,14 @@ func cmdCellAdd(args []string) error {
 	if _, ok := cfg.Bees[*to]; !ok {
 		return fmt.Errorf("--to %q: not a bee bee in %s", *to, path)
 	}
+	hiveDir := hiveDirOf(cfg.Repo)
 	spec := ""
 	if *specFile != "" {
-		b, err := os.ReadFile(*specFile)
+		p, err := resolveSpec(*specFile, hiveDir)
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
@@ -1344,12 +1370,21 @@ func cmdCellAdd(args []string) error {
 			v := *verifyCmd
 			t.Verify = &v
 		}
-		return st.addCell(t)
+		if err := st.addCell(t); err != nil {
+			return err
+		}
+		if t.NoCommit && t.Report == "" {
+			t.Report = defaultReportPath(hiveDir, t.ID)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
 	for _, w := range waits {
 		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", t.ID, w)
+	}
+	if t.NoCommit && t.Report == defaultReportPath(hiveDir, t.ID) {
+		_ = os.MkdirAll(filepath.Dir(t.Report), 0o755)
 	}
 	if *asJSON {
 		b, err := json.Marshal(struct {
@@ -1360,6 +1395,10 @@ func cmdCellAdd(args []string) error {
 			return err
 		}
 		fmt.Println(string(b))
+		return nil
+	}
+	if t.NoCommit {
+		fmt.Printf("cell #%d added (%s); report: %s\n", t.ID, t.Bee, t.Report)
 		return nil
 	}
 	fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)

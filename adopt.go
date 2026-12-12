@@ -104,6 +104,14 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 		return "", err
 	}
 	fmt.Printf("queen: this session (%s, pane %s), project %s\n", kind, info.PaneID, cfg.Project)
+	if added, err := ensureHiveDir(cfg.Repo, true); err != nil {
+		fmt.Fprintf(os.Stderr, "hive: warning: %s: %v\n", hiveDirOf(cfg.Repo), err)
+	} else {
+		fmt.Printf("shared dir: %s (log, specs, reports, signals, out)\n", hiveDirOf(cfg.Repo))
+		if added {
+			fmt.Printf("added .hive/ to %s (commit it)\n", filepath.Join(cfg.Repo, ".gitignore"))
+		}
+	}
 	return path, nil
 }
 

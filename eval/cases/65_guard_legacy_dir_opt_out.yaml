@@ -1,0 +1,23 @@
+name: guard_legacy_dir_opt_out
+description: guards.legacy_dir false lets a bee write into .orca/ after hive migrate orca; the cell finishes with no reminder.
+tags: [guards, hive-dir, legacy-dir, no-commit]
+must_not_trigger: [quota, nudge]
+config:
+  guards: {legacy_dir: false}
+cells:
+  - {id: 1, title: write the audit, bee: dev, no_commit: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+    files:
+      .orca/MOVED.md: "# Moved to .hive/\n"
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    files:
+      .orca/research/audit.md: "findings\n"
+expect:
+  cells:
+    1: {status: done, nudges: 0}
+  events: [dispatched, done, gate_pending]

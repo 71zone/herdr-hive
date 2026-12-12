@@ -31,5 +31,6 @@ Effects:
 - `hive status` counts dirty files in child and external repos too, and shows the newest commit among all of a bee's repos, labelled `<name>: ` when it is not the main repo. The queen row reads `repo` and its child repos, not the queen's current directory.
 - `hive adopt` writes `repos: [auto]` when it finds child repos. [^config]
 - A child that leaves `repos:`, or whose worktree is removed from a comb, is dropped from each bee by the next keeper pass with one `child_dropped` event; a running cell goes on with the other repos instead of blocking.
+- The [hive dir](/concepts/hive-dir.md) `.hive/` lives at the workspace root, not in a child repo. Every comb links to it at its root, so bees in different combs read and write the same files.
 
 [^config]: SubRepos, ExtRepos, WorkRepos

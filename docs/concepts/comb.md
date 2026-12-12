@@ -27,6 +27,10 @@ A comb is a git worktree that only one bee uses, so bees on the same repo do not
 
 In a [meta-workspace](/concepts/meta-workspace.md) the parent repo cannot hold its children (it gitignores them). hive adds one worktree per child at the same relative path inside the comb, on the same branch name. A child without any commit is skipped with a note on stderr. If any child worktree fails, hive removes what it made and returns an error.
 
+# Shared hive dir
+
+Every comb has `.hive`, a symlink to the project's [hive dir](/concepts/hive-dir.md) in the main tree, so all bees share one log, one spec folder and one signal folder. The repo's `info/exclude` (shared by all its worktrees) ignores the link, so it never makes the comb dirty, and removing the comb removes only the link.
+
 # External repos
 
 An external repo in `repos` (an absolute or `~/` path outside `repo`) cannot live inside the comb: the wrapper worktree would see it as an untracked directory. hive adds its worktree next to the comb, at `<comb>--<name>`, on the same branch name, and records it in the bee state (`ext`). The cell prompt names that path, so the bee does not edit the original checkout. A repo without a commit is skipped with a note.

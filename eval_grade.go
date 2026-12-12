@@ -371,7 +371,7 @@ func copyRepoWithoutGit(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if d.Name() == ".git" {
+		if d.Name() == ".git" || rel == hiveDirName { // the shared hive dir (a comb links to it) is no part of the checkout
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

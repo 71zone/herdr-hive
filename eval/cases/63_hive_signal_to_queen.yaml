@@ -1,0 +1,29 @@
+name: hive_signal_to_queen
+description: A bee writes a signal file in .hive/signals (hive signal send); the keeper tells the queen in one line, once, and the cell prompt names $HIVE_DIR.
+tags: [hive-dir, signal, queen, no-commit]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: research the cache, bee: dev, no_commit: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+    files:
+      .hive/signals/20261205T100001Z-dev.md: "cache layer needs a decision\nmore detail below\n"
+  - tick: 3
+    status: {dev: working}
+  - tick: 4
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: done, nudges: 0}
+  events: [dispatched, signal, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: ["[hive] signal: 20261205T100001Z-dev.md: cache layer needs a decision ("]
+    - bee: dev
+      contains: ["Shared hive dir: `$HIVE_DIR`", "hive signal send"]
