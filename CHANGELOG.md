@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/71zone/herdr-hive/compare/v0.13.1...v0.13.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* sync detached comb worktrees and report push_unclear once per cell ([945c2eb](https://github.com/71zone/herdr-hive/commit/945c2eb2ce13d4b13258dea2ebb800a84170683f))
+
 ## [0.13.1](https://github.com/71zone/herdr-hive/compare/v0.13.0...v0.13.1) (2026-12-12)
 
 
