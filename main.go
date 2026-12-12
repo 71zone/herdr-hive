@@ -1261,6 +1261,7 @@ func cellDetails(t *Cell, w *Bee) string {
 		}
 		line("shared", "ran in the same tree as "+strings.Join(ids, " ")+" at the same time; commit-count and scope checks off")
 	}
+	line("imported", importedText(t))
 	line("note", t.Note)
 	line("allow", strings.Join(t.Allow, ", "))
 	line("deny", strings.Join(t.Deny, ", "))

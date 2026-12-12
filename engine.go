@@ -239,17 +239,21 @@ func (k *tick) dispatch(t *Cell) {
 	if err != nil || (status != "idle" && status != "done") {
 		return
 	}
-	base, err := k.h.Git(w.CWD, "rev-parse", "HEAD")
-	if err != nil {
-		k.block(t, "cannot read HEAD: "+err.Error())
-		return
-	}
 	if k.cfg != nil && w.Comb == "" {
 		if subs, ext, err := k.cfg.WorkRepos(); err == nil {
 			w.Subs, w.Ext = subs, ext
 		}
 	} else {
 		addCombChildren(k.cfg, w)
+	}
+	if note := k.importDeps(w, t); note != "" {
+		k.block(t, note)
+		return
+	}
+	base, err := k.h.Git(w.CWD, "rev-parse", "HEAD")
+	if err != nil {
+		k.block(t, "cannot read HEAD: "+err.Error())
+		return
 	}
 	hiveDir := ""
 	if k.cfg != nil && k.cfg.Repo != "" {

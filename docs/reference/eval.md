@@ -88,10 +88,11 @@ script:
     git:
       dev: {commits: 1, head: abc1234, dirty: false}   # from_main: N adds N commits since base that main reaches (not counted)
       # remote_refs: {REF: SHA}; remote_reflog: {REF: ["SHA SUBJECT", ...]} (newest first, e.g. "abc update by push")
+      # picks: [SHA, ...] commits of --after cells of other bees the comb lacks (the keeper cherry-picks them at dispatch); pick_conflict: [FILE, ...] makes the pick conflict
 
 expect:
   cells:
-    1: {status: done, commit: abc1234, nudges: 0}
+    1: {status: done, commit: abc1234, nudges: 0}   # also note_contains: TEXT, imported: N (commits picked into the comb)
   events: [dispatched, done]
   exhausted: {dev: false}
   context_gate: {dev: pending}

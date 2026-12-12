@@ -129,6 +129,11 @@ type EvalGit struct {
 	// RemoteReflog is the reflog of each remote-tracking ref, newest first, as
 	// "SHA SUBJECT" lines (git reflog show --format="%H %gs" REF).
 	RemoteReflog map[string][]string `yaml:"remote_reflog,omitempty"`
+	// Picks are commits of --after cells of other bees the comb lacks: the
+	// keeper cherry-picks them at dispatch. With PickConflict the pick
+	// conflicts in those files.
+	Picks        []string `yaml:"picks,omitempty"`
+	PickConflict []string `yaml:"pick_conflict,omitempty"`
 }
 
 type EvalGateAction struct {
@@ -161,6 +166,7 @@ type EvalCellExpect struct {
 	From         string `yaml:"from,omitempty"`
 	Commit       string `yaml:"commit,omitempty"`
 	NoteContains string `yaml:"note_contains,omitempty"`
+	Imported     *int   `yaml:"imported,omitempty"` // commits of --after cells of other bees picked into its comb
 }
 
 type EvalPromptExpect struct {
@@ -839,6 +845,9 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		if exp.NoteContains != "" && !strings.Contains(cell.Note, exp.NoteContains) {
 			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d note=%q, want substring %q", id, cell.Note, exp.NoteContains))
 		}
+		if exp.Imported != nil && len(cell.Imported) != *exp.Imported {
+			res.Errors = append(res.Errors, fmt.Sprintf("cell #%d imported=%q, want %d", id, cell.Imported, *exp.Imported))
+		}
 	}
 
 	if c.Expect.Events != nil {
@@ -1171,6 +1180,26 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 		f.dirOut[dir+"|"+evalReflogCmd(ref)] = strings.Join(lines, "\n")
 	}
 	evalFromMain(func(k, v string) { f.dirOut[dir+"|"+k] = v }, base, head, g, filesOut, addedOut)
+	evalPicks(f, dir, g)
+}
+
+// evalPicks makes the comb at dir lack each of g.Picks: the keeper
+// cherry-picks them at dispatch, or the pick conflicts in g.PickConflict.
+func evalPicks(f *fakeHost, dir string, g EvalGit) {
+	for _, sha := range g.Picks {
+		f.dirOut[dir+"|cherry HEAD "+sha+" "+sha+"^"] = "+ " + sha
+		f.dirOut[dir+"|log -1 --format=%h --fixed-strings --grep=cherry picked from commit "+sha+" HEAD"] = ""
+		if len(g.PickConflict) == 0 {
+			f.dirOut[dir+"|cherry-pick "+sha] = ""
+			continue
+		}
+		if f.dirErr == nil {
+			f.dirErr = map[string]string{}
+		}
+		f.dirErr[dir+"|cherry-pick "+sha] = "CONFLICT (content)"
+		f.dirOut[dir+"|diff --name-only --diff-filter=U"] = strings.Join(g.PickConflict, "\n")
+		f.dirOut[dir+"|cherry-pick --abort"] = ""
+	}
 }
 
 // evalReflogCmd is the git command line the keeper reads a remote-tracking

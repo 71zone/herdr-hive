@@ -39,7 +39,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 
 # Cell record
 
-`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, no_commit, report, parallel, shared_with, note, from, nudges, saw_working, created, dispatched, timeout_min, finished` (`finished`: when the cell became `done` or `cancelled`; `parallel`: added with `--parallel`; `shared_with`: cells that ran in the same working tree at the same time, which turns the cell's commit-count and scope checks off). Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
+`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, no_commit, report, parallel, shared_with, imported, note, from, nudges, saw_working, created, dispatched, timeout_min, finished` (`finished`: when the cell became `done` or `cancelled`; `parallel`: added with `--parallel`; `shared_with`: cells that ran in the same working tree at the same time, which turns the cell's commit-count and scope checks off; `imported`: commits of `--after` cells of other bees cherry-picked into the comb at dispatch, as `#<dep> <repo>:<sha> as <new sha>`). Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](/concepts/cell.md) (`cellTransitions` in `state.go`).
 
 # Decision record
 

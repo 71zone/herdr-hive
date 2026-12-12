@@ -1,0 +1,26 @@
+name: after_import_cross_bee
+description: A cell with --after on a cell of another comb bee starts only after the keeper cherry-picks the dependency's commit into its comb (imported event, one imported commit).
+tags: [dispatch, dependencies, comb]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    b1: {harness: omp, permissions: yolo, comb: true}
+    b2: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: step one, bee: b1}
+  - {id: 2, title: step two, bee: b2, after: [1]}
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: idle}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1: {commits: 1, head: dep1111, dirty: false}
+      b2: {commits: 0, picks: [dep1111]}
+expect:
+  cells:
+    1: {status: done, commit: dep1111}
+    2: {status: running, bee: b2, imported: 1}
+  events: [dispatched, done, gate_pending, imported, dispatched]

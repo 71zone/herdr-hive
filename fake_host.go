@@ -17,6 +17,7 @@ type fakeHost struct {
 	gitOut      map[string]string // joined args -> output
 	gitCalls    []string
 	dirOut      map[string]string // "dir|git args" -> output, wins over gitOut
+	dirErr      map[string]string // "dir|git args" -> error text, wins over dirOut
 	dirCalls    []string          // "dir: git args"
 	startFail   int               // AgentStart fails this many times first
 	startArgs   []string
@@ -116,6 +117,9 @@ func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 	if f.gitFn != nil {
 		return f.gitFn(dir, args...)
 	}
+	if msg, ok := f.dirErr[dir+"|"+k]; ok {
+		return "", fmt.Errorf("fake git %s: %s", k, msg)
+	}
 	if out, ok := f.dirOut[dir+"|"+k]; ok {
 		return out, nil
 	}
@@ -126,6 +130,13 @@ func (f *fakeHost) Git(dir string, args ...string) (string, error) {
 		return "deadbeef", nil
 	}
 	if strings.HasPrefix(k, "coworktree add") || strings.HasPrefix(k, "worktree ") {
+		return "", nil
+	}
+	// --after dependency import: every commit is there and HEAD reaches it.
+	if v, ok := strings.CutPrefix(k, "rev-parse --verify --quiet "); ok && strings.HasSuffix(v, "^{commit}") {
+		return strings.TrimSuffix(v, "^{commit}"), nil
+	}
+	if strings.HasPrefix(k, "cherry ") {
 		return "", nil
 	}
 	if k == "log -1 --format=%s HEAD" {

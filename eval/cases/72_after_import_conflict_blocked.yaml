@@ -1,0 +1,26 @@
+name: after_import_conflict_blocked
+description: When the dependency's commit conflicts with the comb of the bee that waits on it, the keeper aborts the pick, does not send the cell and blocks it with a note naming the dependency, the repo and the files.
+tags: [dispatch, dependencies, comb]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    b1: {harness: omp, permissions: yolo, comb: true}
+    b2: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: step one, bee: b1}
+  - {id: 2, title: step two, bee: b2, after: [1]}
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: idle}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1: {commits: 1, head: dep1111, dirty: false}
+      b2: {commits: 0, picks: [dep1111], pick_conflict: [src/app.go]}
+expect:
+  cells:
+    1: {status: done, commit: dep1111}
+    2: {status: blocked, note_contains: "cannot import #1 (.:dep1111, bee b1) into the comb of b2: cherry-pick conflicts in src/app.go"}
+  events: [dispatched, done, gate_pending, blocked]

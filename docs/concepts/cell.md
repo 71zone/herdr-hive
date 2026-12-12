@@ -28,7 +28,7 @@ stateDiagram-v2
   [*] --> todo: hive cell add, the eval harness adds its cell
   todo --> todo: swarm to the reserve bee
   todo --> running: keeper dispatches the cell
-  todo --> blocked: dispatch cannot read HEAD, swarm with no reserve
+  todo --> blocked: dispatch cannot read HEAD or import an --after commit, swarm with no reserve
   todo --> cancelled: hive cell cancel
   running --> todo: swarm to the reserve bee
   running --> blocked: 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve
@@ -45,7 +45,7 @@ stateDiagram-v2
 | (new) | `todo` | `hive cell add`, the eval harness adds its cell |
 | `todo` | `todo` | swarm to the reserve bee |
 | `todo` | `running` | keeper dispatches the cell |
-| `todo` | `blocked` | dispatch cannot read HEAD, swarm with no reserve |
+| `todo` | `blocked` | dispatch cannot read HEAD or import an --after commit, swarm with no reserve |
 | `todo` | `cancelled` | `hive cell cancel` |
 | `running` | `todo` | swarm to the reserve bee |
 | `running` | `blocked` | 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve |
@@ -71,6 +71,18 @@ On dispatch the keeper records the bee's HEAD as `base` and each child repo's HE
 
 For a `--no-commit` cell the rules say instead: this cell makes no commit, do not commit, do not push, and write the report to `--report FILE` (relative to the bee's working directory), else to `.hive/reports/cell-<id>.md`. The default is in the gitignored hive dir; a report left in the comb makes its tree dirty for the bee's next cell.
 
+## Commits of --after cells of other bees
+
+A comb bee's branch does not hold the commits of another bee's comb. So before the prompt goes out, the keeper brings into the comb the commit of every `after` cell of another bee (and of the cells those wait on, through cells of any bee), oldest finished first, per repo for a meta workspace (`<repo>:<sha>`):
+
+- A commit the comb already holds is skipped: `HEAD` reaches it, a commit of the branch has the same patch id, or a commit carries the line `cherry picked from commit <sha>` (a pick by hand with `git cherry-pick -x`).
+- A commit the comb lacks is fetched from the comb of the bee that made it, else from the project repo, then applied with `git cherry-pick`. A child repo the bee does not work in is skipped.
+- Each pick writes an `imported` event; `hive cell show ID` prints `imported: N from --after cells of other bees: #1 .:abc1234 as 9f8e7d6, ...`.
+- `base` is read after the picks, so the imported commits are never counted as the cell's commit.
+- On a dirty tree in that repo or a conflict, the keeper runs `git cherry-pick --abort`, does not send the cell and blocks it with a note that names the dependency, the repo and the files (`cannot import #1 (.:abc1234, bee a) into the comb of b: cherry-pick conflicts in src/app.go; ...`). Commits picked before stay. Fix the comb (commit or stash the changes; or `git cherry-pick -x <sha>`, resolve and commit; or rebase the comb onto the other bee's branch), then `hive cell resume ID`: the next dispatch picks only what is still missing.
+
+Cells of the same bee and bees without a comb (they work in the project repo, where nothing is picked) get nothing. The import runs only when the cell is dispatched, so it still waits while another cell runs in the same tree ([shared tree](#shared-tree)).
+
 # Verification
 
 After the bee stops working the keeper checks the main repo and each child repo in `subs` (children found in the comb since dispatch are added, as above). A `--no-commit` cell skips this check and the contract guards and `verify`: it is `done` as soon as the bee is idle after its turn.
@@ -89,7 +101,7 @@ A cell commit is one since `base` that the repo's main branch (`main`, else `mas
 `--verify CMD` on `hive cell add` (else `bees.<bee>.verify`, else `guards.verify`) runs last:
 
 - **When.** Each time the bee is idle (or done) after its turn and the cell passes the commit count and the contract guards. It does not run while the bee is `working`, and it runs again after each nudge once the bee commits again.
-- **Where.** `sh -c CMD` in the bee's working directory (its comb root, or the repo root for a comb-less bee), at the bee's current `HEAD`. That tree holds every commit of the comb branch, so commits of earlier cells (for example the cell named in `--after`) are tested too.
+- **Where.** `sh -c CMD` in the bee's working directory (its comb root, or the repo root for a comb-less bee), at the bee's current `HEAD`. That tree holds every commit of the comb branch, so commits of earlier cells are tested too: the bee's own, and those of `after` cells of other bees, which the keeper imported at dispatch ([above](#commits-of---after-cells-of-other-bees)).
 - **How long.** It runs in the background, so other bees go on; `guards.verify_timeout_s` (default 300) stops it.
 - **On failure** (non-zero exit or timeout). The bee is nudged with the command, the exit code and the last 20 output lines, and asked to fix it and amend its commit (in a [shared tree](#shared-tree) with checks off: to fix it in a new commit). After 2 nudges the next failure blocks the cell; the block note names `hive cell done ID --commit SHA` and `hive cell show ID`.
 - **Result.** `hive cell show ID` prints `verify-run:` (`passed (exit 0)`, `failed (exit N)` or `timed out after Ns`, with the commit) and the last 20 output lines of the last run.

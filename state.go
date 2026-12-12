@@ -70,10 +70,10 @@ var cellTransitions = map[string]map[string]string{
 		CellTodo: "`hive cell add`, the eval harness adds its cell", // State.addCell
 	},
 	CellTodo: {
-		CellTodo:      "swarm to the reserve bee",                         // tick.swarm
-		CellRunning:   "keeper dispatches the cell",                       // tick.dispatch
-		CellBlocked:   "dispatch cannot read HEAD, swarm with no reserve", // tick.dispatch, tick.swarm
-		CellCancelled: "`hive cell cancel`",                               // cancelCell
+		CellTodo:      "swarm to the reserve bee",                                                     // tick.swarm
+		CellRunning:   "keeper dispatches the cell",                                                   // tick.dispatch
+		CellBlocked:   "dispatch cannot read HEAD or import an --after commit, swarm with no reserve", // tick.dispatch, tick.swarm
+		CellCancelled: "`hive cell cancel`",                                                           // cancelCell
 	},
 	CellRunning: {
 		CellTodo:      "swarm to the reserve bee",                                                                          // tick.swarm
@@ -159,6 +159,7 @@ type Cell struct {
 	Report             string                       `json:"report,omitempty"`      // hive cell add --report: file the bee writes its report to
 	Parallel           bool                         `json:"parallel,omitempty"`    // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off
 	SharedWith         []int                        `json:"shared_with,omitempty"` // cells that ran in the same tree at the same time; commit-count and scope checks off
+	Imported           []string                     `json:"imported,omitempty"`    // commits of --after cells of other bees cherry-picked into the comb at dispatch
 	Note               string                       `json:"note,omitempty"`        // why blocked, or last nudge
 	From               string                       `json:"from,omitempty"`        // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`

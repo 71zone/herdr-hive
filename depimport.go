@@ -1,0 +1,195 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// depCommit is one commit an --after dependency of another bee produced, in
+// one repo: rel "" is the bee's own repo, else a child or external repo.
+type depCommit struct {
+	Dep *Cell
+	Rel string
+	SHA string
+}
+
+// crossBeeDeps lists the commits of every cell t waits on with --after,
+// directly or through other cells, that another bee made: oldest finished
+// first. Cells of t's own bee are walked through but bring nothing: their
+// commits are on the bee's branch already.
+func crossBeeDeps(st *State, t *Cell) []depCommit {
+	seen := map[int]bool{}
+	var cells []*Cell
+	var walk func(ids []int)
+	walk = func(ids []int) {
+		for _, id := range ids {
+			d := st.cell(id)
+			if d == nil || seen[id] {
+				continue
+			}
+			seen[id] = true
+			walk(d.After)
+			if d.Bee != t.Bee && d.Status == CellDone && d.Commit != "" {
+				cells = append(cells, d)
+			}
+		}
+	}
+	walk(t.After)
+	slices.SortStableFunc(cells, func(a, b *Cell) int {
+		if c := a.Finished.Compare(b.Finished); c != 0 {
+			return c
+		}
+		return a.ID - b.ID
+	})
+	var out []depCommit
+	for _, d := range cells {
+		for _, id := range strings.Fields(d.Commit) {
+			rel, sha, ok := strings.Cut(id, ":")
+			if !ok {
+				rel, sha = "", id
+			}
+			out = append(out, depCommit{Dep: d, Rel: rel, SHA: sha})
+		}
+	}
+	return out
+}
+
+// repoName is how notes name a repo of a comb: "." for the bee's own repo.
+func repoName(rel string) string {
+	if rel == "" {
+		return "."
+	}
+	return rel
+}
+
+// importDeps brings into w's comb every commit of a cross-bee --after
+// dependency of t that the comb branch does not hold yet (by ancestry, patch
+// id, or a `cherry picked from commit` line), oldest first, with git
+// cherry-pick. A commit the comb lacks is fetched from the comb of the bee
+// that made it, else from the project repo. A bee without a comb works in
+// the project repo itself and gets nothing. On a dirty repo, a conflict or a
+// git error it aborts the pick and returns the note to block t with; the
+// commits picked before stay. Each picked commit is recorded in t.Imported.
+func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
+	if w.Comb == "" {
+		return ""
+	}
+	deps := crossBeeDeps(k.st, t)
+	if len(deps) == 0 {
+		return ""
+	}
+	picked := false
+	defer func() {
+		if picked {
+			recordBeeIdleHEAD(k.h, w) // the picks are not a rogue commit
+		}
+	}()
+	clean := map[string]bool{}
+	for _, d := range deps {
+		if d.Rel != "" && !slices.Contains(w.Subs, d.Rel) {
+			continue // the bee does not work in this repo
+		}
+		dir := w.CWD
+		if d.Rel != "" {
+			dir = w.SubDir(d.Rel)
+		}
+		fail := func(why string) string {
+			return fmt.Sprintf("cannot import #%d (%s:%s, bee %s) into the comb of %s: %s; then `hive cell resume %d`",
+				d.Dep.ID, repoName(d.Rel), d.SHA, d.Dep.Bee, w.Bee, why, t.ID)
+		}
+		full, err := k.depObject(dir, d)
+		if err != nil {
+			return fail(err.Error())
+		}
+		have, err := k.h.Git(dir, "cherry", "HEAD", full, full+"^")
+		if err != nil {
+			return fail(err.Error())
+		}
+		if !strings.HasPrefix(have, "+") {
+			continue // HEAD reaches it, or holds the same patch
+		}
+		if marked, err := k.h.Git(dir, "log", "-1", "--format=%h", "--fixed-strings", "--grep=cherry picked from commit "+full, "HEAD"); err == nil && marked != "" {
+			continue // picked by hand with -x
+		}
+		if !clean[dir] {
+			status, err := k.h.Git(dir, "status", "--porcelain")
+			if err != nil {
+				return fail(err.Error())
+			}
+			if files := porcelainPaths(status); len(files) > 0 {
+				return fail("the working tree has uncommitted changes (" + strings.Join(files, ", ") + "); commit or stash them in " + dir)
+			}
+			clean[dir] = true
+		}
+		if _, err := k.h.Git(dir, "cherry-pick", full); err != nil {
+			conflicts, _ := k.h.Git(dir, "diff", "--name-only", "--diff-filter=U")
+			_, _ = k.h.Git(dir, "cherry-pick", "--abort")
+			why := "cherry-pick failed: " + err.Error()
+			if files := nonEmptyLines(conflicts); len(files) > 0 {
+				why = "cherry-pick conflicts in " + strings.Join(files, ", ")
+			}
+			return fail(why + "; fix it in " + dir + " (`git cherry-pick -x " + d.SHA + "`, resolve, commit, or rebase the comb onto " + d.Dep.Bee + "'s branch)")
+		}
+		picked = true
+		to, _ := k.h.Git(dir, "rev-parse", "--short", "HEAD")
+		entry := fmt.Sprintf("#%d %s:%s as %s", d.Dep.ID, repoName(d.Rel), d.SHA, to)
+		t.Imported = append(t.Imported, entry)
+		k.emit(t, "imported", entry+" into the comb of "+w.Bee)
+	}
+	return ""
+}
+
+// depObject returns the full id of d's commit in dir, fetching it first
+// from where it was made (the comb of its bee, else the project repo) when
+// dir does not have it.
+func (k *tick) depObject(dir string, d depCommit) (string, error) {
+	if full, err := k.h.Git(dir, "rev-parse", "--verify", "--quiet", d.SHA+"^{commit}"); err == nil && full != "" {
+		return full, nil
+	}
+	var srcs []string
+	if src := k.st.Bees[d.Dep.Bee]; src != nil {
+		if d.Rel == "" {
+			srcs = append(srcs, src.CWD)
+		} else {
+			srcs = append(srcs, src.SubDir(d.Rel))
+		}
+	}
+	if k.cfg != nil && k.cfg.Repo != "" {
+		srcs = append(srcs, filepath.Join(k.cfg.Repo, d.Rel))
+	}
+	for _, src := range srcs {
+		full, err := k.h.Git(src, "rev-parse", "--verify", "--quiet", d.SHA+"^{commit}")
+		if err != nil || full == "" {
+			continue
+		}
+		if _, err := k.h.Git(dir, "fetch", "--no-tags", "--quiet", src, full); err == nil {
+			return full, nil
+		}
+	}
+	return "", fmt.Errorf("commit %s is not in the comb and could not be fetched from %s", d.SHA, strings.Join(srcs, " or "))
+}
+
+// porcelainPaths lists the paths of `git status --porcelain` output. The
+// host trims the output, so the first line may have lost its leading space.
+func porcelainPaths(status string) []string {
+	var out []string
+	for _, l := range nonEmptyLines(status) {
+		l = strings.TrimSpace(l)
+		if i := strings.IndexByte(l, ' '); i >= 0 {
+			l = strings.TrimSpace(l[i+1:])
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// importedText is the imported line of hive cell show.
+func importedText(t *Cell) string {
+	if len(t.Imported) == 0 {
+		return ""
+	}
+	return strconv.Itoa(len(t.Imported)) + " from --after cells of other bees: " + strings.Join(t.Imported, ", ")
+}
