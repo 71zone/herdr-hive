@@ -136,29 +136,35 @@ func nonDeletedFiles(h Host, dir, base string) ([]string, error) {
 	return splitLines(out), nil
 }
 
-func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []touchedRepo) (string, error) {
+// checkContractGuards runs the contract guards on every repo the cell touched.
+// For a cell whose tree another cell shared (shared), the scope guard is off
+// and the findings carry no fix: an amend could rewrite the other cell's
+// commit, so they go to the queen instead of the bee.
+func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []touchedRepo, shared bool) (string, error) {
 	var problems []string
 	for _, tr := range touched {
 		rel, dir, base := tr.Rel, w.CWD, tr.Base
 		if rel != "" {
 			dir = w.SubDir(rel)
 		}
-		if p, err := checkScope(h, cfg, t, rel, dir, base); err != nil {
+		if !shared {
+			if p, err := checkScope(h, cfg, t, rel, dir, base); err != nil {
+				return "", err
+			} else if p != "" {
+				problems = append(problems, p)
+			}
+		}
+		if p, err := checkCommitFormat(h, cfg, rel, dir, !shared); err != nil {
 			return "", err
 		} else if p != "" {
 			problems = append(problems, p)
 		}
-		if p, err := checkCommitFormat(h, cfg, rel, dir); err != nil {
+		if p, err := checkDiffSize(h, cfg, rel, dir, base, !shared); err != nil {
 			return "", err
 		} else if p != "" {
 			problems = append(problems, p)
 		}
-		if p, err := checkDiffSize(h, cfg, rel, dir, base); err != nil {
-			return "", err
-		} else if p != "" {
-			problems = append(problems, p)
-		}
-		if p, err := checkDiffSecrets(h, cfg, rel, dir, base); err != nil {
+		if p, err := checkDiffSecrets(h, cfg, rel, dir, base, !shared); err != nil {
 			return "", err
 		} else if p != "" {
 			problems = append(problems, p)
@@ -211,7 +217,8 @@ func checkScope(h Host, cfg *Config, t *Cell, rel, dir, base string) (string, er
 	return strings.Join(msgs, " "), nil
 }
 
-func checkCommitFormat(h Host, cfg *Config, rel, dir string) (string, error) {
+// checkCommitFormat checks the subject of HEAD; fix adds how to amend it.
+func checkCommitFormat(h Host, cfg *Config, rel, dir string, fix bool) (string, error) {
 	pat := cfg.CommitFormatPattern()
 	if pat == "" {
 		return "", nil
@@ -228,17 +235,21 @@ func checkCommitFormat(h Host, cfg *Config, rel, dir string) (string, error) {
 	if rel != "" {
 		prefix = "In `" + rel + "`: "
 	}
+	amend := ""
+	if fix {
+		amend = " Amend it (`git commit --amend -m \"...\"`) so the cell still ends as one commit."
+	}
 	n := len([]rune(subject))
 	if n > maxCommitSubjectChars {
-		return fmt.Sprintf("%scommit subject %q is %d chars (max %d). Amend it (`git commit --amend -m \"...\"`) so the cell still ends as one commit.", prefix, subject, n, maxCommitSubjectChars), nil
+		return fmt.Sprintf("%scommit subject %q is %d chars (max %d).", prefix, subject, n, maxCommitSubjectChars) + amend, nil
 	}
 	if !re.MatchString(subject) {
-		return fmt.Sprintf("%scommit subject %q does not match format %q. Amend it (`git commit --amend -m \"...\"`) so the cell still ends as one commit.", prefix, subject, pat), nil
+		return fmt.Sprintf("%scommit subject %q does not match format %q.", prefix, subject, pat) + amend, nil
 	}
 	return "", nil
 }
 
-func checkDiffSize(h Host, cfg *Config, rel, dir, base string) (string, error) {
+func checkDiffSize(h Host, cfg *Config, rel, dir, base string, fix bool) (string, error) {
 	maxBytes := cfg.MaxFileBytes()
 	if maxBytes <= 0 {
 		return "", nil
@@ -270,7 +281,9 @@ func checkDiffSize(h Host, cfg *Config, rel, dir, base string) (string, error) {
 	if len(msgs) == 0 {
 		return "", nil
 	}
-	msgs = append(msgs, "Remove the oversized file(s) and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
+	if fix {
+		msgs = append(msgs, "Remove the oversized file(s) and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
+	}
 	return strings.Join(msgs, " "), nil
 }
 
@@ -295,7 +308,7 @@ func parseTreeSizes(out string) map[string]int64 {
 	return sizes
 }
 
-func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string) (string, error) {
+func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string, fix bool) (string, error) {
 	if !cfg.SecretsEnabled() {
 		return "", nil
 	}
@@ -366,7 +379,9 @@ func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string) (string, error
 	if len(findings) == 0 {
 		return "", nil
 	}
-	findings = append(findings, "Remove the secret(s) and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
+	if fix {
+		findings = append(findings, "Remove the secret(s) and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
+	}
 	return strings.Join(findings, " "), nil
 }
 

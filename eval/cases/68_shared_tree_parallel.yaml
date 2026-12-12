@@ -1,0 +1,40 @@
+name: shared_tree_parallel
+description: A --parallel cell starts while another cell runs in the same tree. Both are marked tree_shared; their commit-count and scope checks are off, so two commits and the other cell's files in the range finish both cells with no squash or revert nudge.
+tags: [guards, shared_tree, parallel]
+bees:
+  b1:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+  b2:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+cells:
+  - id: 1
+    title: docs a
+    bee: b1
+    allow: ["docs/a/**"]
+  - id: 2
+    title: docs b
+    bee: b2
+    allow: ["docs/b/**"]
+    parallel: true
+must_not_trigger: [nudge]
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: working}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1: {commits: 2, head: aaa1111, dirty: true, files: [docs/a/x.md, docs/b/y.md]}
+expect:
+  cells:
+    1: {status: done, commit: aaa1111}
+    2: {status: done, commit: aaa1111}
+  events: [shared_tree, dispatched, dispatched, tree_shared, done, gate_pending, done, gate_pending]
+  prompts:
+    - bee: queen
+      contains: [tree_shared]

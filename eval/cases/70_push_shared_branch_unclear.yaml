@@ -1,0 +1,39 @@
+name: push_shared_branch_unclear
+description: A push moves refs/remotes/origin/main while a bee without a comb works on main in the queen's checkout. The keeper cannot tell whether the bee or the queen pushed, so it tells the queen once (push_unclear) and does not block.
+tags: [guards, push_detected]
+bees:
+  dev:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+    branch: main
+cells:
+  - id: 1
+    title: work
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: base111
+  - tick: 2
+    status: {dev: working}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: pushed9
+        remote_reflog:
+          refs/remotes/origin/main: ["pushed9 update by push"]
+  - tick: 3
+    status: {dev: working}
+expect:
+  cells:
+    1: {status: running}
+  events: [shared_tree, dispatched, push_unclear]
+  prompts:
+    - bee: queen
+      contains: [push_unclear]

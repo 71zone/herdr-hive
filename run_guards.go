@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -526,29 +527,85 @@ func diffRemoteRefs(oldRefs, curRefs map[string]string) string {
 	return ""
 }
 
-// pushedByBee reports whether a moved remote-tracking ref in dir comes from
-// the bee's own push. Remote-tracking refs are shared by every worktree of a
-// repo, so the queen pushing or pulling in the main tree moves them too.
-// A move counts only when the ref tracks the branch checked out in dir
-// (refs/remotes/<remote>/<bee-branch>), or when its new commit carries
-// commits made since the cell's base (the bee pushed its cell work under
-// another name). refs/remotes/<remote>/HEAD never counts.
-func pushedByBee(h Host, dir, base string, m remoteRefMove) bool {
+// pushVerdict is what one moved remote-tracking ref says about the bee.
+type pushVerdict int
+
+const (
+	pushNone    pushVerdict = iota // a fetch or pull, or a ref the bee's work is not in
+	pushUnclear                    // a push the bee or the queen may have made: warn
+	pushByBee                      // a push from the bee's own comb: block
+)
+
+// remoteRefUpdates returns the reflog subjects of ref written since it
+// pointed at from, newest first. When no entry sets ref to from (from was set
+// by a clone, which writes none, or the ref is new) every entry is newer.
+// known is false when the reflog has no entry (reflogs off or unreadable).
+func remoteRefUpdates(h Host, dir, ref, from string) (subjects []string, known bool) {
+	out, err := h.Git(dir, "reflog", "show", "--format=%H %gs", ref, "--")
+	if err != nil {
+		return nil, false
+	}
+	for _, line := range splitLines(out) {
+		sha, subject, _ := strings.Cut(line, " ")
+		if from != "" && sha == from {
+			break
+		}
+		subjects = append(subjects, subject)
+	}
+	return subjects, len(subjects) > 0
+}
+
+// classifyRemoteMove decides whether a moved remote-tracking ref in dir is a
+// bee push. Remote-tracking refs are shared by every worktree of a repo, so
+// the queen's fetch, pull or push in the main tree moves them too. Only what
+// the bee can cause counts:
+//   - the reflog of the ref shows only fetch or pull updates: never a push;
+//   - refs/remotes/<remote>/HEAD never counts;
+//   - the ref must track the branch checked out in dir (the bee branch), or
+//     its new commit must carry commits made since the cell's base (the bee
+//     pushed its cell work under another name);
+//   - with its own comb (ownTree) that is the bee's push; in a tree the bee
+//     shares with the queen or another bee, the keeper cannot tell who
+//     pushed, so it is unclear.
+func classifyRemoteMove(h Host, dir, base string, ownTree bool, m remoteRefMove) pushVerdict {
 	rest, ok := strings.CutPrefix(m.ref, "refs/remotes/")
 	if !ok {
-		return false
+		return pushNone
 	}
 	_, branch, ok := strings.Cut(rest, "/")
 	if !ok || branch == "HEAD" {
-		return false
+		return pushNone
 	}
-	if cur, err := h.Git(dir, "symbolic-ref", "--short", "-q", "HEAD"); err == nil && cur != "" && cur == branch {
-		return true
+	if subjects, known := remoteRefUpdates(h, dir, m.ref, m.from); known && !slices.ContainsFunc(subjects, isPushReflog) {
+		return pushNone
 	}
+	if !tracksCheckedOut(h, dir, branch) && !carriesCellCommits(h, dir, base, m.to) {
+		return pushNone
+	}
+	if ownTree {
+		return pushByBee
+	}
+	return pushUnclear
+}
+
+// isPushReflog reports whether a remote-tracking ref reflog subject is the
+// one git push writes.
+func isPushReflog(subject string) bool {
+	return strings.HasPrefix(subject, "update by push")
+}
+
+func tracksCheckedOut(h Host, dir, branch string) bool {
+	cur, err := h.Git(dir, "symbolic-ref", "--short", "-q", "HEAD")
+	return err == nil && cur != "" && cur == branch
+}
+
+// carriesCellCommits reports whether to reaches commits made in dir since
+// base.
+func carriesCellCommits(h Host, dir, base, to string) bool {
 	if base == "" {
 		return false
 	}
-	mb, err := h.Git(dir, "merge-base", m.to, "HEAD")
+	mb, err := h.Git(dir, "merge-base", to, "HEAD")
 	if err != nil || mb == "" || mb == base {
 		return false
 	}
@@ -556,40 +613,63 @@ func pushedByBee(h Host, dir, base string, m remoteRefMove) bool {
 	return err != nil
 }
 
+// checkPushDetected compares the remote-tracking refs with the cell's
+// snapshot. A bee push blocks the cell; an unclear push tells the queen once
+// and the cell runs on. Moves that do not block are taken into the snapshot,
+// so each is judged once.
 func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 	if !t.RemoteRefsCaptured {
 		return false
 	}
-	find := func(dir, base string, old map[string]string) string {
+	ownTree := w.Comb != ""
+	var detected string
+	var unclear []string
+	scan := func(label, dir, base string, old map[string]string) map[string]string {
 		cur, err := snapshotRemoteRefs(k.h, dir)
 		if err != nil {
-			return ""
+			return nil
 		}
 		for _, m := range changedRemoteRefs(old, cur) {
-			if pushedByBee(k.h, dir, base, m) {
-				return m.String()
+			switch classifyRemoteMove(k.h, dir, base, ownTree, m) {
+			case pushByBee:
+				detected = m.String() + " in " + label
+				return nil
+			case pushUnclear:
+				unclear = append(unclear, m.String()+" in "+label)
 			}
 		}
-		return ""
+		return cur
 	}
-	var detected string
-	if d := find(w.CWD, t.Base, t.RemoteRefs); d != "" {
-		detected = d + " in ."
-	}
-	if detected == "" {
-		for _, sub := range w.Subs {
-			if d := find(w.SubDir(sub), t.SubBases[sub], t.SubRemoteRefs[sub]); d != "" {
-				detected = d + " in " + sub
-				break
-			}
+	root := scan(".", w.CWD, t.Base, t.RemoteRefs)
+	subs := map[string]map[string]string{}
+	for _, sub := range w.Subs {
+		if detected != "" {
+			break
+		}
+		if cur := scan(sub, w.SubDir(sub), t.SubBases[sub], t.SubRemoteRefs[sub]); cur != nil {
+			subs[sub] = cur
 		}
 	}
-	if detected == "" {
-		return false
+	if detected != "" {
+		k.emit(t, "push_detected", detected)
+		k.block(t, "push detected: "+detected)
+		return true
 	}
-	k.emit(t, "push_detected", detected)
-	k.block(t, "push detected: "+detected)
-	return true
+	if root != nil {
+		t.RemoteRefs = root
+	}
+	for sub, cur := range subs {
+		if t.SubRemoteRefs == nil {
+			t.SubRemoteRefs = map[string]map[string]string{}
+		}
+		t.SubRemoteRefs[sub] = cur
+	}
+	if len(unclear) > 0 {
+		msg := fmt.Sprintf("push to a branch bee %s shares (it has no comb): %s; the keeper cannot tell whether the bee or the queen pushed, so the cell is not blocked", w.Bee, strings.Join(unclear, "; "))
+		k.emit(t, "push_unclear", msg)
+		k.tellQueen(fmt.Sprintf("[hive] cell #%d push_unclear (%s): %s", t.ID, w.Bee, msg))
+	}
+	return false
 }
 
 func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {

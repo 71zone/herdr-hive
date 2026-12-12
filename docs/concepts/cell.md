@@ -10,6 +10,8 @@ sources:
     resource: ../../engine.go
   - id: state
     resource: ../../state.go
+  - id: sharedtree
+    resource: ../../sharedtree.go
 ---
 
 # Definition
@@ -89,12 +91,23 @@ A cell commit is one since `base` that the repo's main branch (`main`, else `mas
 - **When.** Each time the bee is idle (or done) after its turn and the cell passes the commit count and the contract guards. It does not run while the bee is `working`, and it runs again after each nudge once the bee commits again.
 - **Where.** `sh -c CMD` in the bee's working directory (its comb root, or the repo root for a comb-less bee), at the bee's current `HEAD`. That tree holds every commit of the comb branch, so commits of earlier cells (for example the cell named in `--after`) are tested too.
 - **How long.** It runs in the background, so other bees go on; `guards.verify_timeout_s` (default 300) stops it.
-- **On failure** (non-zero exit or timeout). The bee is nudged with the command, the exit code and the last 20 output lines, and asked to fix it and amend its commit. After 2 nudges the next failure blocks the cell; the block note names `hive cell done ID --commit SHA` and `hive cell show ID`.
+- **On failure** (non-zero exit or timeout). The bee is nudged with the command, the exit code and the last 20 output lines, and asked to fix it and amend its commit (in a [shared tree](#shared-tree) with checks off: to fix it in a new commit). After 2 nudges the next failure blocks the cell; the block note names `hive cell done ID --commit SHA` and `hive cell show ID`.
 - **Result.** `hive cell show ID` prints `verify-run:` (`passed (exit 0)`, `failed (exit N)` or `timed out after Ns`, with the commit) and the last 20 output lines of the last run.
 
 Make `--verify` test only what the cell changed (its package, its test file). A command that runs every test fails the cell for tests it did not touch, and the bee cannot fix them. When that happens, check the cell's commit yourself and close it with `hive cell done ID --commit SHA`.
 
 At least one repo must be touched. A done cell stores the commit id, or `<repo>:<sha>` per touched child, for example `cms:c0ffee1`. Problem texts name the repo: `In cms: There are 2 commits ...`. [^engine]
+
+# Shared tree
+
+Bees without a comb, or bees that work in the same comb, share one working tree: one index, one `HEAD`, one branch. Two cells there at the same time mix their commits and files, so the commit count and the scope guard would charge one cell with the other's work, and their fix (squash, revert, amend) would destroy it. The keeper therefore runs **one cell at a time per tree**:
+
+- **Same tree** means the same working tree path: the top level of the git worktree at the bee's cwd (`git rev-parse --show-toplevel`, symlinks resolved), not the bee name. Each comb is its own tree.
+- **Held.** A `todo` cell whose bee shares a tree with a bee that has a `running` cell is not dispatched. Its note reads `waiting: tree shared with #N` (`hive cell list`, `hive status`) and a `tree_wait` event is written once. It starts on the first tick after `#N` is no longer running. A `blocked` cell does not hold the tree.
+- **`--parallel`.** `hive cell add --parallel` is the opt-in: the cell is dispatched while another cell runs in its tree. `cell add` prints a warning. The commit-count and scope checks are off for that cell, and for every cell that runs in the tree at the same time; a `tree_shared` event (also sent to the queen) names each pair, and each cell records the other in `shared_with` (`hive cell show` prints `parallel:` and `shared:`). A blocked cell resumed while another cell runs in its tree is marked the same way.
+- **Checks off.** Such a cell is done once the bee is idle and at least one repo has a commit since `base`: the count, the clean-tree rule and the scope guard are skipped, and the stored commit is `HEAD` (it may hold the other cell's commits). The commit-format, size and secret guards still run, but their findings go to the queen as a `guard_warning` event, never to the bee. A failed `verify` tells the bee to fix it in a new commit. No message to a bee in a shared tree says to squash, amend, revert or delete.
+
+Give each bee its own comb (`comb: true`) when cells must run in parallel and still be checked. [^sharedtree]
 
 # Timing rules
 
@@ -110,3 +123,4 @@ At least one repo must be touched. A done cell stores the commit id, or `<repo>:
 See [state](/components/state.md) for the JSON shape. `from` records the bee a cell moved from in a [swarm](/concepts/swarm.md).
 
 [^engine]: Tick, verifyCell, cellPrompt
+[^sharedtree]: holdForTree, markShared, checksOff

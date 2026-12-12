@@ -149,16 +149,18 @@ type Cell struct {
 	Spec               string                       `json:"spec,omitempty"`
 	Bee                string                       `json:"bee"`
 	After              []int                        `json:"after,omitempty"`
-	Status             string                       `json:"status"`              // set only by transition
-	Base               string                       `json:"base,omitempty"`      // HEAD of the bee when the cell was dispatched
-	SubBases           map[string]string            `json:"sub_bases,omitempty"` // same for each child repo; "" = no commit yet
-	Commit             string                       `json:"commit,omitempty"`    // the one commit the cell produced
-	Branch             string                       `json:"branch,omitempty"`    // the bee's comb branch when the cell finished
-	Context            string                       `json:"context,omitempty"`   // hive cell add --context: keep|compact|reset after the cell; overrides bees.<bee>.context
-	NoCommit           bool                         `json:"no_commit,omitempty"` // hive cell add --no-commit: done when the bee reports done
-	Report             string                       `json:"report,omitempty"`    // hive cell add --report: file the bee writes its report to
-	Note               string                       `json:"note,omitempty"`      // why blocked, or last nudge
-	From               string                       `json:"from,omitempty"`      // bee it was moved from after a quota swarm
+	Status             string                       `json:"status"`                // set only by transition
+	Base               string                       `json:"base,omitempty"`        // HEAD of the bee when the cell was dispatched
+	SubBases           map[string]string            `json:"sub_bases,omitempty"`   // same for each child repo; "" = no commit yet
+	Commit             string                       `json:"commit,omitempty"`      // the one commit the cell produced
+	Branch             string                       `json:"branch,omitempty"`      // the bee's comb branch when the cell finished
+	Context            string                       `json:"context,omitempty"`     // hive cell add --context: keep|compact|reset after the cell; overrides bees.<bee>.context
+	NoCommit           bool                         `json:"no_commit,omitempty"`   // hive cell add --no-commit: done when the bee reports done
+	Report             string                       `json:"report,omitempty"`      // hive cell add --report: file the bee writes its report to
+	Parallel           bool                         `json:"parallel,omitempty"`    // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off
+	SharedWith         []int                        `json:"shared_with,omitempty"` // cells that ran in the same tree at the same time; commit-count and scope checks off
+	Note               string                       `json:"note,omitempty"`        // why blocked, or last nudge
+	From               string                       `json:"from,omitempty"`        // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`
 	SawWorking         bool                         `json:"saw_working,omitempty"`
 	Verify             *string                      `json:"verify,omitempty"`

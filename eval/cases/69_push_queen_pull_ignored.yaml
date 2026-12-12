@@ -1,0 +1,42 @@
+name: push_queen_pull_ignored
+description: The queen pulls in the main checkout a bee without a comb works in. refs/remotes/origin/main moves, but its reflog shows a pull, not a push, so the cell runs on with no push_detected or push_unclear.
+tags: [guards, push_detected]
+bees:
+  dev:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+    branch: main
+cells:
+  - id: 1
+    title: work without pushing
+    bee: dev
+script:
+  - tick: 1
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: base111
+  - tick: 2
+    status: {dev: working}
+    git:
+      dev:
+        commits: 0
+        remote_refs:
+          refs/remotes/origin/main: pulled9
+        remote_reflog:
+          refs/remotes/origin/main: ["pulled9 pull --ff-only: fast-forward"]
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev:
+        commits: 1
+        head: abc1234
+        remote_refs:
+          refs/remotes/origin/main: pulled9
+expect:
+  cells:
+    1: {status: done, commit: abc1234}
+  events: [shared_tree, dispatched, done, gate_pending]

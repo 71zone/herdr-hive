@@ -75,6 +75,7 @@ type EvalCell struct {
 	NoCommit         bool              `yaml:"no_commit,omitempty"`
 	Report           string            `yaml:"report,omitempty"`
 	Context          string            `yaml:"context,omitempty"`
+	Parallel         bool              `yaml:"parallel,omitempty"`
 }
 
 // EvalDoneCell closes a cell by hand, like hive cell done ID --commit SHA.
@@ -125,6 +126,9 @@ type EvalGit struct {
 	Sizes      map[string]int64  `yaml:"sizes,omitempty"`
 	Diff       string            `yaml:"diff,omitempty"`
 	RemoteRefs map[string]string `yaml:"remote_refs,omitempty"`
+	// RemoteReflog is the reflog of each remote-tracking ref, newest first, as
+	// "SHA SUBJECT" lines (git reflog show --format="%H %gs" REF).
+	RemoteReflog map[string][]string `yaml:"remote_reflog,omitempty"`
 }
 
 type EvalGateAction struct {
@@ -1026,6 +1030,7 @@ func toStateCell(ec EvalCell, now time.Time) *Cell {
 		NoCommit:   ec.NoCommit,
 		Report:     ec.Report,
 		Context:    ec.Context,
+		Parallel:   ec.Parallel,
 		Created:    now,
 		Dispatched: dispatched,
 	}
@@ -1114,6 +1119,9 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 		if g.RemoteRefs != nil {
 			f.gitOut["for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
 		}
+		for ref, lines := range g.RemoteReflog {
+			f.gitOut[evalReflogCmd(ref)] = strings.Join(lines, "\n")
+		}
 		evalFromMain(func(k, v string) { f.gitOut[k] = v }, "base111", head, g, filesOut, addedOut)
 		return
 	}
@@ -1159,7 +1167,16 @@ func applyEvalGit(f *fakeHost, st *State, key string, g EvalGit) {
 	if g.RemoteRefs != nil {
 		f.dirOut[dir+"|for-each-ref --format=%(refname) %(objectname) refs/remotes"] = refsOut
 	}
+	for ref, lines := range g.RemoteReflog {
+		f.dirOut[dir+"|"+evalReflogCmd(ref)] = strings.Join(lines, "\n")
+	}
 	evalFromMain(func(k, v string) { f.dirOut[dir+"|"+k] = v }, base, head, g, filesOut, addedOut)
+}
+
+// evalReflogCmd is the git command line the keeper reads a remote-tracking
+// ref reflog with (remoteRefUpdates).
+func evalReflogCmd(ref string) string {
+	return "reflog show --format=%H %gs " + ref + " --"
 }
 
 // evalFromMain puts g.FromMain commits from main between base and HEAD: the

@@ -85,6 +85,7 @@ type tick struct {
 	now        time.Time
 	evs        []Event
 	queenIssue string
+	trees      map[string]string // bee -> its working tree (treeOf), read once per tick
 }
 
 // Tick advances every cell one step. It mutates st; the caller saves it. The
@@ -105,6 +106,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 		k.dropGoneChildren(st.Bees[name])
 		k.applyContextPolicy(st.Bees[name])
 	}
+	k.markSharedTrees()
 	for _, t := range st.Cells {
 		switch t.Status {
 		case CellTodo:
@@ -230,6 +232,9 @@ func (k *tick) dispatch(t *Cell) {
 	if w.gated(k.cfg) {
 		return // wait for hive compact|reset|keep, or the keeper's context policy
 	}
+	if k.holdForTree(w, t) {
+		return // another cell runs in this bee's tree
+	}
 	status, err := k.h.AgentStatus(w.Agent)
 	if err != nil || (status != "idle" && status != "done") {
 		return
@@ -270,6 +275,7 @@ func (k *tick) dispatch(t *Cell) {
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
 	k.emit(t, "dispatched", "to "+w.Agent)
+	k.markShared(t)
 	if bs := combBehind(k.h, w); len(bs) > 0 {
 		k.emit(t, "comb_behind", behindText(bs)+"; `hive comb sync "+w.Bee+"` moves it onto main once the bee is idle and nothing in it is unmerged")
 	}
@@ -348,9 +354,12 @@ func (k *tick) check(t *Cell) {
 		k.nudgeOrBlock(w, t, problem)
 		return
 	}
-	if guardProblem, err := checkContractGuards(k.h, k.cfg, w, t, touched); err != nil {
+	shared := t.checksOff()
+	if guardProblem, err := checkContractGuards(k.h, k.cfg, w, t, touched, shared); err != nil {
 		k.block(t, err.Error())
 		return
+	} else if guardProblem != "" && shared {
+		k.sharedGuardWarning(t, guardProblem)
 	} else if guardProblem != "" {
 		k.nudgeOrBlock(w, t, guardProblem)
 		return
@@ -418,7 +427,11 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	if output != "" {
 		problem += "\n" + output
 	}
-	problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit."
+	if t.checksOff() {
+		problem += "\nFix that in a new commit. Do not amend, squash or revert: another cell may work in this tree at the same time, and its commits may be mixed with yours."
+	} else {
+		problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit."
+	}
 	t.Commit = ""
 	if t.Nudges >= maxNudges { // this failure blocks the cell: tell the queen the way out
 		problem += fmt.Sprintf("\nIf the failure is not this cell's (e.g. tests from an earlier cell), close it by hand: `hive cell done %d --commit SHA`; `hive cell show %d` shows the verify output.", t.ID, t.ID)
@@ -658,6 +671,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 	}
 	var problems, ids []string
 	var root repoCount
+	shared := t.checksOff()
 	for _, rel := range append([]string{""}, subs...) {
 		dir, base := w.CWD, t.Base
 		if rel != "" {
@@ -672,6 +686,17 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 			root = rc
 		}
 		switch {
+		case shared && rc.commits > 0:
+			// Another cell ran in this tree: its commits and files are mixed
+			// with this cell's, so neither the count nor a dirty tree says
+			// anything about this cell. HEAD stands for its work.
+			head := rc.head
+			if rel != "" {
+				head = rel + ":" + head
+			}
+			ids = append(ids, head)
+			touched = append(touched, touchedRepo{Rel: rel, Base: base})
+		case shared:
 		case rc.commits == 0 && !rc.dirty:
 		case rc.commits == 1 && !rc.dirty:
 			diffBase := base
@@ -687,6 +712,9 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 		default:
 			problems = append(problems, describe(rel, rc, base))
 		}
+	}
+	if shared && len(ids) == 0 {
+		problems = append(problems, "No commit was made since the cell started. Commit only your own files: another cell may work in this tree at the same time.")
 	}
 	if len(problems) == 0 && len(ids) == 0 {
 		problems = append(problems, describe("", root, t.Base))

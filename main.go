@@ -77,12 +77,15 @@ Bees:
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--json]
                          --spec NAME: a bare name that is not a file is read from .hive/specs/NAME (or NAME.md)
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
                          its report goes to .hive/reports/cell-<id>.md unless --report FILE
                          --context: compact, reset or keep the bee after the cell without asking the queen
                          --json: print {"id":N,"bee":"BEE"}
+                         --parallel: start even while a cell of another bee runs in the same working tree (by default
+                         the keeper holds it: cell list shows "waiting: tree shared with #N"); the commit-count and
+                         scope checks are then off for this cell and for every cell running in that tree with it
                          --verify CMD: once the bee is idle with one good commit and the guards pass, sh -c CMD runs
                          in the bee's working directory (its comb root, or the repo for a comb-less bee) at its HEAD,
                          so earlier cells' commits are in the tree: test only what the cell changed. A failure or
@@ -1248,6 +1251,16 @@ func cellDetails(t *Cell, w *Bee) string {
 		}
 		line("report", report)
 	}
+	if t.Parallel {
+		line("parallel", "yes: may run while another cell works in the same tree; commit-count and scope checks off")
+	}
+	if len(t.SharedWith) > 0 {
+		ids := make([]string, len(t.SharedWith))
+		for i, id := range t.SharedWith {
+			ids[i] = "#" + strconv.Itoa(id)
+		}
+		line("shared", "ran in the same tree as "+strings.Join(ids, " ")+" at the same time; commit-count and scope checks off")
+	}
 	line("note", t.Note)
 	line("allow", strings.Join(t.Allow, ", "))
 	line("deny", strings.Join(t.Deny, ", "))
@@ -1327,12 +1340,13 @@ func cmdCellAdd(args []string) error {
 	ctxPolicy := c.fs.String("context", "", "keep|compact|reset the bee's context after the cell, without asking the queen (overrides bees.<bee>.context)")
 	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
 	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
+	parallel := c.fs.Bool("parallel", false, "run even while another cell runs in the same working tree; commit-count and scope checks off")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--json]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--json]")
 	}
 	if *ctxPolicy != "" && !contains(contextPolicies, *ctxPolicy) {
 		return fmt.Errorf("--context %q: must be one of %v", *ctxPolicy, contextPolicies)
@@ -1395,6 +1409,7 @@ func cmdCellAdd(args []string) error {
 			NoCommit:   *noCommit,
 			Report:     *report,
 			Context:    *ctxPolicy,
+			Parallel:   *parallel,
 		}
 		if verifySet {
 			v := *verifyCmd
@@ -1412,6 +1427,9 @@ func cmdCellAdd(args []string) error {
 	}
 	for _, w := range waits {
 		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", t.ID, w)
+	}
+	if t.Parallel {
+		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d runs with --parallel: it may run while another cell works in the same tree, so the keeper does not count its commits or check its scope, nor those of a cell running in that tree with it\n", t.ID)
 	}
 	if t.NoCommit && t.Report == defaultReportPath(hiveDir, t.ID) {
 		_ = os.MkdirAll(filepath.Dir(t.Report), 0o755)

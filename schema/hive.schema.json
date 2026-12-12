@@ -168,7 +168,7 @@
         "shared_tree": {
           "type": "boolean",
           "default": true,
-          "description": "Warn once per bee when non-comb bees share a checkout with another bee or the queen. Set to false to disable."
+          "description": "Warn once per bee when non-comb bees share a checkout with another bee or the queen. Set to false to disable. Either way the keeper runs one cell at a time per working tree; hive cell add --parallel opts a cell out."
         },
         "legacy_dir": {
           "type": "boolean",
@@ -287,7 +287,7 @@
         "shared_tree": {
           "type": "boolean",
           "default": true,
-          "description": "false: no shared_tree warning for this bee, e.g. a read-only bee that shares the queen's checkout on purpose. guards.shared_tree: false turns the warning off for every bee."
+          "description": "false: no shared_tree warning for this bee, e.g. a read-only bee that shares the queen's checkout on purpose. guards.shared_tree: false turns the warning off for every bee. It does not change dispatch: cells of bees that share a tree run one at a time unless added with --parallel; give each bee a comb to run them in parallel."
         }
       }
     }

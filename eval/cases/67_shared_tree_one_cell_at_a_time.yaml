@@ -1,0 +1,41 @@
+name: shared_tree_one_cell_at_a_time
+description: Two bees without a comb work in one tree. The keeper holds the second cell (tree_wait, note "waiting tree shared with #1") until the first is done, then dispatches it; each cell is counted alone.
+tags: [guards, shared_tree, serialize]
+bees:
+  b1:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+  b2:
+    harness: omp
+    cwd: $REPO
+    comb: ""
+cells:
+  - id: 1
+    title: docs a
+    bee: b1
+    allow: ["docs/a/**"]
+  - id: 2
+    title: docs b
+    bee: b2
+    allow: ["docs/b/**"]
+script:
+  - tick: 1
+    status: {b1: idle, b2: idle}
+  - tick: 2
+    status: {b1: working, b2: idle}
+  - tick: 3
+    status: {b1: idle, b2: idle}
+    git:
+      b1: {commits: 1, head: aaa1111, files: [docs/a/x.md]}
+  - tick: 4
+    status: {b1: idle, b2: working}
+  - tick: 5
+    status: {b1: idle, b2: idle}
+    git:
+      b2: {commits: 1, head: bbb2222, files: [docs/b/y.md]}
+expect:
+  cells:
+    1: {status: done, commit: aaa1111}
+    2: {status: done, commit: bbb2222}
+  events: [shared_tree, dispatched, tree_wait, done, gate_pending, dispatched, done, gate_pending]

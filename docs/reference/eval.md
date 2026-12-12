@@ -73,7 +73,7 @@ config:
     bk:  {harness: agy, permissions: yolo, comb: true, dormant: true}
 
 cells:                        # optional initial cells (defaults to 1 todo cell)
-  - {id: 1, title: work, bee: dev}   # also: no_commit: true, report: FILE, context: compact, status, after, allow, deny
+  - {id: 1, title: work, bee: dev}   # also: no_commit: true, report: FILE, context: compact, parallel: true, status, after, allow, deny
 
 script:
   - tick: 1
@@ -87,6 +87,7 @@ script:
     screen_files: {dev: omp/idle.txt}   # optional: load embedded fixture from eval/screens/
     git:
       dev: {commits: 1, head: abc1234, dirty: false}   # from_main: N adds N commits since base that main reaches (not counted)
+      # remote_refs: {REF: SHA}; remote_reflog: {REF: ["SHA SUBJECT", ...]} (newest first, e.g. "abc update by push")
 
 expect:
   cells:
