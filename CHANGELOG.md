@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/71zone/herdr-hive/compare/v0.13.0...v0.13.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* import dependency commits of other bees into the target comb on --after ([ea35e09](https://github.com/71zone/herdr-hive/commit/ea35e092dd6e3aee72b11ce438b57c6a3aa67780))
+
 ## [0.13.0](https://github.com/71zone/herdr-hive/compare/v0.12.0...v0.13.0) (2026-12-12)
 
 
