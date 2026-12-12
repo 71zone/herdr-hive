@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/71zone/herdr-hive/compare/v0.12.0...v0.13.0) (2026-12-12)
+
+
+### Features
+
+* serialize cells per tree, add cell --parallel and ignore pulls in push detection ([afbf661](https://github.com/71zone/herdr-hive/commit/afbf66149b0ebf6b0e0eaa34c95e608db4afb82f))
+
 ## [0.12.0](https://github.com/71zone/herdr-hive/compare/v0.11.0...v0.12.0) (2026-12-12)
 
 
