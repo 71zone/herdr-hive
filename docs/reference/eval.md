@@ -99,6 +99,7 @@ expect:
 
 Optional per-tick script actions:
 * `config_edit`: rewrites `hive.yaml` before the tick to test live config reload.
+* `config_cmds: ["bee set dev reserve=bk", ...]`: runs `hive bee ...` and `hive config ...` commands (split on spaces) against `hive.yaml` before the tick, as the queen would; a refused command fails the case.
 * `context_gate`: runs `compact`, `reset`, or `keep` on a bee before the tick, with `hive.yaml` as it is at that tick (so a `config_edit` model change makes `reset` restart the bee).
 * `restart_keeper: true`: rebuilds the `keeper` from saved `state.json` and `hive.yaml` before the tick.
 * `add_cells`: appends new cells to state before the tick.

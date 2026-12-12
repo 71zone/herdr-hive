@@ -1,0 +1,26 @@
+name: config_commands
+description: The queen changes hive.yaml with hive bee add, bee set, bee rm and config set while the keeper runs; the keeper reloads the new reserve and swarms to it.
+tags: [config, regression, fault]
+fault_tick: 2
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+    old: {harness: omp, permissions: yolo, dormant: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    config_cmds:
+      - bee add bk --harness omp --comb --dormant
+      - bee set dev reserve=bk
+      - bee rm old
+      - config set guards.stall_min 0
+    status: {dev: idle}
+    screens:
+      dev: "Individual quota reached."
+expect:
+  cells:
+    1: {status: todo, bee: bk, from: dev}
+  exhausted: {dev: true}
+  events: [dispatched, quota_hit, swarm]

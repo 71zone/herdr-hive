@@ -11,6 +11,10 @@ sources:
     resource: ../../config.go
   - id: schema
     resource: ../../schema/hive.schema.json
+  - id: configedit
+    resource: ../../configedit.go
+  - id: configcmd
+    resource: ../../configcmd.go
 ---
 
 # Role
@@ -40,3 +44,7 @@ sources:
 # Other functions
 
 `FindConfig` walks up from a directory. `QuotaHit` matches the screen text ([swarm](/concepts/swarm.md)). `SubRepos` lists child repos, `ExtRepos` external repos, and `WorkRepos` both for a bee without a comb ([meta-workspace](/concepts/meta-workspace.md)).
+
+# Writer
+
+`configedit.go` is the only code that writes hive.yaml (`hive adopt` for a new file, `hive bee add|rm|set` and `hive config set|unset|add|remove|answer` in `configcmd.go` for edits). `stageConfig` writes the new bytes to a temp file next to hive.yaml and runs `LoadConfig` on it; only a valid file is renamed over hive.yaml, so a failure leaves it byte-identical. `prepareConfigEdit` edits the `yaml.Node` tree and re-encodes it with the file's indent; `keepLayout` then maps the change back onto the original lines so comments, order and blank lines stay, and falls back to the re-encoded file when the original layout differs or the merge would mean anything else. `lookupKey` walks the embedded schema for dotted keys and suggests the closest key; `parseValue` types a command-line value by the schema.

@@ -13,6 +13,8 @@ sources:
 
 The file sits at the project repo root. hive finds it by walking up from the current directory. Validation rules are in [config](/components/config.md). Editors can use the schema: `# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json`.
 
+Change it with commands, not by hand: `hive bee add|rm|set` for bees and `hive config set|unset|add|remove|answer` for every other key. They check keys against the schema, validate the result, print the diff, and write atomically; see [editing hive.yaml](/reference/commands.md#editing-hiveyaml). `hive config get KEY` prints a value or its default.
+
 # Top level
 
 | Key | Required | Meaning |
@@ -66,7 +68,7 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | `guards.ask_after_s` | `10` | Seconds a bee must stay `agent_status=blocked` before emitting `ask_pending` and notifying the queen (`0` triggers immediately). |
 | `guards.ask_remind_min` | `10` | Minutes before sending one desktop reminder if a bee question stays unanswered (`0` disables). |
 | `guards.shared_tree` | `true` | Warn once per bee when non-comb bees share a checkout (`false` disables; `bees.<bee>.shared_tree: false` disables it for one bee). |
-| `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys \| text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). |
+| `guards.auto_answers` | `[]` | Ordered list of `{name, harness?, match, keys \| text, max_per_cell?}` rules tested against a pending question's saved screen before notifying the queen (`max_per_cell` defaults to `2`). Manage them with `hive config answer add|list|rm`. |
 | `guards.legacy_dir` | on after `hive migrate orca`, else off | Reject bee writes into `.orca/`: a file there that changed after dispatch gives a `legacy_dir` reminder naming `$HIVE_DIR` (a nudge; blocks after 2). It is on when `.orca/MOVED.md` exists. `false` turns it off; `true` turns it on before a migration. See [hive dir](/concepts/hive-dir.md). |
 
 > **Safety list:** Auto-answer rules never fire when the saved screen matches `(?i)permission|delete|force|credential|password|secret|token|api key|sudo|rm -rf`. Those questions always go to the queen. If no rule matches, `max_per_cell` is reached, or sending the answer fails to release the bee within 15s, the question stays pending for the queen.

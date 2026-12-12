@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -91,6 +92,7 @@ type EvalStep struct {
 	ReadErrors    map[string][]string   `yaml:"read_errors,omitempty"`
 	Git           map[string]EvalGit    `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig           `yaml:"config_edit,omitempty"`
+	ConfigCmds    []string              `yaml:"config_cmds,omitempty"` // `bee ...` or `config ...` hive commands, split on spaces, run against hive.yaml before the tick
 	ContextGate   []EvalGateAction      `yaml:"context_gate,omitempty"`
 	Answer        []EvalAnswerAction    `yaml:"answer,omitempty"`
 	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
@@ -543,6 +545,11 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				return fail("tick %d: config_edit: %v", tickNum, err)
 			}
 		}
+		for _, line := range step.ConfigCmds {
+			if err := runEvalConfigCmd(h, cfgPath, line); err != nil {
+				return fail("tick %d: config_cmds %q: %v", tickNum, line, err)
+			}
+		}
 
 		if step.RestartKeeper {
 			reloadedCfg, err := LoadConfig(cfgPath)
@@ -945,6 +952,24 @@ func restoreEnv(k, v string, had bool) {
 	} else {
 		_ = os.Unsetenv(k)
 	}
+}
+
+// runEvalConfigCmd runs one `bee ...` or `config ...` command of a step's
+// config_cmds against the case's hive.yaml, as the queen would.
+func runEvalConfigCmd(h Host, cfgPath, line string) error {
+	args := strings.Fields(line)
+	if len(args) == 0 {
+		return fmt.Errorf("empty command")
+	}
+	x := cio{h: h, out: io.Discard, err: io.Discard}
+	rest := append(args[1:], "-c", cfgPath)
+	switch args[0] {
+	case "bee":
+		return x.bee(rest)
+	case "config":
+		return x.config(rest)
+	}
+	return fmt.Errorf("config_cmds runs bee and config commands, not %q", args[0])
 }
 
 func writeEvalConfig(path, repoDir, combsRoot string, ec EvalConfig) error {

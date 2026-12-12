@@ -32,10 +32,19 @@ Usage: hive <command> [flags]
 Setup (from a running agent session):
   adopt [--name P] [--repo DIR]   make this session the queen; creates hive.yaml if missing
   bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE]
-          [--arg ARG]... [--thinking LEVEL]
+          [--arg ARG]... [--thinking LEVEL] [--dry-run]
                          add or replace one bee in hive.yaml (validated before it is written);
                          --arg: one harness arg, repeatable (saved as args:); --thinking: omp thinking level
                          (off|minimal|low|medium|high|xhigh|max|auto), refused for agy
+  bee rm NAME [--comb] [--force] [--dry-run]
+                         remove a bee from hive.yaml and close its pane (like hive rm; --comb removes its comb);
+                         refused while it works or has running cells, and while another bee names it as
+                         reserve unless --force (which clears that reserve)
+  bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state
+  bee set NAME KEY=VALUE... [--dry-run]
+                         change bee keys (model, reserve, dormant, context, permissions, comb, args, thinking,
+                         verify, shared_tree, harness); KEY= removes the key; args takes [a, b] or a,b;
+                         thinking=LEVEL sets omp --thinking in args
   skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow
   skill print            print the skill
 
@@ -130,6 +139,23 @@ Maintenance:
 Config:
   config check           validate hive.yaml
   config schema          print the JSON schema of hive.yaml
+  config path            print the path of hive.yaml
+  config get KEY [--json]
+                         print one dotted key (guards.stall_min); its default when hive.yaml does not set it
+  config list [--json]   every key hive.yaml sets, one "key = value" per line
+  config set KEY VALUE [--dry-run]
+  config unset KEY [--dry-run]
+  config add KEY VALUE [--dry-run]
+  config remove KEY VALUE [--dry-run]
+                         change hive.yaml: keys are checked against the schema (an unknown key names the
+                         closest one), the result is validated, the diff printed, and hive.yaml is replaced
+                         atomically; on any error it stays byte-identical. add/remove: one value of a list
+                         (repos, guards.deny, ...); a list that is not set starts from its default
+  config answer add --match REGEX (--keys K,K | --text TEXT) [--name ID] [--harness omp|agy] [--max-per-cell N]
+  config answer list [--json]
+  config answer rm ID [--dry-run]
+                         manage guards.auto_answers rules (ID: the rule name; default answer-N); add and rm
+                         take --dry-run
   guard status           show push guard status per repo and comb
   guard install          install push guard for lefthook repos and combs
   guard uninstall        remove hive push guard from repo hooks
@@ -287,6 +313,7 @@ func newCommon(name string) *common {
 }
 
 // parse accepts flags before, between and after positional arguments.
+// Everything after "--" is positional, so a value may start with "-".
 func (c *common) parse(args []string) ([]string, error) {
 	var pos []string
 	for {
@@ -295,6 +322,9 @@ func (c *common) parse(args []string) ([]string, error) {
 				return nil, err
 			}
 			return nil, flagError{err}
+		}
+		if used := len(args) - c.fs.NArg(); used > 0 && args[used-1] == "--" {
+			return append(pos, c.fs.Args()...), nil
 		}
 		if c.fs.NArg() == 0 {
 			return pos, nil
@@ -1569,29 +1599,6 @@ func appendEvents(path string, evs []Event) (err error) {
 		}
 	}
 	return nil
-}
-
-func cmdConfig(args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: hive config check|schema")
-	}
-	switch args[0] {
-	case "schema":
-		fmt.Print(schemaJSON)
-		return nil
-	case "check":
-		c := newCommon("config check")
-		if _, err := c.parse(args[1:]); err != nil {
-			return err
-		}
-		cfg, path, err := c.load()
-		if err != nil {
-			return err
-		}
-		fmt.Printf("ok: %s (project %s, %d bees)\n", path, cfg.Project, len(cfg.Bees))
-		return nil
-	}
-	return fmt.Errorf("unknown config subcommand %q", args[0])
 }
 
 func beeOf(st *State, bee string) (*Bee, error) {

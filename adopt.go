@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -138,24 +137,6 @@ func defaultProjectName(repo string) string {
 	return n
 }
 
-// writeConfig validates raw (as hive would load it) and only then replaces path.
-func writeConfig(path string, raw *Config) error {
-	b, err := yaml.Marshal(raw)
-	if err != nil {
-		return err
-	}
-	b = append([]byte("# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json\n"), b...)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	if _, err := LoadConfig(tmp); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("%s not written: %s", path, strings.TrimPrefix(err.Error(), tmp+": "))
-	}
-	return os.Rename(tmp, path)
-}
-
 // readRawConfig reads hive.yaml without defaults, so a rewrite stays minimal.
 func readRawConfig(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
@@ -186,95 +167,6 @@ func cmdAdopt(args []string) error {
 	fmt.Print("\nNext: run `hive guard status` (if a hook framework is detected without a guard, run `hive guard install` and tell the human which file changed), add bees with `hive bee add`, then `hive up`. Briefing:\n\n")
 	fmt.Print(briefText)
 	return nil
-}
-
-// cmdBee handles `hive bee add NAME --harness H ...`: add or replace one bee in
-// hive.yaml. The file is validated before it is replaced.
-func cmdBee(args []string) error {
-	if len(args) == 0 || args[0] != "add" {
-		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [--model M] [--permissions yolo|ask] [--comb] [--dormant] [--reserve BEE] [--arg ARG]... [--thinking LEVEL]")
-	}
-	c := newCommon("bee add")
-	spec := BeeSpec{}
-	var thinking string
-	c.fs.StringVar(&spec.Harness, "harness", "", "")
-	c.fs.StringVar(&spec.Model, "model", "", "")
-	c.fs.StringVar(&spec.Permissions, "permissions", "", "")
-	c.fs.BoolVar(&spec.Comb, "comb", false, "")
-	c.fs.BoolVar(&spec.Dormant, "dormant", false, "")
-	c.fs.StringVar(&spec.Reserve, "reserve", "", "")
-	c.fs.Func("arg", "", func(v string) error {
-		spec.Args = append(spec.Args, v)
-		return nil
-	})
-	c.fs.StringVar(&thinking, "thinking", "", "")
-	pos, err := c.parse(args[1:])
-	if err != nil {
-		return err
-	}
-	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive bee add NAME --harness omp|agy [flags]")
-	}
-	if err := addThinkingArg(&spec, thinking); err != nil {
-		return fmt.Errorf("bee %s not saved: %w", pos[0], err)
-	}
-	path, err := c.configPath()
-	if err != nil {
-		return err
-	}
-	raw, err := readRawConfig(path)
-	if err != nil {
-		return err
-	}
-	if raw.Bees == nil {
-		raw.Bees = map[string]BeeSpec{}
-	}
-	raw.Bees[pos[0]] = spec
-	if err := writeConfig(path, raw); err != nil {
-		return err
-	}
-	// Warn about the bee just added, and about others only while the state has
-	// not warned for them yet.
-	warned := map[string]bool{}
-	if st, err := View(raw.Project); err == nil {
-		for b, ok := range st.SharedTreeWarnedBees {
-			warned[b] = ok && b != pos[0]
-		}
-	}
-	for _, w := range sharedTreeWarningsFromConfig(raw, false, warned) {
-		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
-	}
-	names := make([]string, 0, len(raw.Bees))
-	for n := range raw.Bees {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	fmt.Printf("bee %s saved in %s (bees: %s)\n", pos[0], path, strings.Join(names, ", "))
-	beeAddDriftNote(realHost{}, c, pos[0])
-	return nil
-}
-
-// beeAddDriftNote warns when `hive bee add` replaced a bee whose pane is alive
-// on another model: the new model applies only after a restart.
-func beeAddDriftNote(h Host, c *common, name string) {
-	cfg, _, err := c.load()
-	if err != nil {
-		return
-	}
-	st, err := View(cfg.Project)
-	if err != nil {
-		return
-	}
-	w, ok := st.Bees[name]
-	if !ok {
-		return
-	}
-	if _, err := h.AgentStatus(w.Agent); err != nil {
-		return // not alive: the next `hive up` starts it on the configured model
-	}
-	if running, configured, drift := modelDrift(cfg, w); drift {
-		fmt.Fprintln(os.Stderr, "hive: note:", driftNote(name, running, configured))
-	}
 }
 
 // addThinkingArg appends `--thinking LEVEL` to an omp bee's harness args. agy
