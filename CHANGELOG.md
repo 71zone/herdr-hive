@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/71zone/herdr-hive/compare/v0.13.2...v0.14.0) (2026-12-13)
+
+
+### Features
+
+* run combs.setup once in each repo of a new comb ([781f5a9](https://github.com/71zone/herdr-hive/commit/781f5a9b64d7a69141c312296c1a8d04f7cdce18))
+
+
+### Bug Fixes
+
+* sync combs before dispatch, never wait in keep, explain reset ([9501014](https://github.com/71zone/herdr-hive/commit/95010145794e40f09f46ae6894fd6c25b490bbc2))
+
 ## [0.13.2](https://github.com/71zone/herdr-hive/compare/v0.13.1...v0.13.2) (2026-12-12)
 
 
