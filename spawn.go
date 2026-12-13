@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -130,14 +131,14 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 		return "", "", nil, nil, fmt.Errorf("lefthook guard for comb: %w", err)
 	}
 	type part struct{ name, repo, dir string }
-	var parts []part
+	parts := []part{{"", c.Repo, path}}
 	for _, r := range children {
 		parts = append(parts, part{r, filepath.Join(c.Repo, r), filepath.Join(path, r)})
 	}
 	for _, name := range sortedKeys(externals) {
 		parts = append(parts, part{name, externals[name].Repo, path + "--" + name})
 	}
-	for _, p := range parts {
+	for _, p := range parts[1:] {
 		if _, err := h.Git(p.repo, "rev-parse", "--verify", "HEAD"); err != nil {
 			fmt.Fprintf(os.Stderr, "hive: %s has no commit yet; the comb does not include it\n", p.name)
 			continue
@@ -159,7 +160,32 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 			return "", "", nil, nil, fmt.Errorf("lefthook guard for %s: %w", p.name, err)
 		}
 	}
+	for _, p := range parts {
+		if p.name != "" && !contains(subs, p.name) {
+			continue // no commit yet, so not in the comb
+		}
+		if err := runCombSetup(c.Combs.Setup, p.repo, path, p.dir); err != nil {
+			_ = removeComb(h, c.Repo, path, subs, ext, true, branch)
+			return "", "", nil, nil, err
+		}
+	}
 	return path, branch, subs, ext, nil
+}
+
+// runCombSetup runs the combs.setup commands in order in dir, one repo dir of
+// a new comb, with HIVE_MAIN_TREE set to that repo's main checkout and
+// HIVE_COMB to the comb. The first command that fails stops it; the error
+// shows the end of its output.
+func runCombSetup(cmds Commands, mainTree, comb, dir string) error {
+	for _, command := range cmds {
+		cmd := exec.Command("sh", "-c", command)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "HIVE_MAIN_TREE="+mainTree, "HIVE_COMB="+comb)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("combs.setup %q failed in %s (%v); the comb was removed. Output:\n%s", command, dir, err, strings.TrimRight(lastLines(string(out), 20), "\n"))
+		}
+	}
+	return nil
 }
 
 // removeComb removes child and external worktrees first, then the main

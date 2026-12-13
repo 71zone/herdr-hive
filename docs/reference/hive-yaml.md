@@ -26,6 +26,7 @@ Change it with commands, not by hand: `hive bee add|rm|set` for bees and `hive c
 | `repos` | no | `[auto]`, relative child repo paths, and absolute (or `~/`) paths of external repos outside `repo`. See [meta-workspace](/concepts/meta-workspace.md). |
 | `combs.root` | no | Where [combs](/concepts/comb.md) go. |
 | `combs.base` | no | Git ref a new comb starts from. |
+| `combs.setup` | no | Shell command, or list of commands, run once in each repo dir of a new comb before the bee starts, with `HIVE_MAIN_TREE` (that repo's main checkout) and `HIVE_COMB` set; a non-zero exit fails comb creation. Not run on reuse, `hive comb sync` or `hive reset`. See [comb setup](/concepts/comb.md#setup) for a Node example. |
 | `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`, `context`. |
 | `bees` | no | Map of name to bee spec. |
 | `quota` | no | Map of harness to extra out-of-quota regexes ([swarm](/concepts/swarm.md)). |

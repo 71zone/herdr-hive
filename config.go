@@ -215,8 +215,28 @@ func (c *Config) ContextGateEnabled() bool {
 }
 
 type Combs struct {
-	Root string `yaml:"root,omitempty"`
-	Base string `yaml:"base,omitempty"`
+	Root  string   `yaml:"root,omitempty"`
+	Base  string   `yaml:"base,omitempty"`
+	Setup Commands `yaml:"setup,omitempty"` // run once in each repo dir of a new comb
+}
+
+// Commands is one shell command or a list of them in hive.yaml.
+type Commands []string
+
+func (c *Commands) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*c = nil
+		if n.Tag != "!!null" {
+			*c = Commands{n.Value}
+		}
+		return nil
+	}
+	var list []string
+	if err := n.Decode(&list); err != nil {
+		return fmt.Errorf("combs.setup (line %d): want a command or a list of commands", n.Line)
+	}
+	*c = list
+	return nil
 }
 
 type BeeSpec struct {
@@ -372,6 +392,11 @@ func (c *Config) Validate() error {
 	}
 	if !filepath.IsAbs(c.Combs.Root) {
 		add("combs.root: must be an absolute path (or start with ~/)")
+	}
+	for _, s := range c.Combs.Setup {
+		if strings.TrimSpace(s) == "" {
+			add("combs.setup: a command must not be empty")
+		}
 	}
 	check := func(where string, r BeeSpec) {
 		if !contains(harnesses, r.Harness) {

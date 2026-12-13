@@ -35,6 +35,19 @@ Every comb has `.hive`, a symlink to the project's [hive dir](/concepts/hive-dir
 
 An external repo in `repos` (an absolute or `~/` path outside `repo`) cannot live inside the comb: the wrapper worktree would see it as an untracked directory. hive adds its worktree next to the comb, at `<comb>--<name>`, on the same branch name, and records it in the bee state (`ext`). The cell prompt names that path, so the bee does not edit the original checkout. A repo without a commit is skipped with a note.
 
+# Setup
+
+Gitignored files (installed dependencies, build caches, local env files) are not in a new worktree, so a bee could not run the project's checks there. `combs.setup` in [hive.yaml](/reference/hive-yaml.md) is a shell command, or a list run in order, that hive runs once in each repo dir of a new comb (the wrapper, then each child and external repo), right after it makes the worktrees and before the bee starts. Each run gets `HIVE_MAIN_TREE`, the main checkout of that repo, and `HIVE_COMB`, the comb path. A non-zero exit fails comb creation: hive removes the comb and shows the command, its exit status and the end of its output. hive does not run it again for a reused comb, `hive comb sync` or `hive reset`; only a new comb gets it.
+
+A Node project that shares the main checkout's dependencies:
+
+```yaml
+combs:
+  setup: '[ ! -d "$HIVE_MAIN_TREE/node_modules" ] || ln -s "$HIVE_MAIN_TREE/node_modules" node_modules'
+```
+
+The `[ ! -d ... ] ||` part skips a repo with no `node_modules` in its main checkout. A symlink is a file to git: `.gitignore` must list `node_modules` (or `/node_modules`), not `node_modules/`, or the link makes the comb dirty. For a separate install per comb, use `npm ci` instead; it is slower and uses more disk.
+
 # Removal
 
 `removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. For agy bees hive also removes the comb path from agy's trusted workspaces.

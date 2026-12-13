@@ -40,6 +40,7 @@ sources:
 - The queen cannot use `comb`, `dormant` or `reserve`. No bee is named `queen`.
 - A `reserve` names another existing bee.
 - `quota` keys are harnesses and its values compile as regexes.
+- `combs.setup` is a string or a list of strings; no command is empty.
 
 # Other functions
 

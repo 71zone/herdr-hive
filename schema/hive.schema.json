@@ -44,6 +44,14 @@
           "type": "string",
           "default": "HEAD",
           "description": "Git ref a new comb branch starts from. The repo needs at least one commit."
+        },
+        "setup": {
+          "description": "Shell command, or list of commands run in order, run once in each repo dir of a new comb right after hive creates it (not on reuse or hive comb sync). Env: HIVE_MAIN_TREE is that repo's main checkout, HIVE_COMB the comb. A non-zero exit fails comb creation and shows the output.",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          ],
+          "examples": ["ln -s \"$HIVE_MAIN_TREE/node_modules\" node_modules"]
         }
       }
     },
