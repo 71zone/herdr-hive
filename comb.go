@@ -533,6 +533,57 @@ func behindText(bs []behindRepo) string {
 	return strings.Join(parts, "; ")
 }
 
+// freshenComb runs before a cell of w is dispatched, while the bee is idle:
+// each repo of its comb that is behind its main branch moves onto main, the
+// same move as `hive comb sync` (a detached HEAD included), and a
+// comb_synced event names it. A repo that cannot move (uncommitted changes,
+// commits main lacks) keeps its base: then a --require-fresh cell is
+// blocked, and any other cell starts after one comb_behind notice that says
+// why sync is blocked. The queen hears that notice once per state of the
+// comb, not at every cell. It returns false when the cell must not start.
+func (k *tick) freshenComb(w *Bee, t *Cell) bool {
+	if w.Comb == "" || len(k.treeMates(w)) > 0 {
+		return true // no comb of its own, or a cell runs in this tree
+	}
+	bs := combBehind(k.h, w)
+	var stale []behindRepo
+	var why []string
+	moved := false
+	for _, b := range bs {
+		dir := w.CWD
+		if b.Name != "." {
+			dir = w.SubDir(b.Name)
+		}
+		line, err := syncRepo(k.h, w.Bee, dir, b.Name)
+		if err != nil {
+			stale = append(stale, b)
+			why = append(why, b.Name+": "+err.Error())
+			continue
+		}
+		if line != "" {
+			moved = true
+			k.emit(t, "comb_synced", line)
+		}
+	}
+	if moved {
+		recordBeeIdleHEAD(k.h, w) // the move is not a rogue commit
+	}
+	if len(stale) == 0 {
+		w.BehindNoted = ""
+		return true
+	}
+	state := behindText(stale) + "; sync blocked: " + strings.Join(why, "; ")
+	if t.RequireFresh {
+		k.block(t, fmt.Sprintf("--require-fresh: %s. Commit, merge or drop that work, run `hive comb sync %s`, then `hive cell resume %d`", state, w.Bee, t.ID))
+		return false
+	}
+	if state != w.BehindNoted {
+		w.BehindNoted = state
+		k.emit(t, "comb_behind", state+"; the cell starts on this older base (hive cell add --require-fresh blocks it instead)")
+	}
+	return true
+}
+
 func nCommits(n int) string {
 	if n == 1 {
 		return "1 commit"

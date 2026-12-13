@@ -345,6 +345,20 @@ func beeKeys() []string {
 	return append(sortedKeys(def.Properties), "thinking")
 }
 
+// notKeyValue is the error for an argument of hive bee set without "=". For
+// a bee key it shows the KEY=VALUE form, with the next argument as the
+// value when it looks like one (`model X` -> `model=X`).
+func notKeyValue(p string, rest []string) error {
+	if !slices.Contains(beeKeys(), p) {
+		return fmt.Errorf("%q is not KEY=VALUE (keys: %s)", p, strings.Join(beeKeys(), ", "))
+	}
+	v := "VALUE"
+	if len(rest) > 0 && !strings.Contains(rest[0], "=") {
+		v = rest[0]
+	}
+	return fmt.Errorf("%q is not KEY=VALUE; write it as %s=%s", p, p, v)
+}
+
 // beeSet handles `hive bee set NAME KEY=VALUE... [--dry-run]`. An empty VALUE
 // removes the key; thinking=LEVEL sets omp's --thinking in args.
 func (x cio) beeSet(args []string) error {
@@ -374,10 +388,10 @@ func (x cio) beeSet(args []string) error {
 	}
 	type kv struct{ k, v string }
 	var sets []kv
-	for _, p := range pos[1:] {
+	for i, p := range pos[1:] {
 		k, v, ok := strings.Cut(p, "=")
 		if !ok {
-			return fmt.Errorf("%q is not KEY=VALUE (keys: %s)", p, strings.Join(beeKeys(), ", "))
+			return notKeyValue(p, pos[2+i:])
 		}
 		if !slices.Contains(beeKeys(), k) {
 			if s := closestKey(k, beeKeys()); s != "" {

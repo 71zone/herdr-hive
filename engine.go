@@ -247,6 +247,9 @@ func (k *tick) dispatch(t *Cell) {
 	} else {
 		addCombChildren(k.cfg, w)
 	}
+	if !k.freshenComb(w, t) {
+		return
+	}
 	if note := k.importDeps(w, t); note != "" {
 		k.block(t, note)
 		return
@@ -281,9 +284,6 @@ func (k *tick) dispatch(t *Cell) {
 	w.RogueWarned, w.CancelledWorking = false, 0
 	k.emit(t, "dispatched", "to "+w.Agent)
 	k.markShared(t)
-	if bs := combBehind(k.h, w); len(bs) > 0 {
-		k.emit(t, "comb_behind", behindText(bs)+"; `hive comb sync "+w.Bee+"` moves it onto main once the bee is idle and nothing in it is unmerged")
-	}
 }
 
 func (k *tick) check(t *Cell) {

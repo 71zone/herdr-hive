@@ -638,7 +638,7 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			}
 			if err := Mutate(cfg.Project, cfgPath, false, func(st *State) error {
 				for _, act := range step.ContextGate {
-					if _, err := contextGateAct(h, cur, st, act.Bee, act.Mode); err != nil {
+					if _, _, err := gateCommand(h, cur, st, act.Bee, act.Mode); err != nil {
 						return err
 					}
 				}

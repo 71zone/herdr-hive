@@ -158,6 +158,49 @@ func TestContextGateCommandsRefuseBusyOrWorkingBee(t *testing.T) {
 	}
 }
 
+// Issue #52: hive keep on a gated bee that still reads working (as right
+// after its cell) neither waits nor fails: the keeper clears the gate at the
+// bee's first idle tick, and only then the next cell starts. compact and
+// reset still need the pane idle.
+func TestKeepWhileWorkingIsQueuedForIdle(t *testing.T) {
+	f, st, _ := contextGateFixture(t, "omp")
+	Tick(f, nil, st, t0.Add(time.Second))
+	c2 := &Cell{ID: 2, Title: "next", Bee: "dev", Status: CellTodo}
+	st.Cells = append(st.Cells, c2)
+	f.status["p-dev"] = "working"
+	for _, mode := range []string{"compact", "reset"} {
+		if _, queued, err := gateCommand(f, nil, st, "dev", mode); err == nil || queued || !strings.Contains(err.Error(), "run `hive "+mode+" dev` again once it is idle") {
+			t.Fatalf("%s on a working bee: queued %v err %v", mode, queued, err)
+		}
+	}
+	note, queued, err := gateCommand(f, nil, st, "dev", "keep")
+	if err != nil || !queued || !strings.Contains(note, "bee reads working") {
+		t.Fatalf("keep: note %q queued %v err %v", note, queued, err)
+	}
+	if w := st.Bees["dev"]; w.ContextGate != gatePending || w.ContextPolicy != "keep" {
+		t.Fatalf("gate %q policy %q", w.ContextGate, w.ContextPolicy)
+	}
+	Tick(f, nil, st, t0.Add(2*time.Second))
+	if c2.Status != CellTodo || st.Bees["dev"].ContextGate != gatePending {
+		t.Fatalf("cell started while the bee works: %s gate %q", c2.Status, st.Bees["dev"].ContextGate)
+	}
+	f.status["p-dev"] = "idle"
+	evs := Tick(f, nil, st, t0.Add(3*time.Second))
+	if st.Bees["dev"].ContextGate != "" || c2.Status != CellRunning {
+		t.Fatalf("gate %q cell %s events %v", st.Bees["dev"].ContextGate, c2.Status, evTypes(evs))
+	}
+	if len(f.promptsTo("p-dev")) != 1 { // the cell prompt only: keep sends nothing
+		t.Fatalf("prompts to dev %v", f.promptsTo("p-dev"))
+	}
+
+	// With the bee idle, keep clears the gate at once.
+	f2, st2, _ := contextGateFixture(t, "omp")
+	Tick(f2, nil, st2, t0.Add(time.Second))
+	if _, queued, err := gateCommand(f2, nil, st2, "dev", "keep"); err != nil || queued || st2.Bees["dev"].ContextGate != "" {
+		t.Fatalf("idle keep: queued %v err %v gate %q", queued, err, st2.Bees["dev"].ContextGate)
+	}
+}
+
 func TestContextGateDisabledSkipsGate(t *testing.T) {
 	cfg, err := load(t, "version: 1\nproject: p\nrepo: /r\ncontext_gate: false\nqueen: {harness: omp}\n")
 	if err != nil {

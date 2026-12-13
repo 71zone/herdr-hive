@@ -3,6 +3,7 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,11 +111,13 @@ func TestCountIgnoresCommitsFromMain(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			root, cfg, f, st, w := countWorkspace(t)
-			for i := range 3 {
-				commitFile(t, root, "main"+string(rune('a'+i))+".txt", "m\n")
-			}
 			var sha string
 			cell := runCell(t, f, cfg, st, 1, t0, []string{"cell*.txt"}, func() {
+				// main moves on while the cell runs (the keeper syncs a
+				// clean comb at dispatch), then the bee brings it in
+				for i := range 3 {
+					commitFile(t, root, "main"+string(rune('a'+i))+".txt", "m\n")
+				}
 				gitIn(t, w.CWD, c.bring...)
 				for i := range c.own {
 					sha = commitFile(t, w.CWD, "cell"+string(rune('a'+i))+".txt", "c\n")
@@ -178,25 +181,140 @@ func cherryPickedWorkspace(t *testing.T) (root string, cfg *Config, f *fakeHost,
 	return root, cfg, f, st, w
 }
 
-func TestCombBehindMainReportedAtDispatch(t *testing.T) {
-	_, cfg, f, st, w := cherryPickedWorkspace(t)
-	if got := behindText(combBehind(f, w)); got != "alpha: comb 2 commits behind main" {
-		t.Fatalf("behind %q", got)
+// Issue #53: a clean comb with nothing unmerged is moved onto main before
+// the cell starts, so the cell's base is main and no comb_behind is sent.
+func TestDispatchSyncsCleanCombFirst(t *testing.T) {
+	for _, detached := range []bool{false, true} {
+		t.Run(map[bool]string{false: "branch", true: "detached"}[detached], func(t *testing.T) {
+			root, cfg, f, st, w := cherryPickedWorkspace(t)
+			alpha := w.SubDir("alpha")
+			if detached {
+				gitIn(t, alpha, "checkout", "-q", "--detach")
+			}
+			cell := queueNext(st, 2, false)
+			evs := Tick(f, cfg, st, t0.Add(time.Hour))
+			if cell.Status != CellRunning {
+				t.Fatalf("cell %s: %s", cell.Status, cell.Note)
+			}
+			main := gitOut(t, filepath.Join(root, "alpha"), "rev-parse", "main")
+			if cell.SubBases["alpha"] != main {
+				t.Fatalf("cell base %q, want main %q", cell.SubBases["alpha"], main)
+			}
+			types := evTypes(evs)
+			if !slices.Contains(types, "comb_synced") || slices.Contains(types, "comb_behind") {
+				t.Fatalf("events %v", types)
+			}
+			if slices.Index(types, "comb_synced") > slices.Index(types, "dispatched") {
+				t.Fatalf("synced after dispatch: %v", types)
+			}
+			if q := strings.Join(f.promptsTo("p-queen"), "\n"); strings.Contains(q, "comb_behind") {
+				t.Fatalf("queen told comb_behind: %q", q)
+			}
+			if w.IdleSubHEADs["alpha"] != main {
+				t.Fatalf("idle HEAD not refreshed: %v", w.IdleSubHEADs)
+			}
+		})
 	}
+}
+
+// queueNext clears dev's gate and queues cell id for it.
+func queueNext(st *State, id int, requireFresh bool) *Cell {
 	st.Bees["dev"].ContextGate = ""
-	st.Cells = append(st.Cells, &Cell{ID: 2, Title: "b", Bee: "dev", Status: CellTodo})
+	c := &Cell{ID: id, Title: "next", Bee: "dev", Status: CellTodo, RequireFresh: requireFresh}
+	st.Cells = append(st.Cells, c)
+	return c
+}
+
+// Issue #52/#53: a comb that cannot sync gets one comb_behind notice that
+// says why, before the cell starts; the same state is not told again, a
+// new blocker is.
+func TestDispatchCombBehindBlockedToldOncePerState(t *testing.T) {
+	_, cfg, f, st, w := cherryPickedWorkspace(t)
+	alpha := w.SubDir("alpha")
+	commitFile(t, alpha, "extra.txt", "x\n")
+	recordBeeIdleHEAD(f, w) // an earlier cell's commit, not a rogue one
+	before := gitOut(t, alpha, "rev-parse", "HEAD")
+	behindNotices := func() int {
+		return strings.Count(strings.Join(f.promptsTo("p-queen"), "\n"), "comb_behind")
+	}
+
+	cell := queueNext(st, 2, false)
 	evs := Tick(f, cfg, st, t0.Add(time.Hour))
+	types := evTypes(evs)
+	if cell.Status != CellRunning || slices.Index(types, "comb_behind") < 0 || slices.Index(types, "comb_behind") > slices.Index(types, "dispatched") {
+		t.Fatalf("cell %s events %v", cell.Status, types)
+	}
 	var msg string
 	for _, e := range evs {
 		if e.Type == "comb_behind" {
 			msg = e.Msg
 		}
 	}
-	if !strings.Contains(msg, "alpha: comb 2 commits behind main") || !strings.Contains(msg, "hive comb sync dev") {
-		t.Fatalf("comb_behind event %q in %+v", msg, evs)
+	for _, want := range []string{"alpha: comb 2 commits behind main", "sync blocked", "1 commit not on main", "--require-fresh"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("comb_behind %q lacks %q", msg, want)
+		}
 	}
-	if q := strings.Join(f.promptsTo("p-queen"), "\n"); !strings.Contains(q, "comb_behind") {
-		t.Fatalf("queen not told: %q", q)
+	if gitOut(t, alpha, "rev-parse", "HEAD") != before || behindNotices() != 1 {
+		t.Fatalf("moved a blocked repo, or notices=%d", behindNotices())
+	}
+
+	// The cell ends with no change to the comb; the next cell sees the same state.
+	cell.Status = CellDone
+	queueNext(st, 3, false)
+	if evs := Tick(f, cfg, st, t0.Add(3*time.Hour)); slices.Contains(evTypes(evs), "comb_behind") || behindNotices() != 1 {
+		t.Fatalf("same state told again: %v, notices=%d", evTypes(evs), behindNotices())
+	}
+
+	// A new blocker is a new state.
+	st.Cells[len(st.Cells)-1].Status = CellDone
+	mustWriteFile(t, filepath.Join(alpha, "app.txt"), []byte("dirty\n"), 0o644)
+	queueNext(st, 4, false)
+	if Tick(f, cfg, st, t0.Add(4*time.Hour)); behindNotices() != 2 {
+		t.Fatalf("new state not told, notices=%d", behindNotices())
+	}
+}
+
+// Issue #53: --require-fresh blocks a cell whose comb cannot sync, and
+// says why and how to go on.
+func TestRequireFreshBlocksStaleComb(t *testing.T) {
+	for _, c := range []struct{ name, want string }{
+		{"unmerged", "1 commit not on main"},
+		{"dirty", "uncommitted changes"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, cfg, f, st, w := cherryPickedWorkspace(t)
+			alpha := w.SubDir("alpha")
+			if c.name == "unmerged" {
+				commitFile(t, alpha, "extra.txt", "x\n")
+				recordBeeIdleHEAD(f, w)
+			} else {
+				mustWriteFile(t, filepath.Join(alpha, "a.txt"), []byte("dirty\n"), 0o644)
+			}
+			cell := queueNext(st, 2, true)
+			Tick(f, cfg, st, t0.Add(time.Hour))
+			if cell.Status != CellBlocked {
+				t.Fatalf("cell %s, want blocked", cell.Status)
+			}
+			for _, want := range []string{"--require-fresh", "alpha: comb 2 commits behind main", c.want, "hive comb sync dev", "hive cell resume 2"} {
+				if !strings.Contains(cell.Note, want) {
+					t.Fatalf("note %q lacks %q", cell.Note, want)
+				}
+			}
+			if p := f.promptsTo("p-dev"); len(p) > 0 && strings.Contains(p[len(p)-1], "next") {
+				t.Fatalf("bee got the blocked cell: %v", p)
+			}
+		})
+	}
+}
+
+// --require-fresh on a comb that can sync starts the cell on main.
+func TestRequireFreshSyncsAndStarts(t *testing.T) {
+	root, cfg, f, st, _ := cherryPickedWorkspace(t)
+	cell := queueNext(st, 2, true)
+	Tick(f, cfg, st, t0.Add(time.Hour))
+	if cell.Status != CellRunning || cell.SubBases["alpha"] != gitOut(t, filepath.Join(root, "alpha"), "rev-parse", "main") {
+		t.Fatalf("cell %s base %v note %q", cell.Status, cell.SubBases, cell.Note)
 	}
 }
 

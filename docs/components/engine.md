@@ -44,6 +44,7 @@ Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.su
 | `swarm` | cells moved to a reserve | yes, plus a desktop notice |
 | `child_dropped` | a child or external repo left `repos:` or its worktree is gone | no |
 | `cancelled_commit` | a comb bee committed after its running cell was cancelled while it was `working` (instead of `rogue_commit`; no context gate) | yes |
-| `comb_behind` | at dispatch, a repo of the bee's comb is behind its main branch (`<repo>: comb N commits behind main`) | yes |
+| `comb_synced` | before a cell starts, a repo of the bee's clean comb with nothing unmerged was moved onto its main branch (as `hive comb sync`) | no |
+| `comb_behind` | before a cell starts, a repo of the bee's comb is behind its main branch and cannot sync (`<repo>: comb N commits behind main; sync blocked: <repo>: <why>`); sent once per bee and state, not at every cell. A `--require-fresh` cell is blocked instead | yes |
 
 Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads them.

@@ -77,7 +77,7 @@ Bees:
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--json]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--require-fresh] [--json]
                          --spec NAME: a bare name that is not a file is read from .hive/specs/NAME (or NAME.md)
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
                          its report goes to .hive/reports/cell-<id>.md unless --report FILE
@@ -86,6 +86,9 @@ Cells:
                          --parallel: start even while a cell of another bee runs in the same working tree (by default
                          the keeper holds it: cell list shows "waiting: tree shared with #N"); the commit-count and
                          scope checks are then off for this cell and for every cell running in that tree with it
+                         --require-fresh: before a cell starts, the keeper moves an idle bee's clean comb onto main
+                         (as hive comb sync); when a repo cannot move (uncommitted changes, commits main lacks) the
+                         cell is blocked instead of starting on the older base (without the flag: one comb_behind notice)
                          --verify CMD: once the bee is idle with one good commit and the guards pass, sh -c CMD runs
                          in the bee's working directory (its comb root, or the repo for a comb-less bee) at its HEAD,
                          so earlier cells' commits are in the tree: test only what the cell changed. A failure or
@@ -760,17 +763,24 @@ func cmdContextGate(mode string, args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	if st, err := View(cfg.Project); err == nil {
-		if w, err := beeOf(st, pos[0]); err == nil && !beeBusy(st, pos[0]) {
-			waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
+	if mode != "keep" { // keep sends nothing to the pane, so it never waits for it
+		if st, err := View(cfg.Project); err == nil {
+			if w, err := beeOf(st, pos[0]); err == nil && !beeBusy(st, pos[0]) {
+				waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
+			}
 		}
 	}
 	var note string
+	var queued bool
 	if err := Mutate(cfg.Project, path, false, func(st *State) (err error) {
-		note, err = contextGateAct(realHost{}, cfg, st, pos[0], mode)
+		note, queued, err = gateCommand(realHost{}, cfg, st, pos[0], mode)
 		return err
 	}); err != nil {
 		return err
+	}
+	if queued {
+		fmt.Printf("%s %s: %s\n", mode, pos[0], note)
+		return nil
 	}
 	msg := mode + " " + pos[0]
 	if note != "" {
@@ -784,7 +794,7 @@ func cmdContextGate(mode string, args []string) error {
 	}}); err != nil {
 		return err
 	}
-	if strings.HasPrefix(note, "restarted ") {
+	if strings.HasPrefix(note, "restarted ") || strings.HasPrefix(note, paneKeptPrefix) {
 		fmt.Println(note)
 	} else if note != "" {
 		fmt.Fprintln(os.Stderr, "hive: warning:", note)
@@ -820,13 +830,37 @@ func driftNote(name, running, configured string) string {
 	return fmt.Sprintf("model in hive.yaml (%s) differs from the running pane of %s (%s); run `hive reset %s` while it is idle to restart it on %s", modelName(configured), name, modelName(running), name, modelName(configured))
 }
 
+// paneKeptPrefix starts the note of a reset that sent the harness its reset
+// command instead of restarting the pane, with the reason.
+const paneKeptPrefix = "pane not restarted: "
+
+// gateCommand is `hive compact|reset|keep BEE`. keep sends nothing to the
+// pane, so it neither waits for the bee nor fails while the bee still reads
+// working after its cell: with a pending gate and no running cell, keep
+// becomes the bee's context policy and the keeper clears the gate at the
+// bee's first idle tick, before any cell starts (queued true, note says so).
+// Everything else is contextGateAct.
+func gateCommand(h Host, c *Config, st *State, name, mode string) (note string, queued bool, err error) {
+	if mode == "keep" {
+		if w, err := beeOf(st, name); err == nil && w.ContextGate == gatePending && !beeBusy(st, name) {
+			if status, err := h.AgentStatus(w.Agent); err == nil && status != "idle" && status != "done" {
+				w.ContextPolicy, w.ContextGateNote = "keep", ""
+				return fmt.Sprintf("bee reads %s; the keeper clears its context gate once it is idle, before any cell starts", status), true, nil
+			}
+		}
+	}
+	note, err = contextGateAct(h, c, st, name, mode)
+	return note, false, err
+}
+
 // contextGateAct runs compact, reset or keep on an idle bee and clears its
 // context gate. When hive.yaml now configures another model than the bee's
 // pane was started with, reset restarts the harness on the configured model
 // (a fresh session, as reset is) instead of sending its reset command, and
 // compact and keep return a warning: they keep the session, so they keep its
 // model. The returned note is "" or one line for the user; a restart note
-// starts with "restarted ".
+// starts with "restarted ", and a reset that did not restart the pane says
+// why after paneKeptPrefix.
 func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, error) {
 	w, err := beeOf(st, name)
 	if err != nil {
@@ -843,7 +877,7 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 		return "", fmt.Errorf("bee %q is gone: %v", name, err)
 	}
 	if status != "idle" && status != "done" {
-		return "", fmt.Errorf("bee %q is %s (must be idle or done)", name, status)
+		return "", fmt.Errorf("bee %q is %s (must be idle or done); run `hive %s %s` again once it is idle", name, status, mode, name)
 	}
 	var note string
 	restarted := false
@@ -856,6 +890,8 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 		note, restarted = fmt.Sprintf("restarted %s on model %s (was %s)", name, modelName(configured), modelName(running)), true
 	case drift:
 		note = driftNote(name, running, configured)
+	case mode == "reset":
+		note = paneKeptNote(c, w)
 	}
 	if (mode == "compact" || mode == "reset") && !restarted {
 		cmds, ok := contextCommands[w.Harness]
@@ -879,6 +915,23 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 		recordBeeIdleHEAD(h, w)
 	}
 	return note, nil
+}
+
+// paneKeptNote says why reset sent its reset command to w's pane instead of
+// restarting it: the pane runs the model hive.yaml sets, or hive does not
+// know which model it runs. "" without a config or a bee spec.
+func paneKeptNote(c *Config, w *Bee) string {
+	if c == nil {
+		return ""
+	}
+	r, ok := c.BeeByName(w.Bee)
+	if !ok {
+		return ""
+	}
+	if w.Launch == nil {
+		return fmt.Sprintf("%shive has no launch record for %s (started by an older hive, or adopted), so the model its pane runs is unknown; to be sure it runs %s, run `hive rm %s` and `hive spawn %s`", paneKeptPrefix, w.Bee, modelName(r.Model), w.Bee, w.Bee)
+	}
+	return fmt.Sprintf("%s%s already runs %s, the model hive.yaml sets", paneKeptPrefix, w.Bee, modelName(r.Model))
 }
 
 func beeState(h Host, cfg *Config, st *State, w *Bee) string {
@@ -1342,12 +1395,13 @@ func cmdCellAdd(args []string) error {
 	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
 	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
 	parallel := c.fs.Bool("parallel", false, "run even while another cell runs in the same working tree; commit-count and scope checks off")
+	requireFresh := c.fs.Bool("require-fresh", false, "block the cell instead of starting it on a comb behind main that cannot sync")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--json]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--require-fresh] [--json]")
 	}
 	if *ctxPolicy != "" && !contains(contextPolicies, *ctxPolicy) {
 		return fmt.Errorf("--context %q: must be one of %v", *ctxPolicy, contextPolicies)
@@ -1399,18 +1453,19 @@ func cmdCellAdd(args []string) error {
 		}
 		waits = cancelledAfter(st, after)
 		t = &Cell{
-			Title:      pos[0],
-			Spec:       spec,
-			Bee:        *to,
-			After:      after,
-			Allow:      allowGlobs,
-			Deny:       denyGlobs,
-			Created:    time.Now().UTC(),
-			TimeoutMin: *timeoutMin,
-			NoCommit:   *noCommit,
-			Report:     *report,
-			Context:    *ctxPolicy,
-			Parallel:   *parallel,
+			Title:        pos[0],
+			Spec:         spec,
+			Bee:          *to,
+			After:        after,
+			Allow:        allowGlobs,
+			Deny:         denyGlobs,
+			Created:      time.Now().UTC(),
+			TimeoutMin:   *timeoutMin,
+			NoCommit:     *noCommit,
+			Report:       *report,
+			Context:      *ctxPolicy,
+			Parallel:     *parallel,
+			RequireFresh: *requireFresh,
 		}
 		if verifySet {
 			v := *verifyCmd

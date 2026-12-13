@@ -147,6 +147,8 @@ func TestConfigRejectedEditLeavesFileByteIdentical(t *testing.T) {
 		{[]string{"set", "dev", "context=sometimes"}, "must be one of keep, compact, reset"},
 		{[]string{"set", "ghost", "model=m"}, `no bee "ghost"`},
 		{[]string{"set", "dev", "model"}, "not KEY=VALUE"},
+		{[]string{"set", "dev", "model", "m2"}, "write it as model=m2"},
+		{[]string{"set", "dev", "model"}, "write it as model=VALUE"},
 		{[]string{"rm", "queen"}, "cannot be removed"},
 	} {
 		err := x.bee(append(tc.args, "-c", path))
