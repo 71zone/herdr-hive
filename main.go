@@ -82,11 +82,12 @@ Bees:
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--require-fresh] [--json]
+  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]
                          --spec NAME: a bare name that is not a file is read from .hive/specs/NAME (or NAME.md)
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
                          its report goes to .hive/reports/cell-<id>.md unless --report FILE
-                         --context: compact, reset or keep the bee after the cell without asking the queen
+                         --context: compact, reset or keep the bee after the cell without asking the queen; auto picks
+                         one from the bee's next queued cell (cell show prints the reason)
                          --json: print {"id":N,"bee":"BEE"}
                          --parallel: start even while a cell of another bee runs in the same working tree (by default
                          the keeper holds it: cell list shows "waiting: tree shared with #N"); the commit-count and
@@ -963,7 +964,7 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	if err := w.gateTransition(""); err != nil {
 		return "", err
 	}
-	w.ContextGateNote, w.ContextPolicy = "", ""
+	w.ContextGateNote, w.ContextPolicy, w.ContextGateCell = "", "", 0
 	w.RogueWarned = false
 	if w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0 {
 		recordBeeIdleHEAD(h, w)
@@ -1348,6 +1349,8 @@ func cellDetails(t *Cell, w *Bee) string {
 	line("commit", t.Commit)
 	line("branch", t.Branch)
 	line("context", t.Context)
+	line("gate", t.Gate)
+	line("spec-dir", t.SpecDir)
 	if t.NoCommit {
 		line("no-commit", "yes (done when the bee reports done)")
 	}
@@ -1445,7 +1448,7 @@ func cmdCellAdd(args []string) error {
 	c.fs.Var(&after, "after", "")
 	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
 	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee reports done")
-	ctxPolicy := c.fs.String("context", "", "keep|compact|reset the bee's context after the cell, without asking the queen (overrides bees.<bee>.context)")
+	ctxPolicy := c.fs.String("context", "", "keep|compact|reset|auto the bee's context after the cell, without asking the queen (overrides bees.<bee>.context and guards.context_default)")
 	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
 	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
 	parallel := c.fs.Bool("parallel", false, "run even while another cell runs in the same working tree; commit-count and scope checks off")
@@ -1455,7 +1458,7 @@ func cmdCellAdd(args []string) error {
 		return err
 	}
 	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset] [--parallel] [--require-fresh] [--json]")
+		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]")
 	}
 	if *ctxPolicy != "" && !contains(contextPolicies, *ctxPolicy) {
 		return fmt.Errorf("--context %q: must be one of %v", *ctxPolicy, contextPolicies)
@@ -1485,7 +1488,7 @@ func cmdCellAdd(args []string) error {
 		return fmt.Errorf("--to %q: not a bee bee in %s", *to, path)
 	}
 	hiveDir := hiveDirOf(cfg.Repo)
-	spec := ""
+	spec, specDir := "", ""
 	if *specFile != "" {
 		p, err := resolveSpec(*specFile, hiveDir)
 		if err != nil {
@@ -1495,7 +1498,7 @@ func cmdCellAdd(args []string) error {
 		if err != nil {
 			return err
 		}
-		spec = strings.TrimSpace(string(b))
+		spec, specDir = strings.TrimSpace(string(b)), specTopic(p, hiveDir)
 	}
 	var t *Cell
 	var waits []string
@@ -1509,6 +1512,7 @@ func cmdCellAdd(args []string) error {
 		t = &Cell{
 			Title:        pos[0],
 			Spec:         spec,
+			SpecDir:      specDir,
 			Bee:          *to,
 			After:        after,
 			Allow:        allowGlobs,

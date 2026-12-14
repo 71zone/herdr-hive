@@ -47,7 +47,19 @@ Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repo
 
 After a cell finishes (with `context_gate` on, or when a context policy applies) or after a `rogue_commit`, the bee's context gate is `pending` and the keeper dispatches nothing to it until `hive compact|reset|keep BEE` clears it. The gate is `""` or `pending` and changes only through one table in `state.go` (`gateTransitions`); a change not in it is refused. The table below is generated from it.
 
-A context policy decides the gate once instead of after every cell: `context: keep|compact|reset` on the bee in `hive.yaml`, or `hive cell add ... --context keep|compact|reset` on one cell (the cell's value wins). With a policy the queen gets no prompt. The keeper waits until the bee is idle or done, runs the same action as the command, and writes a `gate_compact`, `gate_reset` or `gate_keep` event. The policy applies even with `context_gate: false`. A `rogue_commit` gate still waits for the queen, and when the action fails the queen gets the usual prompt with the error. Without a policy the queen decides, as before.
+A context policy decides the gate once instead of after every cell: `context: keep|compact|reset|auto` on the bee in `hive.yaml`, `hive cell add ... --context keep|compact|reset|auto` on one cell, or `guards.context_default` for every bee (the cell's value wins, then the bee's, then the default). With a policy the queen gets no prompt. The keeper waits until the bee is idle or done, runs the same action as the command, and writes a `gate_compact`, `gate_reset` or `gate_keep` event. The policy applies even with `context_gate: false`. A `rogue_commit` gate still waits for the queen, and when the action fails the queen gets the usual prompt with the error. Without a policy the queen decides, as before.
+
+`auto` picks the action when the bee is idle, from the bee's first queued cell, by these rules in order:
+
+| Rule | Action |
+|---|---|
+| No cell is queued for the bee | `reset` |
+| The next cell has `--after` the finished cell, and the finished cell has `--after` a cell of the same bee (the bee is mid-chain) | `keep` |
+| The next cell has `--after` the finished cell | `compact` |
+| The next cell shares the spec directory (below `.hive/specs/`, or the spec file's directory elsewhere; specs directly in `.hive/specs/` share none) or the title topic (the single word before the first `:`, case-insensitive: `auth: add login`) of the finished cell | `compact` |
+| Otherwise (the next cell is unrelated) | `reset` |
+
+The keeper records the decision on the finished cell; `hive cell show` prints it as `gate: auto -> compact because next cell #N depends on it`, and the `gate_*` event names the same reason. A cell queued after the decision does not change it.
 
 <!-- BEGIN GENERATED context-gate-transitions: go test -run TestTransitionDocs -update -->
 ```mermaid

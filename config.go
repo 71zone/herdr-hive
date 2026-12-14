@@ -87,6 +87,10 @@ type Guards struct {
 	// DigestS is the window in seconds that merges keeper notices for the
 	// queen into one message (0 turns merging off).
 	DigestS *int `yaml:"digest_s,omitempty"`
+	// ContextDefault is the context policy after a cell when neither the cell
+	// (--context) nor the bee (bees.<bee>.context) sets one: keep, compact,
+	// reset or auto. "" leaves the decision to the queen.
+	ContextDefault string `yaml:"context_default,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -292,8 +296,9 @@ type BeeSpec struct {
 var (
 	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	harnesses = []string{"agy", "omp"}
-	// contextPolicies are the values of bees.<bee>.context and hive cell add --context.
-	contextPolicies = []string{"keep", "compact", "reset"}
+	// contextPolicies are the values of bees.<bee>.context, guards.context_default
+	// and hive cell add --context.
+	contextPolicies = []string{"keep", "compact", "reset", contextAuto}
 )
 
 // ompThinkingLevels are the values of omp --thinking (omp --help).
@@ -524,6 +529,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.DigestS != nil && *c.Guards.DigestS < 0 {
 		add("guards.digest_s: must be >= 0, got %d", *c.Guards.DigestS)
+	}
+	if c.Guards.ContextDefault != "" && !contains(contextPolicies, c.Guards.ContextDefault) {
+		add("guards.context_default: must be one of %v, got %q", contextPolicies, c.Guards.ContextDefault)
 	}
 	if c.Guards.AskRemindMin != nil && *c.Guards.AskRemindMin < 0 {
 		add("guards.ask_remind_min: must be >= 0, got %d", *c.Guards.AskRemindMin)

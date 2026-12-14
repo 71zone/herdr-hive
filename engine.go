@@ -469,7 +469,7 @@ func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 			return
 		}
 		if policy != "" {
-			w.ContextPolicy = policy
+			w.ContextPolicy, w.ContextGateCell = policy, t.ID
 			k.emit(&Cell{ID: t.ID, Bee: w.Bee}, "gate_pending", fmt.Sprintf("context gate pending after cell #%d; the keeper runs %s (context policy of %s) when the bee is idle", t.ID, policy, from))
 			return
 		}
@@ -479,8 +479,9 @@ func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
 }
 
 // contextPolicy is the context action the keeper applies itself after cell
-// t: the cell's --context, else bees.<bee>.context. "" leaves the decision to
-// the queen. from names where the policy comes from.
+// t: the cell's --context, else bees.<bee>.context, else
+// guards.context_default. "" leaves the decision to the queen. from names
+// where the policy comes from.
 func (k *tick) contextPolicy(w *Bee, t *Cell) (policy, from string) {
 	if t.Context != "" {
 		return t.Context, "cell #" + strconv.Itoa(t.ID)
@@ -489,14 +490,19 @@ func (k *tick) contextPolicy(w *Bee, t *Cell) (policy, from string) {
 		if spec, ok := k.cfg.Bees[w.Bee]; ok && spec.Context != "" {
 			return spec.Context, "bees." + w.Bee + ".context"
 		}
+		if k.cfg.Guards.ContextDefault != "" {
+			return k.cfg.Guards.ContextDefault, "guards.context_default"
+		}
 	}
 	return "", ""
 }
 
 // applyContextPolicy runs the bee's pending context policy once the bee is
 // idle: the same compact, reset or keep as the queen's command, with no
-// prompt to the queen. A gate a rogue_commit set (it has a note) still waits
-// for the queen. When the action fails the queen gets the usual prompt.
+// prompt to the queen. auto picks one of them now, from the bee's queue
+// (autoContext), and records why on the finished cell. A gate a rogue_commit
+// set (it has a note) still waits for the queen. When the action fails the
+// queen gets the usual prompt.
 func (k *tick) applyContextPolicy(w *Bee) {
 	if w.ContextGate != gatePending || w.ContextPolicy == "" || w.ContextGateNote != "" || beeBusy(k.st, w.Bee) {
 		return
@@ -504,7 +510,15 @@ func (k *tick) applyContextPolicy(w *Bee) {
 	if status, err := k.h.AgentStatus(w.Agent); err != nil || (status != "idle" && status != "done") {
 		return
 	}
-	mode := w.ContextPolicy
+	mode, why := w.ContextPolicy, "context policy"
+	if mode == contextAuto {
+		var reason string
+		mode, reason = autoContext(k.st, w.Bee, w.ContextGateCell)
+		if done := k.st.cell(w.ContextGateCell); done != nil {
+			done.Gate = "auto -> " + mode + " because " + reason
+		}
+		why = "context policy auto: " + reason
+	}
 	note, err := contextGateAct(k.h, k.cfg, k.st, w.Bee, mode)
 	if err != nil {
 		w.ContextPolicy, w.ContextGateNote = "", fmt.Sprintf("context policy %s failed: %v", mode, err)
@@ -512,7 +526,7 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		k.tellQueen("gate", fmt.Sprintf("[hive] context policy %s failed for bee %s (%v). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s", mode, w.Bee, err, w.Bee, w.Bee, w.Bee))
 		return
 	}
-	msg := mode + " " + w.Bee + " (context policy)"
+	msg := mode + " " + w.Bee + " (" + why + ")"
 	if note != "" {
 		msg += ": " + note
 	}

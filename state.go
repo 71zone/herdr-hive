@@ -30,7 +30,8 @@ type Bee struct {
 	ExhaustedNote   string            `json:"exhausted_note,omitempty"`
 	ContextGate     string            `json:"context_gate,omitempty"` // "" or gatePending after a cell finishes; set only by gateTransition
 	ContextGateNote string            `json:"context_gate_note,omitempty"`
-	ContextPolicy   string            `json:"context_policy,omitempty"` // keep|compact|reset the keeper applies itself to the pending gate; "" = the queen decides
+	ContextPolicy   string            `json:"context_policy,omitempty"`    // keep|compact|reset|auto the keeper applies itself to the pending gate; "" = the queen decides
+	ContextGateCell int               `json:"context_gate_cell,omitempty"` // the finished cell an auto policy decides from
 	IdleHEAD        string            `json:"idle_head,omitempty"`
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
@@ -151,6 +152,7 @@ type Cell struct {
 	ID                 int                          `json:"id"`
 	Title              string                       `json:"title"`
 	Spec               string                       `json:"spec,omitempty"`
+	SpecDir            string                       `json:"spec_dir,omitempty"` // topic of the --spec file: its directory (below .hive/specs/ when there); "" for no spec or one directly in .hive/specs/
 	Bee                string                       `json:"bee"`
 	After              []int                        `json:"after,omitempty"`
 	Status             string                       `json:"status"`                  // set only by transition
@@ -158,7 +160,8 @@ type Cell struct {
 	SubBases           map[string]string            `json:"sub_bases,omitempty"`     // same for each child repo; "" = no commit yet
 	Commit             string                       `json:"commit,omitempty"`        // the one commit the cell produced
 	Branch             string                       `json:"branch,omitempty"`        // the bee's comb branch when the cell finished
-	Context            string                       `json:"context,omitempty"`       // hive cell add --context: keep|compact|reset after the cell; overrides bees.<bee>.context
+	Context            string                       `json:"context,omitempty"`       // hive cell add --context: keep|compact|reset|auto after the cell; overrides bees.<bee>.context
+	Gate               string                       `json:"gate,omitempty"`          // how an auto context policy decided after the cell: "auto -> MODE because REASON"
 	NoCommit           bool                         `json:"no_commit,omitempty"`     // hive cell add --no-commit: done when the bee reports done
 	Report             string                       `json:"report,omitempty"`        // hive cell add --report: file the bee writes its report to
 	Parallel           bool                         `json:"parallel,omitempty"`      // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off

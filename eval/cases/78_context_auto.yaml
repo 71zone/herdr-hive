@@ -1,0 +1,49 @@
+name: context_auto
+description: guards.context_default auto compacts before a cell that depends on the finished one, keeps mid-chain, and resets when no cell is queued.
+tags: [context-gate, dispatch]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+  guards: {context_default: auto}
+cells:
+  - {id: 1, title: first cell, bee: dev}
+  - {id: 2, title: second cell, bee: dev, after: [1]}
+  - {id: 3, title: third cell, bee: dev, after: [2]}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: ca11111, dirty: false}
+  - tick: 4
+    status: {dev: idle}
+  - tick: 5
+    status: {dev: working}
+  - tick: 6
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: ca22222, dirty: false}
+  - tick: 7
+    status: {dev: idle}
+  - tick: 8
+    status: {dev: working}
+  - tick: 9
+    status: {dev: idle}
+    git:
+      dev: {commits: 1, head: ca33333, dirty: false}
+  - tick: 10
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: done, commit: ca11111}
+    2: {status: done, commit: ca22222}
+    3: {status: done, commit: ca33333}
+  context_gate: {dev: ""}
+  events: [dispatched, done, gate_pending, gate_compact, dispatched, done, gate_pending, gate_keep, dispatched, done, gate_pending, gate_reset]
+  prompts:
+    - bee: dev
+      contains: ["/compact", "/new"]
