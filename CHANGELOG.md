@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/71zone/herdr-hive/compare/v0.15.0...v0.16.0) (2026-12-14)
+
+
+### Features
+
+* add auto context gate with guards.context_default ([15b6d88](https://github.com/71zone/herdr-hive/commit/15b6d886a2156e25ab5579f5ad69fd0a7a6725af))
+* add hive doctor with safe --fix ([e93cc59](https://github.com/71zone/herdr-hive/commit/e93cc5938179b405e9ca78d06f2c13846d9f5182))
+* add hive queens and hive tell --queens ([b73277f](https://github.com/71zone/herdr-hive/commit/b73277f8a1566ac91bb7f2c5f8fd429846218256))
+* add hive release for release-please repos ([3a573ad](https://github.com/71zone/herdr-hive/commit/3a573adf9fc91e72297c483fa5c77412fc34ba3d))
+* add hive report markdown summary ([248f418](https://github.com/71zone/herdr-hive/commit/248f418e8f7e316c53d486d11871b96c451945fe))
+* add slow cell signal and per-bee daily budgets ([7df6ff5](https://github.com/71zone/herdr-hive/commit/7df6ff57716a0f043e9a8f7a5beafd52161a65ba))
+
 ## [0.15.0](https://github.com/71zone/herdr-hive/compare/v0.14.0...v0.15.0) (2026-12-14)
 
 
