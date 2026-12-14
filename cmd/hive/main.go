@@ -125,7 +125,7 @@ Cells:
   eval [--tag T] [--case NAME] [--list] [--json]
                          run the deterministic scenario eval suite against the keeper
   eval --capture BEE [--state S] [-n LINES]
-                         save a sanitized screen fixture under eval/screens/
+                         save a sanitized screen fixture under cmd/hive/eval/screens/
   eval grade --self-check [--case NAME] [--json]
                          grade fixture good.patch and bad.patch in temp repos
   eval real --bee-harness omp|agy [--model M] [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]

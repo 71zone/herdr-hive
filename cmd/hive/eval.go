@@ -1469,7 +1469,7 @@ func captureScreen(h Host, cfg *Config, st *State, selfPane, bee, state string, 
 	if sanitized != "" && !strings.HasSuffix(sanitized, "\n") {
 		sanitized += "\n"
 	}
-	rel := filepath.Join("eval", "screens", w.Harness, state+".txt")
+	rel := filepath.Join("cmd", "hive", "eval", "screens", w.Harness, state+".txt")
 	outPath := filepath.Join(cfg.Repo, rel)
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return "", err

@@ -1,14 +1,14 @@
 ---
 type: Component
-title: engine.go
+title: cmd/hive/engine.go
 description: The tick that moves every cell one step, and the rules that verify a cell.
 tags: [core, state-machine]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../engine.go
+resource: ../../../cmd/hive/engine.go
 sources:
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
 ---
 
 # Role

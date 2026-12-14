@@ -7,11 +7,11 @@ generated: { by: omp/claude-opus-5-5, at: 2026-12-14T00:00:00Z }
 status: stable
 sources:
   - id: report
-    resource: ../../../report.go
+    resource: ../../../cmd/hive/report.go
   - id: stats
-    resource: ../../../stats.go
+    resource: ../../../cmd/hive/stats.go
   - id: decide
-    resource: ../../../decide.go
+    resource: ../../../cmd/hive/decide.go
 ---
 
 # Definition

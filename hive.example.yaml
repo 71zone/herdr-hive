@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/cmd/hive/schema/hive.schema.json
 version: 1
 project: my-app
 repo: ~/Projects/my-app

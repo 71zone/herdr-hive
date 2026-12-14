@@ -1,25 +1,25 @@
 ---
 type: Component
-title: config.go
+title: cmd/hive/config.go
 description: Loads and validates hive.yaml; holds the default quota patterns and child repo discovery.
 tags: [config]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../config.go
+resource: ../../../cmd/hive/config.go
 sources:
   - id: config
-    resource: ../../../config.go
+    resource: ../../../cmd/hive/config.go
   - id: schema
-    resource: ../../../schema/hive.schema.json
+    resource: ../../../cmd/hive/schema/hive.schema.json
   - id: configedit
-    resource: ../../../configedit.go
+    resource: ../../../cmd/hive/configedit.go
   - id: configcmd
-    resource: ../../../configcmd.go
+    resource: ../../../cmd/hive/configcmd.go
 ---
 
 # Role
 
-`LoadConfig` decodes YAML with unknown fields rejected, applies defaults and validates. All errors are listed together. The field list is in [hive.yaml](../reference/hive-yaml.md). The JSON schema in `schema/hive.schema.json` must be kept in sync with the `Config` struct by hand.
+`LoadConfig` decodes YAML with unknown fields rejected, applies defaults and validates. All errors are listed together. The field list is in [hive.yaml](../reference/hive-yaml.md). The JSON schema in `cmd/hive/schema/hive.schema.json` must be kept in sync with the `Config` struct by hand.
 
 # Defaults
 
@@ -51,4 +51,4 @@ sources:
 
 # Writer
 
-`configedit.go` is the only code that writes hive.yaml (`hive adopt` for a new file, `hive bee add|rm|set` and `hive config set|unset|add|remove|answer` in `configcmd.go` for edits). `stageConfig` writes the new bytes to a temp file next to hive.yaml and runs `LoadConfig` on it; only a valid file is renamed over hive.yaml, so a failure leaves it byte-identical. `prepareConfigEdit` edits the `yaml.Node` tree and re-encodes it with the file's indent; `keepLayout` then maps the change back onto the original lines so comments, order and blank lines stay, and falls back to the re-encoded file when the original layout differs or the merge would mean anything else. `lookupKey` walks the embedded schema for dotted keys and suggests the closest key; `parseValue` types a command-line value by the schema.
+`cmd/hive/configedit.go` is the only code that writes hive.yaml (`hive adopt` for a new file, `hive bee add|rm|set` and `hive config set|unset|add|remove|answer` in `cmd/hive/configcmd.go` for edits). `stageConfig` writes the new bytes to a temp file next to hive.yaml and runs `LoadConfig` on it; only a valid file is renamed over hive.yaml, so a failure leaves it byte-identical. `prepareConfigEdit` edits the `yaml.Node` tree and re-encodes it with the file's indent; `keepLayout` then maps the change back onto the original lines so comments, order and blank lines stay, and falls back to the re-encoded file when the original layout differs or the merge would mean anything else. `lookupKey` walks the embedded schema for dotted keys and suggests the closest key; `parseValue` types a command-line value by the schema.

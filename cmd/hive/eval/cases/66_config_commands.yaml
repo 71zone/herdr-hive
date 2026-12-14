@@ -12,6 +12,7 @@ script:
     status: {dev: idle}
   - tick: 2
     config_cmds:
+      - config schema
       - bee add bk --harness omp --comb --dormant
       - bee set dev reserve=bk
       - bee rm old

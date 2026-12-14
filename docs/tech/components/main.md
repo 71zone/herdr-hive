@@ -1,21 +1,21 @@
 ---
 type: Component
-title: main.go
+title: cmd/hive/main.go
 description: Command table, flag handling and the keeper loop.
 tags: [cli]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../main.go
+resource: ../../../cmd/hive/main.go
 sources:
   - id: main
-    resource: ../../../main.go
+    resource: ../../../cmd/hive/main.go
   - id: doctor
-    resource: ../../../doctor.go
+    resource: ../../../cmd/hive/doctor.go
 ---
 
 # Role
 
-`main.go` maps each subcommand to a `cmdX` function. Commands are listed in [commands](../reference/commands.md). It also embeds `schema/hive.schema.json` (`hive config schema`) and `brief.md` (`hive brief`, and the text sent to a new [queen](../concepts/queen.md)).
+`cmd/hive/main.go` maps each subcommand to a `cmdX` function. Commands are listed in [commands](../reference/commands.md). It also embeds `cmd/hive/schema/hive.schema.json` (`hive config schema`) and `cmd/hive/brief.md` (`hive brief`, and the text sent to a new [queen](../concepts/queen.md)).
 
 # Shared flag handling
 
@@ -37,4 +37,4 @@ Bees get `HIVE_CONFIG` and `HIVE_STATE_DIR` in their environment ([spawn](spawn.
 
 # Doctor
 
-`doctor.go` runs `hive doctor`. It reuses the checks of the other commands (`LoadConfig` for `config check`, `modelDrift` and `combBehind` from `hive status`, `findCombs`/`combParts` from `comb list`, `guardWarnings` from `guard status`, `updateNotice`) and turns each problem into a finding with a severity and a fix command. The three safe fixes run through the same code as their commands: `ensureKeeper`, `installSkill` and `combGC` without `--force` under the project lock. `doctorEnv` carries the host, config loader, skill dirs and keeper starter, so tests run it on the fake host in temp dirs.
+`cmd/hive/doctor.go` runs `hive doctor`. It reuses the checks of the other commands (`LoadConfig` for `config check`, `modelDrift` and `combBehind` from `hive status`, `findCombs`/`combParts` from `comb list`, `guardWarnings` from `guard status`, `updateNotice`) and turns each problem into a finding with a severity and a fix command. The three safe fixes run through the same code as their commands: `ensureKeeper`, `installSkill` and `combGC` without `--force` under the project lock. `doctorEnv` carries the host, config loader, skill dirs and keeper starter, so tests run it on the fake host in temp dirs.

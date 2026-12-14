@@ -5,13 +5,13 @@ description: Every field of the project config file.
 tags: [config, reference]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../schema/hive.schema.json
+resource: ../../../cmd/hive/schema/hive.schema.json
 sources:
   - id: config
-    resource: ../../../config.go
+    resource: ../../../cmd/hive/config.go
 ---
 
-The file sits at the project repo root. hive finds it by walking up from the current directory. Validation rules are in [config](../components/config.md). Editors can use the schema: `# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json`.
+The file sits at the project repo root. hive finds it by walking up from the current directory. Validation rules are in [config](../components/config.md). Editors can use the schema: `# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/cmd/hive/schema/hive.schema.json`.
 
 Change it with commands, not by hand: `hive bee add|rm|set` for bees and `hive config set|unset|add|remove|answer` for every other key. They check keys against the schema, validate the result, print the diff, and write atomically; see [editing hive.yaml](commands.md#editing-hiveyaml). `hive config get KEY` prints a value or its default.
 

@@ -35,7 +35,7 @@ The queen runs the CLI; you chat with her.
 
 ## Development
 
-Build with `go build -o hive .`; run `scripts/check.sh` for offline checks. See the [release flow](docs/tech/reference/release.md).
+Build with `go build -o hive ./cmd/hive`; run `scripts/check.sh` for offline checks. See the [release flow](docs/tech/reference/release.md).
 
 Contributions are welcome. Please open an issue or pull request.
 

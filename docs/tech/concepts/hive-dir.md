@@ -7,11 +7,11 @@ generated: { by: omp/claude-opus-5-5, at: 2026-12-12T00:00:00Z }
 status: stable
 sources:
   - id: hivedir
-    resource: ../../../hivedir.go
+    resource: ../../../cmd/hive/hivedir.go
   - id: migrate
-    resource: ../../../migrate.go
+    resource: ../../../cmd/hive/migrate.go
   - id: spawn
-    resource: ../../../spawn.go
+    resource: ../../../cmd/hive/spawn.go
 ---
 
 # Definition

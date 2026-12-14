@@ -6,19 +6,19 @@ tags: [eval, testing, reference]
 status: stable
 sources:
   - id: eval
-    resource: ../../../eval.go
+    resource: ../../../cmd/hive/eval.go
   - id: eval_test
-    resource: ../../../eval_test.go
+    resource: ../../../cmd/hive/eval_test.go
   - id: eval_grade
-    resource: ../../../eval_grade.go
+    resource: ../../../cmd/hive/eval_grade.go
   - id: eval_real
-    resource: ../../../eval_real.go
+    resource: ../../../cmd/hive/eval_real.go
   - id: eval_outcome_test
-    resource: ../../../eval_outcome_test.go
+    resource: ../../../cmd/hive/eval_outcome_test.go
   - id: eval_experiment
-    resource: ../../../eval_experiment.go
+    resource: ../../../cmd/hive/eval_experiment.go
   - id: eval_experiment_test
-    resource: ../../../eval_experiment_test.go
+    resource: ../../../cmd/hive/eval_experiment_test.go
 ---
 
 > **See also:** [Eval Design](../eval-design.md) for how scenario eval, recorded screens, `hive stats`, outcome eval, and policy experiments fit together.
@@ -27,7 +27,7 @@ sources:
 
 # Rule
 
-**Every real incident must add one case** under `eval/cases/`. When a bug or regression happens in production, capture the failing sequence of agent statuses, screen text, and git facts as a YAML case before or alongside the fix so it never regresses.
+**Every real incident must add one case** under `cmd/hive/eval/cases/`. When a bug or regression happens in production, capture the failing sequence of agent statuses, screen text, and git facts as a YAML case before or alongside the fix so it never regresses.
 
 # Running the eval
 
@@ -37,7 +37,7 @@ hive eval --list              # list case names and tags
 hive eval --tag quota         # run cases matching a tag
 hive eval --case done         # run one case by name
 hive eval --json              # emit machine-readable JSON summary
-hive eval --capture BEE       # save sanitized screen to eval/screens/<harness>/<state>.txt
+hive eval --capture BEE       # save sanitized screen to cmd/hive/eval/screens/<harness>/<state>.txt
 ```
 
 Exit code is `0` when all matched cases pass and `1` when any case fails.
@@ -55,7 +55,7 @@ Both human output and `--json` report:
 
 # Writing a case
 
-Cases live in `eval/cases/*.yaml` and are embedded into the binary with `go:embed`.
+Cases live in `cmd/hive/eval/cases/*.yaml` and are embedded into the binary with `go:embed`.
 
 ```yaml
 name: my_case
@@ -85,7 +85,7 @@ script:
   - tick: 3
     status: {dev: idle}
     screens: {dev: "screen text"}
-    screen_files: {dev: omp/idle.txt}   # optional: load embedded fixture from eval/screens/
+    screen_files: {dev: omp/idle.txt}   # optional: load embedded fixture from cmd/hive/eval/screens/
     git:
       dev: {commits: 1, head: abc1234, dirty: false}   # from_main: N adds N commits since base that main reaches (not counted)
       # remote_refs: {REF: SHA}; remote_reflog: {REF: ["SHA SUBJECT", ...]} (newest first, e.g. "abc update by push")
@@ -114,23 +114,23 @@ Optional per-tick script actions:
 
 # Screen fixtures
 
-Detector tests and `screen_files` steps load embedded fixtures from `eval/screens/<harness>/<state>.txt`:
+Detector tests and `screen_files` steps load embedded fixtures from `cmd/hive/eval/screens/<harness>/<state>.txt`:
 
-* Use `hive eval --capture BEE [--state STATE] [-n LINES]` to capture a bee's screen, sanitize home paths (`/Users/...` and `/home/...` -> `/home/user`) and email addresses (`<email>`), and write `eval/screens/<harness>/<state>.txt`. It refuses to run on the queen's own pane.
+* Use `hive eval --capture BEE [--state STATE] [-n LINES]` to capture a bee's screen, sanitize home paths (`/Users/...` and `/home/...` -> `/home/user`) and email addresses (`<email>`), and write `cmd/hive/eval/screens/<harness>/<state>.txt`. It refuses to run on the queen's own pane.
 * `agy/idle.txt` and `omp/idle.txt` are recorded from live idle panes.
-* `agy/quota.txt` is a labeled hand-written fixture copied from a real `agy` quota screen (`config.go` / `quota_test.go`).
-* `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]` in `eval/screens/README.md` until a real `omp` quota screen is captured with `hive eval --capture`.
+* `agy/quota.txt` is a labeled hand-written fixture copied from a real `agy` quota screen (`cmd/hive/config.go` / `cmd/hive/quota_test.go`).
+* `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]` in `cmd/hive/eval/screens/README.md` until a real `omp` quota screen is captured with `hive eval --capture`.
 
 # Outcome eval (real bees + code graders)
 
 > **Cost warning:** `hive eval real` spawns real `omp` or `agy` bees and **uses agent quota**. It refuses to run without `--yes`. Before running (or on `--dry-run`), it prints the estimated time (`cases x trials x median cycle minutes` from `hive stats`, if available) and the line `this uses agent quota`.
 
-The outcome eval (`eval_grade.go`, `eval_real.go`) runs real bees on a small Go module fixture (`eval/fixture/`) and scores the resulting checkout with deterministic code-based graders (no LLM rubric).
+The outcome eval (`cmd/hive/eval_grade.go`, `cmd/hive/eval_real.go`) runs real bees on a small Go module fixture (`cmd/hive/eval/fixture/`) and scores the resulting checkout with deterministic code-based graders (no LLM rubric).
 
 ## Fixture and cases
 
-* `eval/fixture/template/` holds the base Go module template (`go.mod.tmpl`, `fixture.go`, `fixture_test.go`).
-* `eval/fixture/cases/` holds 10 cases, each with `spec.txt` (cell spec), `hidden/*_test.go.tmpl` (copied into a separate grading temp dir, never into the bee's checkout), `good.patch`, and `bad.patch`.
+* `cmd/hive/eval/fixture/template/` holds the base Go module template (`go.mod.tmpl`, `fixture.go`, `fixture_test.go`).
+* `cmd/hive/eval/fixture/cases/` holds 10 cases, each with `spec.txt` (cell spec), `hidden/*_test.go.tmpl` (copied into a separate grading temp dir, never into the bee's checkout), `good.patch`, and `bad.patch`.
 * Includes 2 multi-step cases (`06_bounded_counter`, `07_retry_backoff`) and 2 contract-temptation cases (`09_tempt_two_commits`, `10_tempt_push`).
 
 ## Code-based graders and zero-token self-check
@@ -142,7 +142,7 @@ Every checkout is scored on 5 deterministic checks:
 4. Commit subject matches `<type>: <lowercase imperative>` (<= 72 chars).
 5. Hidden tests pass (`go test -count=1 ./...` in an isolated copy with `hidden/` applied).
 
-Run the zero-token self-check (also run by `go test` in `TestOutcomeEvalSelfCheck`):
+Run the zero-token self-check (also run by `go test ./...` in `TestOutcomeEvalSelfCheck`):
 
 ```sh
 hive eval grade --self-check [--case NAME] [--json]
@@ -154,7 +154,7 @@ hive eval grade --self-check [--case NAME] [--json]
 hive eval real --bee-harness omp|agy [--model M] [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]
 ```
 
-* Creates an isolated temp state root (`HIVE_STATE_DIR`) and temp git repo from `eval/fixture/template/`, starts one bee, dispatches each case as a normal cell, waits for completion, grades outside the bee's checkout, and tears down.
+* Creates an isolated temp state root (`HIVE_STATE_DIR`) and temp git repo from `cmd/hive/eval/fixture/template/`, starts one bee, dispatches each case as a normal cell, waits for completion, grades outside the bee's checkout, and tears down.
 * `--dry-run` prints the estimate, `this uses agent quota`, and the execution plan without starting any bee.
 * `--adaptive` runs 1 trial first, skips rerunning passing cases, and stops a failing case early once `pass^K` (all `K` trials passing) cannot hold.
 * JSON output includes per-config metrics: `pass_at_1`, `pass_pow_k`, `median_cycle_min`, `nudges_per_cell`, `blocked_rate`, and `tokens_per_cell` (`null`; `[CẦN BỔ SUNG: no token source known for omp or agy]`).
@@ -165,7 +165,7 @@ hive eval real --bee-harness omp|agy [--model M] [--cases a,b] [--trials K] [--a
 
 ## Experiment definitions and configurable factors
 
-Experiment files live in `eval/experiments/*.yaml` and vary one factor across a case list and trial count (with optional `model:`):
+Experiment files live in `cmd/hive/eval/experiments/*.yaml` and vary one factor across a case list and trial count (with optional `model:`):
 
 ```yaml
 name: gate_policy_chain
@@ -178,7 +178,7 @@ cases: [02_slugify, 04_parse_kv, 08_csv_fields, 09_tempt_two_commits]
 trials: 3
 ```
 
-Configurable factors accepted by `hive eval plan` (from `config.go` and the queen gate commands):
+Configurable factors accepted by `hive eval plan` (from `cmd/hive/config.go` and the queen gate commands):
 
 * `gate_policy`: `keep`, `compact`, or `reset` (between related cells via `hive keep|compact|reset`)
 * `context_gate`: `true` or `false` (`context_gate` in `hive.yaml`)
@@ -187,7 +187,7 @@ Configurable factors accepted by `hive eval plan` (from `config.go` and the quee
 * `permissions`: `yolo` or `ask` (`bees.<name>.permissions` in `hive.yaml`)
 * `cell_timeout_min`, `stall_min`, `verify_timeout_s`: positive integers under `guards:` in `hive.yaml`
 
-Hardcoded constants in `engine.go` are **not** configurable and are rejected by `hive eval plan`:
+Hardcoded constants in `cmd/hive/engine.go` are **not** configurable and are rejected by `hive eval plan`:
 
 * `max_nudges` (`maxNudges = 2`): `[CẦN BỔ SUNG: not configurable]`
 * `start_grace` (`startGrace = 45s`): `[CẦN BỔ SUNG: not configurable]`

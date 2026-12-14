@@ -7,9 +7,9 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-08T00:00:00Z }
 status: stable
 sources:
   - id: spawn
-    resource: ../../../spawn.go
+    resource: ../../../cmd/hive/spawn.go
   - id: guard
-    resource: ../../../guard.go
+    resource: ../../../cmd/hive/guard.go
 ---
 
 # How it works
@@ -29,5 +29,5 @@ When `HIVE_PUSH_GUARD=1` is set, the pre-push guard prints `hive: git push is bl
 
 It stops accidents, not intent. An agent can unset the variables on purpose. The queen briefing also says "Never git push".
 
-[^spawn]: The `pushGuardEnv` function in `spawn.go`.
-[^guard]: The `cmdGuard` function in `guard.go`.
+[^spawn]: The `pushGuardEnv` function in `cmd/hive/spawn.go`.
+[^guard]: The `cmdGuard` function in `cmd/hive/guard.go`.

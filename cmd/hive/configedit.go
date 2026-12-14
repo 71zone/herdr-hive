@@ -101,7 +101,7 @@ func writeConfig(path string, raw *Config) error {
 	if err != nil {
 		return err
 	}
-	b = append([]byte("# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json\n"), b...)
+	b = append([]byte("# yaml-language-server: $schema=https://raw.githubusercontent.com/71zone/herdr-hive/main/cmd/hive/schema/hive.schema.json\n"), b...)
 	ch, err := stageConfig(path, nil, b, "not written")
 	if err != nil {
 		return err

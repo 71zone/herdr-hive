@@ -28,7 +28,7 @@ else
 	printf '%s\n' "$unformatted" | sed 's/^/     /'
 	fail=1
 fi
-gate "go vet" go vet ./...
+gate "go vet" go vet -p 2 ./...
 
 # The tests run the way the CI runner sees them: a fresh one-commit copy of the
 # files a commit would hold (no ignored or local state), an empty HOME, no git

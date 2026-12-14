@@ -415,7 +415,7 @@ func reachable(from, to string, n int) bool {
 }
 
 // TestTransitionDocs keeps the generated tables in docs/tech/ equal to the Go
-// tables. Run `go test -run TestTransitionDocs -update` after a change.
+// tables. Run `go test ./cmd/hive -run TestTransitionDocs -update` after a change.
 func TestTransitionDocs(t *testing.T) {
 	cellName := func(s string, mermaid bool) string {
 		switch {
@@ -443,15 +443,15 @@ func TestTransitionDocs(t *testing.T) {
 		path, id string
 		body     string
 	}{
-		{"docs/tech/concepts/cell.md", "cell-transitions", renderTransitions(cellTransitions, cellStatusOrder, cellName)},
-		{"docs/tech/concepts/bee.md", "context-gate-transitions", renderTransitions(gateTransitions, []string{"", gatePending}, gateName)},
+		{"../../docs/tech/concepts/cell.md", "cell-transitions", renderTransitions(cellTransitions, cellStatusOrder, cellName)},
+		{"../../docs/tech/concepts/bee.md", "context-gate-transitions", renderTransitions(gateTransitions, []string{"", gatePending}, gateName)},
 	}
 	for _, d := range docs {
 		b, err := os.ReadFile(d.path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		begin := "<!-- BEGIN GENERATED " + d.id + ": go test -run TestTransitionDocs -update -->\n"
+		begin := "<!-- BEGIN GENERATED " + d.id + ": go test ./cmd/hive -run TestTransitionDocs -update -->\n"
 		end := "<!-- END GENERATED " + d.id + " -->"
 		doc := string(b)
 		i, j := strings.Index(doc, begin), strings.Index(doc, end)
@@ -468,7 +468,7 @@ func TestTransitionDocs(t *testing.T) {
 			}
 			continue
 		}
-		t.Errorf("%s is out of date with the Go transition table: run go test -run TestTransitionDocs -update", d.path)
+		t.Errorf("%s is out of date with the Go transition table: run go test ./cmd/hive -run TestTransitionDocs -update", d.path)
 	}
 }
 

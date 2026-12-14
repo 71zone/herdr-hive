@@ -7,9 +7,9 @@ generated: { by: omp/claude-opus-5-5, at: 2026-12-14T00:00:00Z }
 status: stable
 sources:
   - id: schedule
-    resource: ../../../schedule.go
+    resource: ../../../cmd/hive/schedule.go
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
 ---
 
 # Definition

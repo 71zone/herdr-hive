@@ -85,6 +85,7 @@ Everything above also works from a terminal, if you like to see it directly:
 | `hive forage on` / `off` | Turns the autopilot on or off. |
 | `hive harvest` | What happened while you were away. |
 | `hive doctor` | Lists problems, each with the command that fixes it. |
+| `hive eval --capture BEE` | Saves a copy of the bee’s screen in `cmd/hive/eval/screens/` for testing. |
 
 `hive help` lists every command.
 

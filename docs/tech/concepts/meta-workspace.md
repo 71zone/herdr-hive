@@ -7,9 +7,9 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: config
-    resource: ../../../config.go
+    resource: ../../../cmd/hive/config.go
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
 ---
 
 # Problem

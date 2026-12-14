@@ -1,16 +1,16 @@
 ---
 type: Component
-title: host.go and herdr.go
+title: cmd/hive/host.go and cmd/hive/herdr.go
 description: The Host interface, its real implementation, and the Herdr CLI wrapper.
 tags: [integration, testing]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../host.go
+resource: ../../../cmd/hive/host.go
 sources:
   - id: host
-    resource: ../../../host.go
+    resource: ../../../cmd/hive/host.go
   - id: herdr
-    resource: ../../../herdr.go
+    resource: ../../../cmd/hive/herdr.go
 ---
 
 # Host

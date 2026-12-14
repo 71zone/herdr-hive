@@ -7,11 +7,11 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: engine
-    resource: ../../engine.go
+    resource: ../../cmd/hive/engine.go
   - id: spawn
-    resource: ../../spawn.go
+    resource: ../../cmd/hive/spawn.go
   - id: main
-    resource: ../../main.go
+    resource: ../../cmd/hive/main.go
 ---
 
 # What hive is

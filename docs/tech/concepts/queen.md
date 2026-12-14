@@ -7,11 +7,11 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: brief
-    resource: ../../../brief.md
+    resource: ../../../cmd/hive/brief.md
   - id: adopt
-    resource: ../../../adopt.go
+    resource: ../../../cmd/hive/adopt.go
   - id: watch
-    resource: ../../../queenwatch.go
+    resource: ../../../cmd/hive/queenwatch.go
 ---
 
 # Definition
@@ -20,7 +20,7 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 
 # How a queen starts
 
-- `hive up` spawns it first, then sends it the briefing from `brief.md` (also printed by `hive brief`).
+- `hive up` spawns it first, then sends it the briefing from `cmd/hive/brief.md` (also printed by `hive brief`).
 - `hive adopt` turns an already running session into the queen. It renames the Herdr agent to `<project>-queen`, records it with `Adopted: true` and starts the [keeper](keeper.md). `hive down` and `hive rm` never close an adopted tab. [^adopt]
 - A queen pane can outlive the project's state (for example a reused pane after the state was removed). Then every command that needs the state fails with `project "P" is not up`, and in that pane it says `run: hive adopt`, not `run: hive up`: `hive up` refuses to start a queen while the agent `<project>-queen` runs. Run `hive adopt` there, then `hive up`.
 
@@ -46,7 +46,7 @@ The queen delegates; when she does the work herself, the keeper reminds her. For
 - Only counters and bee names leave the keeper: no command, path or text from the transcript goes into a message, event or `hive doctor`.
 - A queen of another harness is not watched. A missing or unreadable transcript, or a line of unknown shape, turns the watch off without a message; `hive doctor` prints an `info queen_watch:` line with the state (on with the current streak, or off and why).
 
-[^watch]: The queen watch implementation in `queenwatch.go`.
+[^watch]: The queen watch implementation in `cmd/hive/queenwatch.go`.
 
 [^brief]: Queen briefing
 [^adopt]: hive adopt

@@ -7,9 +7,9 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: spawn
-    resource: ../../../spawn.go
+    resource: ../../../cmd/hive/spawn.go
   - id: comb
-    resource: ../../../comb.go
+    resource: ../../../cmd/hive/comb.go
 ---
 
 # Definition

@@ -1,17 +1,17 @@
 ---
 type: Component
-title: adopt.go, skill.go, update.go
+title: cmd/hive/adopt.go, cmd/hive/skill.go, cmd/hive/update.go
 description: Setup commands (adopt, bee add, skill) and the checksum-verified self-update.
 tags: [setup, release]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: adopt
-    resource: ../../../adopt.go
+    resource: ../../../cmd/hive/adopt.go
   - id: skill
-    resource: ../../../skill.go
+    resource: ../../../cmd/hive/skill.go
   - id: update
-    resource: ../../../update.go
+    resource: ../../../cmd/hive/update.go
 ---
 
 # adopt
@@ -24,7 +24,7 @@ sources:
 
 # skill
 
-`hive skill install [--to omp|claude|DIR]` writes `<dir>/herdr-hive/SKILL.md`. Targets: `omp` is `~/.omp/agent/skills`, `claude` is `~/.claude/skills`. `hive skill print` prints it. The skill text is embedded from `skills/herdr-hive/SKILL.md`.
+`hive skill install [--to omp|claude|DIR]` writes `<dir>/herdr-hive/SKILL.md`. Targets: `omp` is `~/.omp/agent/skills`, `claude` is `~/.claude/skills`. `hive skill print` prints it. The skill text is embedded from `cmd/hive/skills/herdr-hive/SKILL.md`.
 
 # update
 
@@ -35,4 +35,4 @@ sources:
 
 Other commands print a one-line notice when a newer version exists. It asks GitHub at most once per 24 hours with a 2 second timeout, and a failure counts as a check. `HIVE_NO_UPDATE_CHECK` turns it off. [^update]
 
-[^update]: The `updateNotice` function in `update.go`.
+[^update]: The `updateNotice` function in `cmd/hive/update.go`.

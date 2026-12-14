@@ -7,7 +7,7 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: main
-    resource: ../../../main.go
+    resource: ../../../cmd/hive/main.go
 ---
 
 Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](../components/main.md) for lookup order). Flags may come before, between or after arguments; everything after `--` is an argument, so a value may start with `-` (`hive config set bees.dev.args -- --tools,read`).
@@ -38,7 +38,7 @@ Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that comma
 
 # Editing hive.yaml
 
-`bee add|rm|set` and `config set|unset|add|remove|answer` share one writer. It checks each key against `schema/hive.schema.json` (an unknown key fails with the closest valid one, also across sections: `stall_min` names `guards.stall_min`), applies the change to the YAML tree, validates the whole result as hive loads it (`hive config check` rules) in a temp file next to hive.yaml, prints the change as a unified diff, and renames the temp file over hive.yaml. Any error, or a hand edit of hive.yaml in the meantime, leaves hive.yaml byte-identical. `--dry-run` prints the diff and writes nothing. A change that changes nothing prints `no change`. The writer holds the project lock, so two commands never interleave and the keeper reads either the old or the new file.
+`bee add|rm|set` and `config set|unset|add|remove|answer` share one writer. It checks each key against `cmd/hive/schema/hive.schema.json` (an unknown key fails with the closest valid one, also across sections: `stall_min` names `guards.stall_min`), applies the change to the YAML tree, validates the whole result as hive loads it (`hive config check` rules) in a temp file next to hive.yaml, prints the change as a unified diff, and renames the temp file over hive.yaml. Any error, or a hand edit of hive.yaml in the meantime, leaves hive.yaml byte-identical. `--dry-run` prints the diff and writes nothing. A change that changes nothing prints `no change`. The writer holds the project lock, so two commands never interleave and the keeper reads either the old or the new file.
 
 The writer keeps comments, key order, the file's indent, and blank lines. New keys go to the end of their section. When other lines of the file differ from yaml.v3's layout (block lists not indented under their key, flow maps split over lines), the whole file is rewritten in that layout: comments and order stay, blank lines go, and the diff shows it.
 
@@ -78,11 +78,11 @@ The writer keeps comments, key order, the file's indent, and blank lines. New ke
 | `cell list [--all] [--status S,S] [--since DUR] [-n N]` | List cells, with the filter and hidden-cells line of `status`. A todo cell whose `--after` target is cancelled carries the note `waiting on cancelled #N`; one held because a cell of another bee runs in the same working tree carries `waiting: tree shared with #N` until `#N` is no longer running. When a done cell has a branch (the bee's comb branch when it finished), a `BRANCH` column follows `COMMIT`; without one there is no column. `hive status` prints the same list. `cell show ID` prints a `finished:` time once the cell is done or cancelled. It prints `imported:` with the commits of `--after` cells of other bees the keeper cherry-picked into the comb at dispatch ([cell](../concepts/cell.md#commits-of---after-cells-of-other-bees)). |
 | `keeper [--every DUR]` | Run the loop in the foreground. `up` normally starts it. |
 | `eval [--tag T] [--case NAME] [--list] [--json]` | Run the deterministic scenario [eval](eval.md) against the keeper. |
-| `eval --capture BEE [--state S] [-n LINES]` | Save a sanitized screen fixture under `eval/screens/<harness>/<state>.txt` (refuses the queen's pane). |
-| `eval grade --self-check [--case NAME] [--json]` | Zero-token check of `eval/fixture/` cases (`good.patch` passes, `bad.patch` fails). |
-| `eval real --bee-harness omp\|agy [--model M] [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]` | Run real bees on `eval/fixture/` cases and grade outcomes (**uses agent quota**; requires `--yes`). |
+| `eval --capture BEE [--state S] [-n LINES]` | Save a sanitized screen fixture under `cmd/hive/eval/screens/<harness>/<state>.txt` (refuses the queen's pane). |
+| `eval grade --self-check [--case NAME] [--json]` | Zero-token check of `cmd/hive/eval/fixture/` cases (`good.patch` passes, `bad.patch` fails). |
+| `eval real --bee-harness omp\|agy [--model M] [--cases a,b] [--trials K] [--adaptive] [--yes] [--dry-run] [--out FILE]` | Run real bees on `cmd/hive/eval/fixture/` cases and grade outcomes (**uses agent quota**; requires `--yes`). |
 | `eval compare A.json B.json [--json]` | Paired per-case comparison of two `eval real` JSON reports with a fixed-seed 95% bootstrap CI. |
-| `eval plan EXPERIMENT [--json]` | Print the run matrix and quota cost estimate for an `eval/experiments/*.yaml` file without running bees. |
+| `eval plan EXPERIMENT [--json]` | Print the run matrix and quota cost estimate for a `cmd/hive/eval/experiments/*.yaml` file without running bees. |
 | `eval run EXPERIMENT [--yes] [--dry-run] [--out-dir DIR] [--trials K] [--values a,b] [--cases a,b] [--max-runs N]` | Run a `gate_policy` experiment chain on real bees and write per-value JSON reports (**uses agent quota**; requires `--yes`, capped by `--max-runs`, default 40). |
 
 # Schedules

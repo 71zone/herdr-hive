@@ -7,7 +7,7 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: decide
-    resource: ../../../decide.go
+    resource: ../../../cmd/hive/decide.go
 ---
 
 # Output sections
@@ -27,4 +27,4 @@ sources:
 
 Events come from `events.jsonl` ([files on disk](../reference/files-on-disk.md)); decisions and cells come from [state](../components/state.md).
 
-[^decide]: The `Harvest` function in `decide.go`.
+[^decide]: The `Harvest` function in `cmd/hive/decide.go`.

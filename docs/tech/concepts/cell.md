@@ -7,11 +7,11 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
   - id: state
-    resource: ../../../state.go
+    resource: ../../../cmd/hive/state.go
   - id: sharedtree
-    resource: ../../../sharedtree.go
+    resource: ../../../cmd/hive/sharedtree.go
 ---
 
 # Definition
@@ -20,9 +20,9 @@ A cell has an id, a title, an optional spec, a target bee and optional `after` d
 
 # Status
 
-Every status change goes through one table in `state.go` (`cellTransitions`). A change not in the table is refused and the cell keeps its status: a CLI command fails with `cell #N: illegal status transition "FROM" -> "TO"`, and the keeper writes an `illegal_transition` event instead. `done` and `cancelled` are final. A nudge does not change the status. The diagram and table below are generated from that table.
+Every status change goes through one table in `cmd/hive/state.go` (`cellTransitions`). A change not in the table is refused and the cell keeps its status: a CLI command fails with `cell #N: illegal status transition "FROM" -> "TO"`, and the keeper writes an `illegal_transition` event instead. `done` and `cancelled` are final. A nudge does not change the status. The diagram and table below are generated from that table.
 
-<!-- BEGIN GENERATED cell-transitions: go test -run TestTransitionDocs -update -->
+<!-- BEGIN GENERATED cell-transitions: go test ./cmd/hive -run TestTransitionDocs -update -->
 ```mermaid
 stateDiagram-v2
   [*] --> todo: hive cell add, the eval harness adds its cell

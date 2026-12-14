@@ -86,7 +86,7 @@ const (
 // cellTransitions is every allowed cell status change: from -> to -> what
 // causes it. From "" is a cell that is not in the state yet. done and
 // cancelled are final. docs/tech/concepts/cell.md is generated from this table
-// (go test -run TestTransitionDocs -update), so keep the causes short and
+// (go test ./cmd/hive -run TestTransitionDocs -update), so keep the causes short and
 // free of ";" (they are mermaid edge labels).
 var cellTransitions = map[string]map[string]string{
 	"": {

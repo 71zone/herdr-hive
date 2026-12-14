@@ -7,11 +7,11 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-14T00:00:00Z }
 status: stable
 sources:
   - id: config
-    resource: ../../../config.go
+    resource: ../../../cmd/hive/config.go
   - id: spawn
-    resource: ../../../spawn.go
+    resource: ../../../cmd/hive/spawn.go
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
 ---
 
 # Agent permissions and instructions

@@ -15,7 +15,7 @@ sources:
   - id: check
     resource: ../../../scripts/check.sh
   - id: releasecmd
-    resource: ../../../release.go
+    resource: ../../../cmd/hive/release.go
 ---
 
 # Flow
@@ -37,9 +37,9 @@ Commit subjects are `<type>: <lowercase imperative>`. `feat` makes a minor bump 
 
 # CI
 
-`ci.yml` runs on pull requests and on pushes to main. It checks the PR title and that `vendor/` matches `go.mod`, then runs `scripts/check.sh`: gofmt, `go vet`, `go test -race` and shellcheck. Run the same script locally before a commit. `golangci-lint` (config in `.golangci.yml`) is not vendored and CI installs nothing over the network, so the script runs it only where it is already installed. The gates and the build run offline: `GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`.
+`ci.yml` runs on pull requests and on pushes to main. It checks the PR title and that `vendor/` matches `go.mod`, then runs `scripts/check.sh`: gofmt, `go vet ./...`, `go test -race ./...` and shellcheck. Run the same script locally before a commit. `golangci-lint` (config in `.golangci.yml`) is not vendored and CI installs nothing over the network, so the script runs it only where it is already installed. The gates and the build run offline: `GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`.
 
-The script runs `go test` the way the runner sees the code, so a local pass means a CI pass: in a fresh one-commit copy of the files a commit would hold, with an empty `HOME`, no git config or identity (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`), no `HERDR_*` or `HIVE_*` variables, `TZ=UTC`, and a `PATH` with only the Go toolchain, git and the system directories (no herdr, omp or agy). The test binary also drops the host's `HERDR_*` and hive variables and uses its own git config (identity, `init.defaultBranch=main`), so a test that needs a herdr workspace sets it itself. A test that sees a cell end blocked prints the cell's block note.
+The script runs `go test ./...` the way the runner sees the code, so a local pass means a CI pass: in a fresh one-commit copy of the files a commit would hold, with an empty `HOME`, no git config or identity (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`), no `HERDR_*` or `HIVE_*` variables, `TZ=UTC`, and a `PATH` with only the Go toolchain, git and the system directories (no herdr, omp or agy). The test binary also drops the host's `HERDR_*` and hive variables and uses its own git config (identity, `init.defaultBranch=main`), so a test that needs a herdr workspace sets it itself. A test that sees a cell end blocked prints the cell's block note.
 
 # Assets
 

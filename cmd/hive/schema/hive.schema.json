@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/71zone/herdr-hive/main/schema/hive.schema.json",
+  "$id": "https://raw.githubusercontent.com/71zone/herdr-hive/main/cmd/hive/schema/hive.schema.json",
   "title": "hive.yaml",
   "description": "Configuration for one hive project: one repo, one queen, and named bees. Put this file at the repo root (or pass --config). Change it with hive bee add|rm|set and hive config set|unset|add|remove|answer, which validate the result before they write it.",
   "type": "object",

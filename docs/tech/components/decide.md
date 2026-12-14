@@ -1,14 +1,14 @@
 ---
 type: Component
-title: decide.go
+title: cmd/hive/decide.go
 description: Decision logging, the forage rule, answers, and the harvest renderer.
 tags: [decisions]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../decide.go
+resource: ../../../cmd/hive/decide.go
 sources:
   - id: decide
-    resource: ../../../decide.go
+    resource: ../../../cmd/hive/decide.go
 ---
 
 # Functions

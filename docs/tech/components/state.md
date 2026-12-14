@@ -5,10 +5,10 @@ description: "The per-project JSON state: bees, cells, decisions and the forage 
 tags: [state, data-model]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../state.go
+resource: ../../../cmd/hive/state.go
 sources:
   - id: state
-    resource: ../../../state.go
+    resource: ../../../cmd/hive/state.go
 ---
 
 # Storage
@@ -44,7 +44,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](../re
 
 # Cell record
 
-`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, gate, spec_dir, no_commit, report, parallel, require_fresh, shared_with, imported, note, from, nudges, saw_working, slow_warned, budget_override, created, dispatched, timeout_min, finished` (`finished`: when the cell became `done` or `cancelled`; `slow_warned`: the queen heard the cell runs past `guards.slow_factor` times its bee's median; `budget_override`: `hive cell resume` on a cell held by its bee's budget, so it starts anyway; `gate`: how an `auto` context policy decided after the cell, `auto -> MODE because REASON`; `spec_dir`: the directory of the `--spec` file, below `.hive/specs/` when it is there, `""` for a spec directly in `.hive/specs/`; `parallel`: added with `--parallel`; `require_fresh`: added with `--require-fresh`, blocked instead of starting on a comb behind main that cannot sync; `shared_with`: cells that ran in the same working tree at the same time, which turns the cell's commit-count and scope checks off; `imported`: commits of `--after` cells of other bees cherry-picked into the comb at dispatch, as `#<dep> <repo>:<sha> as <new sha>`). Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](../concepts/cell.md) (`cellTransitions` in `state.go`).
+`id, title, spec, bee, after, status, base, sub_bases, commit, branch, context, gate, spec_dir, no_commit, report, parallel, require_fresh, shared_with, imported, note, from, nudges, saw_working, slow_warned, budget_override, created, dispatched, timeout_min, finished` (`finished`: when the cell became `done` or `cancelled`; `slow_warned`: the queen heard the cell runs past `guards.slow_factor` times its bee's median; `budget_override`: `hive cell resume` on a cell held by its bee's budget, so it starts anyway; `gate`: how an `auto` context policy decided after the cell, `auto -> MODE because REASON`; `spec_dir`: the directory of the `--spec` file, below `.hive/specs/` when it is there, `""` for a spec directly in `.hive/specs/`; `parallel`: added with `--parallel`; `require_fresh`: added with `--require-fresh`, blocked instead of starting on a comb behind main that cannot sync; `shared_with`: cells that ran in the same working tree at the same time, which turns the cell's commit-count and scope checks off; `imported`: commits of `--after` cells of other bees cherry-picked into the comb at dispatch, as `#<dep> <repo>:<sha> as <new sha>`). Status is `todo`, `running`, `done`, `blocked` or `cancelled`; it changes only along the edges listed in [cell](../concepts/cell.md) (`cellTransitions` in `cmd/hive/state.go`).
 
 # Decision record
 

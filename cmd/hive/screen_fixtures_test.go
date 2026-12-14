@@ -95,7 +95,7 @@ func TestCaptureScreenWritesSanitizedFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("captureScreen: %v", err)
 	}
-	wantPath := filepath.Join(repo, "eval", "screens", "omp", "idle.txt")
+	wantPath := filepath.Join(repo, "cmd", "hive", "eval", "screens", "omp", "idle.txt")
 	if outPath != wantPath {
 		t.Fatalf("outPath = %q, want %q", outPath, wantPath)
 	}

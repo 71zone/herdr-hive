@@ -1,16 +1,16 @@
 ---
 type: Component
-title: spawn.go
+title: cmd/hive/spawn.go
 description: Starts bees in Herdr tabs, creates and removes combs, injects the push guard, trusts folders for agy.
 tags: [core, git]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
-resource: ../../../spawn.go
+resource: ../../../cmd/hive/spawn.go
 sources:
   - id: spawn
-    resource: ../../../spawn.go
+    resource: ../../../cmd/hive/spawn.go
   - id: runmodel
-    resource: ../../../runmodel.go
+    resource: ../../../cmd/hive/runmodel.go
 ---
 
 # `SpawnFrom` steps
@@ -19,7 +19,7 @@ sources:
 2. Pick the Herdr workspace: `workspace:` in config, else `$HERDR_WORKSPACE_ID`, else an error.
 3. Choose the working directory:
    - reuse the old [comb](../concepts/comb.md) when it still exists;
-   - with no base ref, reuse the newest kept comb of this bee that no bee records (after `hive rm BEE`), when it is clean and has a worktree on the comb branch for every child and external repo with a commit (`reusableComb` in `comb.go`); it prints which comb, or why a comb was passed over;
+   - with no base ref, reuse the newest kept comb of this bee that no bee records (after `hive rm BEE`), when it is clean and has a worktree on the comb branch for every child and external repo with a commit (`reusableComb` in `cmd/hive/comb.go`); it prints which comb, or why a comb was passed over;
    - create a new one when `comb: true`, then run `combs.setup` once in each of its repo dirs (`runCombSetup`, [comb setup](../concepts/comb.md#setup)); a failing command removes the new comb and fails the spawn;
    - otherwise use `repo` and read the child and external repos with `WorkRepos`.
 4. For `agy`, add the folder (and its realpath) to `trustedWorkspaces` in agy's settings. agy trusts exact folders only. The settings path is `$AGY_SETTINGS` or `~/.gemini/antigravity-cli/settings.json`.
@@ -32,5 +32,5 @@ sources:
 - `agentArgs`: harness flags from the bee spec ([bee](../concepts/bee.md)).
 - `agyTrust`: atomic write of agy settings; unknown keys are kept, key order is not.
 - `removeComb`: children first, then the main worktree.
-- `modelDrift`: the model a bee runs against hive.yaml; `runningModel` (`runmodel.go`) reads it from the omp session transcript, else the launch record is used ([running model](../concepts/bee.md#running-model)).
-- `restartBee`: closes a bee's tab and starts its harness again with the hive.yaml args, keeping comb, branch and cells; `syncBee` (`runmodel.go`) does it for an idle bee on another model (`hive reset`, `hive bee sync`, `hive doctor --fix`).
+- `modelDrift`: the model a bee runs against hive.yaml; `runningModel` (`cmd/hive/runmodel.go`) reads it from the omp session transcript, else the launch record is used ([running model](../concepts/bee.md#running-model)).
+- `restartBee`: closes a bee's tab and starts its harness again with the hive.yaml args, keeping comb, branch and cells; `syncBee` (`cmd/hive/runmodel.go`) does it for an idle bee on another model (`hive reset`, `hive bee sync`, `hive doctor --fix`).

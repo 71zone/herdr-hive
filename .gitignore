@@ -6,6 +6,4 @@
 /docs/.vitepress/cache/
 /docs/.vitepress/dist/
 
-# local-only slides generator
-/deck/gslides.mjs
-/deck/gslides-url.txt
+/deck/

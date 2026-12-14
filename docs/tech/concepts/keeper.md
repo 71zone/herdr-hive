@@ -7,7 +7,7 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: main
-    resource: ../../../main.go
+    resource: ../../../cmd/hive/main.go
 ---
 
 # Definition

@@ -7,9 +7,9 @@ generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
 sources:
   - id: engine
-    resource: ../../../engine.go
+    resource: ../../../cmd/hive/engine.go
   - id: config
-    resource: ../../../config.go
+    resource: ../../../cmd/hive/config.go
 ---
 
 # Terms
@@ -27,7 +27,7 @@ While a cell runs and the bee is not `working`, the keeper reads the last 15 lin
 | agy | `quota (reached\|exceeded)` |
 | omp | `usage limit`, `quota (reached\|exceeded\|will reset)`, `exceeded your current quota`, `insufficient[_ ]quota`, `exhausted your capacity`, `out of credits`, `spending[- ]limit` |
 
-Add patterns per harness with the `quota:` map in [hive.yaml](../reference/hive-yaml.md). Plain "rate limit" is excluded on purpose: it is transient and omp retries it. The omp patterns are not yet verified against a real omp screen (`eval/screens/omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`; use `hive eval --capture BEE --state quota` when a real omp quota screen appears).
+Add patterns per harness with the `quota:` map in [hive.yaml](../reference/hive-yaml.md). Plain "rate limit" is excluded on purpose: it is transient and omp retries it. The omp patterns are not yet verified against a real omp screen (`cmd/hive/eval/screens/omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`; use `hive eval --capture BEE --state quota` when a real omp quota screen appears).
 
 # The swarm
 
