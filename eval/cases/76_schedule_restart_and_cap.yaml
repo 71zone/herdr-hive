@@ -1,0 +1,27 @@
+name: schedule_restart_and_cap
+description: guards.schedule_max_per_hour drops fires beyond the cap with one schedule_capped event; after a keeper restart a missed one-shot fires once and a missed repeat is skipped, not backfilled.
+tags: [schedule, queen, state, recovery]
+must_not_trigger: [quota, nudge]
+config:
+  guards: {schedule_max_per_hour: 2}
+cells:
+  - {id: 1, title: earlier work, bee: dev, status: done}
+script:
+  - tick: 1
+    schedule_cmds: ["every 1m --tell queen ping", "at +5m --tell queen standup"]
+  - tick: 2
+    advance: 1m
+  - tick: 3
+    advance: 1m
+  - tick: 4
+    advance: 1m
+  - tick: 5
+    advance: 10m
+    restart_keeper: true
+  - tick: 6
+    advance: 1m
+expect:
+  events: [schedule_sent, schedule_sent, schedule_capped, schedule_missed, schedule_sent]
+  prompts:
+    - bee: queen
+      exact: ["[hive] schedule #1: ping", "[hive] schedule #1: ping", "[hive] schedule #2: standup"]

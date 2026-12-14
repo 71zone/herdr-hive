@@ -116,6 +116,24 @@ The queen and every bee share one directory, `.hive/` at the project root (the w
 
 A project that used the older `.orca/` convention runs `hive migrate orca` (`--dry-run` first): it moves the files into `.hive/` without replacing any file and keeps their modification times, leaves `.orca/MOVED.md`, and lists the `AGENTS.md`, `CLAUDE.md` and skill files that still mention `.orca`. After that the keeper reminds a bee that writes into `.orca/` to use `.hive/` instead (`guards.legacy_dir`). The mapping is in [docs/concepts/hive-dir.md](docs/concepts/hive-dir.md).
 
+## Schedules
+
+The keeper can send a message or add a cell on a timer, so no session has to poll:
+
+```sh
+hive every 10m --when 'gh run list --limit 1 --json conclusion -q .[0].conclusion' --tell queen "CI result changed"
+hive at +2h --tell queen "check the release PR"
+hive at --cron "0 9 * * 1-5" --cell "triage new issues" --to dev --spec triage
+hive schedule list            # rm ID | pause ID | resume ID
+```
+
+- `--when CMD` runs `sh -c CMD` at each fire. The job sends only when CMD exits 0 and, when CMD prints output, only when that output differs from the last one sent (the output is appended). Otherwise it stays silent and costs no tokens.
+- A message waits until its target is idle (the queen: also no other keeper prompt in that pass; a bee: also no running cell) and merges with the job's later fires while it waits.
+- Repeats run at most once a minute. Each job sends at most `guards.schedule_max_per_hour` messages or cells per hour (default 6).
+- Jobs live in the keeper state and survive a restart: a one-shot job missed while the keeper was down fires once when it starts; missed repeats are skipped, not backfilled. `--cron` uses local time and numeric fields only.
+
+Details: [docs/concepts/schedule.md](docs/concepts/schedule.md).
+
 ## Meta-workspaces (child repos that the parent ignores)
 
 If `repo` is a workspace that only holds child git repos and lists them in `.gitignore`, a plain git worktree would not contain them. Set `repos` in `hive.yaml`:

@@ -120,6 +120,24 @@ Cells:
   eval run EXPERIMENT [--yes] [--dry-run] [--out-dir DIR] [--trials K] [--values a,b] [--cases a,b] [--max-runs N]
                          run a gate_policy experiment chain on real bees (uses agent quota)
 
+Schedules (the keeper runs them; jobs live in state and survive a keeper restart):
+  every DUR [--when CMD] (--tell queen|BEE TEXT | --cell TITLE --to BEE [--spec FILE|NAME])
+                         repeat every DUR (minimum 1m), first after DUR; a repeat more than 2 min late (keeper
+                         down) skips to its next time, never backfills. --when CMD: sh -c CMD runs at each fire (in
+                         this directory); it sends only on exit 0 and, when CMD prints output, only when the output
+                         differs from the last sent (it is appended to the message); otherwise nothing is sent.
+                         --tell: the message is held until the target is idle (a bee: also no running cell) and
+                         merged with its other held fires; --cell: add that cell instead (not while the last cell
+                         it added is still open). guards.schedule_max_per_hour (default 6) caps each job.
+                         Prefer this to polling in a session: a silent check costs no tokens
+  at (WHEN | --cron "m h dom mon dow") [--when CMD] (--tell queen|BEE TEXT | --cell TITLE --to BEE [--spec FILE|NAME])
+                         WHEN: +DUR or an RFC 3339 time; fires once, also when the keeper was down at that time
+                         (once on start). --cron: repeat at the cron times in local time (*, N, N-M, */S, N-M/S,
+                         lists; no names), like every for missed times
+  schedule list [--json] every job: schedule, next time, target, state (waiting, checking, held, paused)
+  schedule rm ID         remove a job
+  schedule pause ID      stop a job and drop its held message; schedule resume ID starts it again
+
 Shared dir (.hive/ at the project root; $HIVE_DIR in every bee tab):
   log add TEXT           append "- <UTC time> <bee or queen>: TEXT" to .hive/log.md
   signal send TEXT       write .hive/signals/<UTC time>-<bee>.md; the keeper tells the queen in one line
@@ -237,6 +255,12 @@ func main() {
 		fmt.Print(briefText)
 	case "keeper":
 		err = cmdRun(args)
+	case "every":
+		err = cmdEvery(args)
+	case "at":
+		err = cmdAt(args)
+	case "schedule":
+		err = cmdSchedule(args)
 	case "eval":
 		err = cmdEval(args)
 	case "config":

@@ -248,6 +248,9 @@ type State struct {
 	// than that are never announced. SignalsSeen are the files it has read.
 	SignalsPrimed time.Time       `json:"signals_primed,omitempty"`
 	SignalsSeen   map[string]bool `json:"signals_seen,omitempty"`
+	// Jobs are the scheduled messages and cells of hive every and hive at.
+	Jobs      []*Job `json:"jobs,omitempty"`
+	NextJobID int    `json:"next_job_id,omitempty"`
 }
 
 func stateRoot() string {

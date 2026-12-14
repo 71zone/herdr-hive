@@ -182,6 +182,12 @@
           "type": "boolean",
           "description": "Reject bee writes into .orca/ with a reminder to use .hive/ ($HIVE_DIR). Unset: on only once `hive migrate orca` ran (.orca/MOVED.md exists). false turns it off; true turns it on before a migration."
         },
+        "schedule_max_per_hour": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 6,
+          "description": "Most messages (or cells) one `hive every` / `hive at` job sends in any hour; fires beyond it are dropped with one schedule_capped event per hour."
+        },
         "auto_answers": {
           "type": "array",
           "description": "Ordered rules that auto-answer routine bee prompts (for example quota-reserve fallback) before notifying the queen. hive does not remember queen answers: hive reset clears a bee's context, so a question the queen answered by hand comes back. Write the answer as a rule to have it given every time.",

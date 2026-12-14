@@ -82,6 +82,20 @@ The writer keeps comments, key order, the file's indent, and blank lines. New ke
 | `eval plan EXPERIMENT [--json]` | Print the run matrix and quota cost estimate for an `eval/experiments/*.yaml` file without running bees. |
 | `eval run EXPERIMENT [--yes] [--dry-run] [--out-dir DIR] [--trials K] [--values a,b] [--cases a,b] [--max-runs N]` | Run a `gate_policy` experiment chain on real bees and write per-value JSON reports (**uses agent quota**; requires `--yes`, capped by `--max-runs`, default 40). |
 
+# Schedules
+
+See [schedule](/concepts/schedule.md). The keeper runs the jobs; they live in `state.json` and survive a keeper restart.
+
+| Command | Effect |
+|---|---|
+| `every DUR [--when CMD] (--tell queen\|BEE TEXT \| --cell TITLE --to BEE [--spec FILE\|NAME])` | Repeat every DUR (minimum `1m`; `30s` is refused), the first time DUR from now. Prints `schedule #ID added: every DUR, ...; next <UTC time>`. |
+| `at (WHEN \| --cron "m h dom mon dow") [--when CMD] (--tell ... \| --cell ...)` | WHEN: `+DUR` or an RFC 3339 time in the future; fires once. `--cron`: repeat at the matching minutes in local time (`*`, `N`, `N-M`, `*/S`, `N-M/S`, lists; no names). |
+| `schedule list [--json]` | Every job: id, schedule, next time, target, state (`waiting`, `checking`, `held`, `paused`, messages sent in the last hour, last error), and the message or cell. |
+| `schedule rm ID` | Remove a job. |
+| `schedule pause ID` / `schedule resume ID` | Stop a job and drop its held message / start it again from its next time. |
+
+`--when CMD` runs `sh -c CMD` at each fire in the current directory; the job sends only on exit 0 and, when CMD prints output, only when that output differs from the last one sent. `--tell` messages wait until the target is idle and merge while they wait; `guards.schedule_max_per_hour` (default 6) caps each job. A missed one-shot fires once when the keeper starts; a missed repeat skips to its next time.
+
 # Shared dir
 
 See [hive dir](/concepts/hive-dir.md). Both commands find `.hive/` from hive.yaml, else `$HIVE_DIR`, and name the writer by `$HIVE_BEE` (`queen` when unset).

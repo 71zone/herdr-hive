@@ -25,6 +25,6 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 
 # What it does each pass
 
-See [engine](/components/engine.md): dispatch, verify, nudge, block and [swarm](/concepts/swarm.md).
+See [engine](/components/engine.md): dispatch, verify, nudge, block and [swarm](/concepts/swarm.md). Each pass also fires due [schedule](/concepts/schedule.md) jobs (before the cells, so a cell a job adds starts in the same pass) and delivers held scheduled messages (after the cells).
 
 [^main]: cmdRun and ensureKeeper

@@ -14,6 +14,7 @@ Commands:
 - `hive harvest` summarizes what happened while the human was away.
 - `hive guard status` / `hive guard install` checks or installs the push guard when a repo or comb uses lefthook; run `hive guard status` before `hive up` and tell the human if you install `lefthook-local.yml`.
 - Shared dir: `.hive/` at the project root (`$HIVE_DIR` in every bee tab; every comb links to it). `hive log add "text"` appends a UTC-stamped line to `.hive/log.md`. A bee's `hive signal send` reaches you as `[hive] signal: <file>: <first line> (<path>)`; read the file. Other shared files go to `.hive/out/`.
+- Waiting for CI, a PR or a time? Do not poll in this chat. `hive every 5m --when 'CMD' --tell queen "TEXT"` tells you only when CMD exits 0 with changed output; `hive at +30m --tell queen "TEXT"` once; `--cell TITLE --to BEE` instead of `--tell` adds a cell. `hive schedule list|rm ID` manages them; `[hive] schedule #ID: ...` messages come from these jobs.
 
 Rules for cells:
 - One cell = one small, reversible change that ends in one commit. Split bigger work. In a workspace with child repos (`repos:` in hive.yaml), a cell ends in one commit in each repo it touches.

@@ -46,5 +46,10 @@ Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.su
 | `cancelled_commit` | a comb bee committed after its running cell was cancelled while it was `working` (instead of `rogue_commit`; no context gate) | yes |
 | `comb_synced` | before a cell starts, a repo of the bee's clean comb with nothing unmerged was moved onto its main branch (as `hive comb sync`) | no |
 | `comb_behind` | before a cell starts, a repo of the bee's comb is behind its main branch and cannot sync (`<repo>: comb N commits behind main; sync blocked: <repo>: <why>`); sent once per bee and state, not at every cell. A `--require-fresh` cell is blocked instead | yes |
+| `schedule_sent` | held [schedule](/concepts/schedule.md) messages went out to an idle target (one prompt per target) | the message itself |
+| `schedule_cell` | a `--cell` job added its cell | no |
+| `schedule_capped` | a job reached `guards.schedule_max_per_hour`; further fires are dropped (once per hour) | no |
+| `schedule_missed` | a repeat was more than 2 minutes late (keeper down) and skipped to its next time | no |
+| `schedule_error` | a `--when` command could not start, or a `--cell` job could not add its cell | no |
 
 Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads them.

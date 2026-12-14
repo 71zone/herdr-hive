@@ -1,0 +1,35 @@
+name: schedule_when_idle_hold
+description: hive every --when sends only on exit 0 with new output, holds the message while the queen works, and delivers it once she is idle; the same output or a failing check sends nothing.
+tags: [schedule, queen]
+must_not_trigger: [quota, nudge]
+cells:
+  - {id: 1, title: earlier work, bee: dev, status: done}
+script:
+  - tick: 1
+    schedule_cmds: ["every 1m --when check-ci --tell queen ci status changed"]
+    verify:
+      check-ci: {output: "red"}
+  - tick: 2
+    advance: 1m
+    status: {queen: working}
+  - tick: 3
+  - tick: 4
+    status: {queen: idle}
+  - tick: 5
+    advance: 1m
+  - tick: 6
+  - tick: 7
+    advance: 1m
+    verify:
+      check-ci: {exit_code: 1, output: "green"}
+  - tick: 8
+  - tick: 9
+    advance: 1m
+    verify:
+      check-ci: {output: "green"}
+  - tick: 10
+expect:
+  events: [schedule_sent, schedule_sent]
+  prompts:
+    - bee: queen
+      exact: ["[hive] schedule #1: ci status changed\nred", "[hive] schedule #1: ci status changed\ngreen"]

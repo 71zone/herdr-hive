@@ -93,7 +93,8 @@ type EvalStep struct {
 	ReadErrors    map[string][]string   `yaml:"read_errors,omitempty"`
 	Git           map[string]EvalGit    `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig           `yaml:"config_edit,omitempty"`
-	ConfigCmds    []string              `yaml:"config_cmds,omitempty"` // `bee ...` or `config ...` hive commands, split on spaces, run against hive.yaml before the tick
+	ConfigCmds    []string              `yaml:"config_cmds,omitempty"`   // `bee ...` or `config ...` hive commands, split on spaces, run against hive.yaml before the tick
+	ScheduleCmds  []string              `yaml:"schedule_cmds,omitempty"` // `every ...`, `at ...` or `schedule ...` hive commands, split on spaces, run at the tick's time before the pass
 	ContextGate   []EvalGateAction      `yaml:"context_gate,omitempty"`
 	Answer        []EvalAnswerAction    `yaml:"answer,omitempty"`
 	RestartKeeper bool                  `yaml:"restart_keeper,omitempty"`
@@ -560,6 +561,11 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 				return fail("tick %d: config_cmds %q: %v", tickNum, line, err)
 			}
 		}
+		for _, line := range step.ScheduleCmds {
+			if err := runEvalScheduleCmd(h, cfgPath, line, now); err != nil {
+				return fail("tick %d: schedule_cmds %q: %v", tickNum, line, err)
+			}
+		}
 
 		if step.RestartKeeper {
 			reloadedCfg, err := LoadConfig(cfgPath)
@@ -983,6 +989,23 @@ func runEvalConfigCmd(h Host, cfgPath, line string) error {
 		return x.config(rest)
 	}
 	return fmt.Errorf("config_cmds runs bee and config commands, not %q", args[0])
+}
+
+// runEvalScheduleCmd runs one hive every|at|schedule command at now.
+func runEvalScheduleCmd(h Host, cfgPath, line string, now time.Time) error {
+	args := strings.Fields(line)
+	if len(args) == 0 {
+		return fmt.Errorf("empty command")
+	}
+	x := cio{h: h, out: io.Discard, err: io.Discard}
+	rest := append(args[1:], "-c", cfgPath)
+	switch args[0] {
+	case jobEvery, jobAt:
+		return x.scheduleAdd(args[0], rest, now)
+	case "schedule":
+		return x.schedule(rest, now)
+	}
+	return fmt.Errorf("schedule_cmds runs every, at and schedule commands, not %q", args[0])
 }
 
 func writeEvalConfig(path, repoDir, combsRoot string, ec EvalConfig) error {

@@ -20,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -85,6 +85,7 @@ type tick struct {
 	now        time.Time
 	evs        []Event
 	queenIssue string
+	toldQueen  bool              // the queen got a prompt in this pass; scheduled messages wait for the next
 	trees      map[string]string // bee -> its working tree (treeOf), read once per tick
 }
 
@@ -101,6 +102,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k.checkQueen()
 	k.checkSharedTree()
 	k.checkSignals()
+	k.checkSchedules()
 	k.checkCancelLock()
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
@@ -116,6 +118,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 		}
 		k.flushPushUnclear(t) // after the cell's own done or blocked notice
 	}
+	k.deliverSchedules()
 	return k.evs, k.queenIssue
 }
 
@@ -137,6 +140,7 @@ func (k *tick) checkQueen() {
 				k.queenIssue = fmt.Sprintf("queen %s unreachable (%v); notices queued", q.Agent, err)
 				break
 			}
+			k.toldQueen = true
 		}
 		k.st.QueenQueue = remaining
 	}
@@ -156,7 +160,9 @@ func (k *tick) tellQueen(msg string) {
 	if err := k.h.AgentPrompt(q.Agent, msg); err != nil {
 		k.st.QueenQueue = append(k.st.QueenQueue, msg)
 		k.queenIssue = fmt.Sprintf("queen %s unreachable (%v); notices queued", q.Agent, err)
+		return
 	}
+	k.toldQueen = true
 }
 
 func (k *tick) emit(t *Cell, typ, msg string) {

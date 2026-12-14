@@ -40,6 +40,7 @@ const (
 	defaultAskAfterS            = 10
 	defaultAskRemindMin         = 10
 	defaultAutoAnswerMaxPerCell = 2
+	defaultScheduleMaxPerHour   = 6
 )
 
 type AutoAnswerRule struct {
@@ -78,6 +79,9 @@ type Guards struct {
 	AutoAnswers    []AutoAnswerRule    `yaml:"auto_answers,omitempty"`
 	SharedTree     *bool               `yaml:"shared_tree,omitempty"`
 	LegacyDir      *bool               `yaml:"legacy_dir,omitempty"`
+	// ScheduleMaxPerHour caps the messages (or cells) one hive every/at job
+	// sends in any hour.
+	ScheduleMaxPerHour *int `yaml:"schedule_max_per_hour,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -140,6 +144,15 @@ func (c *Config) SharedTreeEnabled() bool {
 		return *c.Guards.SharedTree
 	}
 	return true
+}
+
+// ScheduleMaxPerHour is the per-job cap on scheduled messages and cells in
+// any hour.
+func (c *Config) ScheduleMaxPerHour() int {
+	if c != nil && c.Guards.ScheduleMaxPerHour != nil {
+		return *c.Guards.ScheduleMaxPerHour
+	}
+	return defaultScheduleMaxPerHour
 }
 
 // LegacyDirGuard reports whether the keeper rejects bee writes into .orca/:
@@ -451,6 +464,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.VerifyTimeoutS != nil && *c.Guards.VerifyTimeoutS <= 0 {
 		add("guards.verify_timeout_s: must be > 0, got %d", *c.Guards.VerifyTimeoutS)
+	}
+	if c.Guards.ScheduleMaxPerHour != nil && *c.Guards.ScheduleMaxPerHour < 1 {
+		add("guards.schedule_max_per_hour: must be >= 1, got %d", *c.Guards.ScheduleMaxPerHour)
 	}
 	if c.Guards.CommitFormat != nil && *c.Guards.CommitFormat != "" {
 		if _, err := regexp.Compile(*c.Guards.CommitFormat); err != nil {
