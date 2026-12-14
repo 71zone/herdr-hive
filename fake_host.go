@@ -195,6 +195,19 @@ func (f *fakeHost) AgentInfo(target string) (*agentInfo, error) {
 	return nil, fmt.Errorf("agent %s not found", target)
 }
 
+// AgentList returns each distinct agent in infos once.
+func (f *fakeHost) AgentList() ([]agentInfo, error) {
+	seen := map[*agentInfo]bool{}
+	var out []agentInfo
+	for _, a := range f.infos {
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, *a)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeHost) AgentRename(target, name string) error {
 	if existing, ok := f.infos[name]; ok && existing.PaneID != target {
 		return fmt.Errorf("herdr agent rename %s %s: agent_name_taken (pane_id=%s)", target, name, existing.PaneID)

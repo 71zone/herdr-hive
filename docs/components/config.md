@@ -41,6 +41,7 @@ sources:
 - A `reserve` names another existing bee.
 - `quota` keys are harnesses and its values compile as regexes.
 - `combs.setup` is a string or a list of strings; no command is empty.
+- Each `queens.ignore` name ends in `-queen` and is listed once.
 
 # Other functions
 

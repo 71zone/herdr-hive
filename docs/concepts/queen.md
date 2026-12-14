@@ -28,5 +28,9 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 - "queen" is a reserved name: no [bee](/concepts/bee.md) can use it.
 - The keeper sends the queen a prompt for every `done`, `blocked` and `swarm` event. Within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held.
 
+# Other queens
+
+Several hives can run in one Herdr, each with its own queen named `<project>-queen`. `hive queens` lists the other ones (every agent in `herdr agent list` whose name ends in `-queen`, except this hive's queen and the agent in the caller's pane): name, pane, state and the base name of its working directory. `hive tell --queens TEXT` prompts each of them and prints one line per queen (`prompted`, `not found`, `error: ...`); `--dry-run` lists the targets only. `queens.ignore` in hive.yaml (`hive config add queens.ignore NAME`) skips queens by name. No queen name is built in.
+
 [^brief]: Queen briefing
 [^adopt]: hive adopt

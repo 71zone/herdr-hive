@@ -61,6 +61,8 @@ type agentInfo struct {
 	PaneID string `json:"pane_id"`
 	TabID  string `json:"tab_id"`
 	CWD    string `json:"cwd"`
+	// ForegroundCWD is the directory of the pane's foreground process.
+	ForegroundCWD string `json:"foreground_cwd"`
 
 	WorkspaceID  string `json:"workspace_id"`
 	AgentSession struct {
@@ -85,4 +87,14 @@ func herdrAgentGet(name string) (*agentInfo, error) {
 		return nil, err
 	}
 	return &r.Agent, nil
+}
+
+func herdrAgentList() ([]agentInfo, error) {
+	var r struct {
+		Agents []agentInfo `json:"agents"`
+	}
+	if err := herdr(&r, "agent", "list"); err != nil {
+		return nil, err
+	}
+	return r.Agents, nil
 }

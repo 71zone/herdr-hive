@@ -29,6 +29,8 @@ type Host interface {
 	AgentRead(name string, lines int) (string, error)
 	// AgentInfo looks an agent up by name or pane id.
 	AgentInfo(target string) (*agentInfo, error)
+	// AgentList returns every agent Herdr knows, in every workspace.
+	AgentList() ([]agentInfo, error)
 	// AgentRename gives the agent in target (name or pane id) a new name.
 	AgentRename(target, name string) error
 	Git(dir string, args ...string) (string, error)
@@ -200,6 +202,8 @@ func lastLines(s string, n int) string {
 }
 
 func (realHost) AgentInfo(target string) (*agentInfo, error) { return herdrAgentGet(target) }
+
+func (realHost) AgentList() ([]agentInfo, error) { return herdrAgentList() }
 
 func (realHost) AgentRename(target, name string) error {
 	return herdr(nil, "agent", "rename", target, name)

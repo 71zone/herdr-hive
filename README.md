@@ -67,6 +67,8 @@ hive skill install --to omp      # or --to claude, or a skills directory
 
 The agent runs `hive adopt`, asks you which bees you want (with its question tool), writes `hive.yaml` through `hive bee add`, and runs `hive up`. `hive down` releases the queen but never closes its tab.
 
+Several hives can share one Herdr. `hive queens [--json]` lists the queens of the other hives (agents named `*-queen`); `hive tell --queens "TEXT"` prompts each one and prints `prompted`, `not found` or `error` per queen (`--dry-run` lists them only). `hive config add queens.ignore NAME-queen` leaves a queen out.
+
 ## Use by hand
 
 ```sh

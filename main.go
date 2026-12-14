@@ -60,6 +60,11 @@ Bees:
                          cells: todo, running, blocked, and done or cancelled in the last 24h (--since);
                          --all: every cell; --status: only these statuses; -n: only the last N
   tell BEE TEXT...       send a prompt to a bee
+  tell --queens [--dry-run] TEXT...
+                         send a prompt to the queen of every other hive in herdr (agents named *-queen, not
+                         this hive's queen, not queens.ignore); one line per queen: prompted, not found or
+                         error; --dry-run: list the targets and send nothing
+  queens [--json]        the queens of other hives in herdr: name, pane, state, cwd base name
   answer BEE (TEXT | --decision ID | --keys KEY...)
                          answer a bee's pending question (status asking)
   ask list               list pending and recent bee questions
@@ -223,6 +228,8 @@ func main() {
 		err = cmdStatus(args)
 	case "tell":
 		err = cmdTell(args)
+	case "queens":
+		err = cmdQueens(args)
 	case "read":
 		err = cmdRead(args)
 	case "rm":
@@ -688,9 +695,24 @@ func cancelledAfter(st *State, after []int) []string {
 
 func cmdTell(args []string) error {
 	c := newCommon("tell")
+	queens := c.fs.Bool("queens", false, "")
+	dryRun := c.fs.Bool("dry-run", false, "")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
+	}
+	if *queens {
+		if len(pos) == 0 {
+			return fmt.Errorf("usage: hive tell --queens [--dry-run] TEXT [TEXT ...]")
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		return tellQueens(realHost{}, cfg, os.Getenv("HERDR_PANE_ID"), strings.Join(pos, " "), *dryRun, os.Stdout)
+	}
+	if *dryRun {
+		return fmt.Errorf("--dry-run needs --queens")
 	}
 	if len(pos) < 2 {
 		return fmt.Errorf("usage: hive tell BEE TEXT [TEXT ...]")

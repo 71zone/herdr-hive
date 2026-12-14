@@ -28,6 +28,7 @@ type Config struct {
 	Quota       map[string][]string `yaml:"quota,omitempty"` // harness -> extra out-of-quota regexes
 	ContextGate *bool               `yaml:"context_gate,omitempty"`
 	Guards      Guards              `yaml:"guards,omitempty"`
+	Queens      Queens              `yaml:"queens,omitempty"`
 }
 
 const (
@@ -250,6 +251,12 @@ type Combs struct {
 	Setup Commands `yaml:"setup,omitempty"` // run once in each repo dir of a new comb
 }
 
+// Queens configures how this hive sees the queens of other hives in Herdr
+// (hive queens, hive tell --queens).
+type Queens struct {
+	Ignore []string `yaml:"ignore,omitempty"` // agent names hive queens and tell --queens skip
+}
+
 // Commands is one shell command or a list of them in hive.yaml.
 type Commands []string
 
@@ -468,6 +475,16 @@ func (c *Config) Validate() error {
 				add("bees.%s.reserve: cannot point to itself", n)
 			}
 		}
+	}
+	seenIgnore := map[string]bool{}
+	for _, n := range c.Queens.Ignore {
+		switch {
+		case !strings.HasSuffix(n, queenSuffix) || n == queenSuffix:
+			add("queens.ignore: %q is not a queen name (<project>%s)", n, queenSuffix)
+		case seenIgnore[n]:
+			add("queens.ignore: %q is listed twice", n)
+		}
+		seenIgnore[n] = true
 	}
 	for h, pats := range c.Quota {
 		if !contains(harnesses, h) {

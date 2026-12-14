@@ -65,6 +65,19 @@
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/bee" }
     },
+    "queens": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The queens of other hives in Herdr, which hive queens lists and hive tell --queens prompts: every agent whose name ends in -queen except this hive's queen.",
+      "properties": {
+        "ignore": {
+          "type": "array",
+          "description": "Agent names of queens hive queens and hive tell --queens skip (hive config add queens.ignore NAME).",
+          "items": { "type": "string", "pattern": "^.+-queen$" },
+          "uniqueItems": true
+        }
+      }
+    },
     "quota": {
       "type": "object",
       "additionalProperties": false,
