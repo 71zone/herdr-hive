@@ -604,16 +604,30 @@ func modelName(m string) string {
 	return m
 }
 
-// modelDrift returns the model w's pane was started with and the model
-// hive.yaml configures now, with ok true only when both are known and differ.
-// A bee without a launch record (state from an older hive, an adopted
-// session) or no longer in hive.yaml never drifts.
-func modelDrift(c *Config, w *Bee) (running, configured string, ok bool) {
-	if c == nil || w.Launch == nil {
+// modelDrift returns the model w's pane runs and the model hive.yaml
+// configures now, with ok true only when both are known and differ. The
+// running model is the one the omp transcript shows (runningModel), else
+// the one hive started the pane with. A transcript model is compared
+// tolerantly (modelMatches); with no model in hive.yaml it is not compared.
+// A bee without a launch record or transcript model (state from an older
+// hive, an adopted session) or no longer in hive.yaml never drifts.
+func modelDrift(h Host, c *Config, w *Bee) (running, configured string, ok bool) {
+	if c == nil {
 		return "", "", false
 	}
 	r, found := c.BeeByName(w.Bee)
-	if !found || r.Model == w.Launch.Model {
+	if !found {
+		return "", "", false
+	}
+	if r.Model != "" {
+		if seen := runningModel(h, w); seen != "" {
+			if modelMatches(seen, r.Model) {
+				return "", "", false
+			}
+			return seen, r.Model, true
+		}
+	}
+	if w.Launch == nil || r.Model == w.Launch.Model {
 		return "", "", false
 	}
 	return w.Launch.Model, r.Model, true

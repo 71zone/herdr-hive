@@ -120,7 +120,8 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		"fixed comb: orphan comb " + orphans["merged"].Comb + " (bee merged) is fully merged; did: hive comb gc: removed comb " + orphans["merged"].Comb,
 		"fixed skill: installed skill",
 		"error bee: the pane of old",
-		"doctor: 2 errors, 3 warnings, 1 info, 3 fixed",
+		"fixed model: rev runs model-a; hive.yaml: model-b; did: restarted rev on model model-b (was model-a)",
+		"doctor: 2 errors, 2 warnings, 1 info, 4 fixed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--fix output misses %q:\n%s", want, out)
@@ -140,7 +141,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// The keeper is still not running (the fake host starts no process).
-	if res.Errors != 3 || res.Warnings != 3 || res.Findings[0].Check != "keeper" || res.Findings[0].Fix != "hive up" || !res.Findings[0].Safe {
+	if res.Errors != 3 || res.Warnings != 2 || res.Findings[0].Check != "keeper" || res.Findings[0].Fix != "hive up" || !res.Findings[0].Safe {
 		t.Fatalf("json %+v", res)
 	}
 }

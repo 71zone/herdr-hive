@@ -9,6 +9,8 @@ resource: ../../spawn.go
 sources:
   - id: spawn
     resource: ../../spawn.go
+  - id: runmodel
+    resource: ../../runmodel.go
 ---
 
 # `SpawnFrom` steps
@@ -30,3 +32,5 @@ sources:
 - `agentArgs`: harness flags from the bee spec ([bee](/concepts/bee.md)).
 - `agyTrust`: atomic write of agy settings; unknown keys are kept, key order is not.
 - `removeComb`: children first, then the main worktree.
+- `modelDrift`: the model a bee runs against hive.yaml; `runningModel` (`runmodel.go`) reads it from the omp session transcript, else the launch record is used ([running model](/concepts/bee.md#running-model)).
+- `restartBee`: closes a bee's tab and starts its harness again with the hive.yaml args, keeping comb, branch and cells; `syncBee` (`runmodel.go`) does it for an idle bee on another model (`hive reset`, `hive bee sync`, `hive doctor --fix`).

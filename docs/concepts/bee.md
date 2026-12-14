@@ -39,6 +39,12 @@ A bee is one coding agent that does [cells](/concepts/cell.md). It has a name (`
 
 `permissions: yolo` (default) adds `--approval-mode=yolo` for `omp` and `--dangerously-skip-permissions` for `agy`. `ask` adds nothing. `model` becomes `--model M`. `args` are appended last.
 
+# Running model
+
+`--model` applies to the first session of an omp process only. After `/new` (`hive reset`) a pane can run omp's default model while the launch record still names the configured one. So hive reads the model a bee really runs from its omp session transcript (the JSONL file herdr names in `agent_session.value` of `herdr agent list`): the newest `model_change` entry (`"model": "provider/id"`) or assistant message (`provider` and `model`) in the last 256 KiB. `model_usage` lines (side calls such as titles) do not count. With no transcript, another harness, or no model entry, the running model is unknown and hive uses the model the pane was started with; it never guesses.
+
+Drift is a running model that does not match `model` in hive.yaml. The match ignores the provider prefix, a `:thinking` or `:speed` suffix, case, a `claude-` prefix, and `.` versus `-`, and a family name matches its versions: `anthropic/claude-opus-5-5` matches `claude-opus-5-5` and `opus`, `sonnet-5.5` matches `sonnet-5-5`. A bee with no `model` in hive.yaml is compared with its launch record only. `hive status`, `hive bee list` and `hive doctor` show drift; `hive reset`, `hive bee sync` and `hive doctor --fix` restart an idle bee on the configured model.
+
 # State kept per bee
 
 Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repos (`subs`, `ext`), start time, `adopted`, `exhausted` and an exhausted note, and the context gate ([state](/components/state.md)). [^state]

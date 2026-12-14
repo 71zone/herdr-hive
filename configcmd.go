@@ -27,7 +27,7 @@ type cio struct {
 
 func realIO() cio { return cio{h: realHost{}, in: os.Stdin, out: os.Stdout, err: os.Stderr} }
 
-const beeUsage = "usage: hive bee add|rm|list|set (hive help bee)"
+const beeUsage = "usage: hive bee add|rm|list|set|sync (hive help bee)"
 
 func cmdBee(args []string) error    { return realIO().bee(args) }
 func cmdConfig(args []string) error { return realIO().config(args) }
@@ -45,6 +45,8 @@ func (x cio) bee(args []string) error {
 		return x.beeList(args[1:])
 	case "set":
 		return x.beeSet(args[1:])
+	case "sync":
+		return x.beeSync(args[1:])
 	}
 	return fmt.Errorf("unknown bee subcommand %q; %s", args[0], beeUsage)
 }
@@ -151,7 +153,7 @@ func (x cio) driftNote(path, name string) {
 	if _, err := x.h.AgentStatus(w.Agent); err != nil {
 		return // not alive: the next `hive up` starts it on the configured model
 	}
-	if running, configured, drift := modelDrift(cfg, w); drift {
+	if running, configured, drift := modelDrift(x.h, cfg, w); drift {
 		fmt.Fprintln(x.err, "hive: note:", driftNote(name, running, configured))
 	}
 }
@@ -298,11 +300,14 @@ type beeRow struct {
 	Name    string `json:"name"`
 	Harness string `json:"harness"`
 	Model   string `json:"model,omitempty"`
-	Comb    bool   `json:"comb"`
-	Reserve string `json:"reserve,omitempty"`
-	Dormant bool   `json:"dormant"`
-	Context string `json:"context,omitempty"`
-	State   string `json:"state"`
+	// RunningModel is the model the bee's omp session runs, read from its
+	// transcript; "" when unknown.
+	RunningModel string `json:"running_model,omitempty"`
+	Comb         bool   `json:"comb"`
+	Reserve      string `json:"reserve,omitempty"`
+	Dormant      bool   `json:"dormant"`
+	Context      string `json:"context,omitempty"`
+	State        string `json:"state"`
 }
 
 // beeList handles `hive bee list [--json]`: the queen, then every bee.
@@ -321,12 +326,19 @@ func (x cio) beeList(args []string) error {
 		return err
 	}
 	rows := []beeRow{}
+	var drifts []string
 	for _, name := range append([]string{"queen"}, sortedKeys(cfg.Bees)...) {
 		spec, _ := cfg.BeeByName(name)
 		r := beeRow{Name: name, Harness: spec.Harness, Model: spec.Model, Comb: spec.Comb, Reserve: spec.Reserve, Dormant: spec.Dormant, Context: spec.Context, State: "down"}
 		if st != nil {
 			if w, ok := st.Bees[name]; ok {
 				r.State = beeState(x.h, cfg, st, w)
+				if r.State != "gone" {
+					r.RunningModel = runningModel(x.h, w)
+					if running, configured, drift := modelDrift(x.h, cfg, w); drift {
+						drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive bee sync %s` applies it while it is idle)", name, modelName(running), modelName(configured), name))
+					}
+				}
 			}
 		}
 		rows = append(rows, r)
@@ -353,7 +365,80 @@ func (x cio) beeList(args []string) error {
 	for _, r := range rows {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Name, r.Harness, dash(r.Model), yes(r.Comb), dash(r.Reserve), yes(r.Dormant), dash(r.Context), r.State)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, d := range drifts {
+		fmt.Fprintln(x.out, d)
+	}
+	return nil
+}
+
+// beeSync handles `hive bee sync [BEE]`: for every bee in the state, or
+// BEE, it compares the model its pane runs with hive.yaml and restarts an
+// idle bee whose model differs. Working bees and the queen are reported,
+// not touched. One line per bee.
+func (x cio) beeSync(args []string) error {
+	c := newCommon("bee sync")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 1 {
+		return errors.New("usage: hive bee sync [BEE]")
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		names := sortedBees(st)
+		if len(pos) == 1 {
+			if _, err := beeOf(st, pos[0]); err != nil {
+				return err
+			}
+			names = pos
+		}
+		for _, name := range names {
+			line, err := syncLine(x.h, cfg, st, st.Bees[name])
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			fmt.Fprintln(x.out, line)
+		}
+		return nil // save the bees that did restart
+	}); err != nil {
+		return err
+	}
+	return errors.Join(errs...)
+}
+
+// syncLine reconciles one bee's model with hive.yaml (syncBee) and returns
+// what it found or did.
+func syncLine(h Host, c *Config, st *State, w *Bee) (string, error) {
+	if _, err := h.AgentStatus(w.Agent); err != nil {
+		return fmt.Sprintf("%s: its pane is gone; `hive spawn %s` starts it", w.Bee, w.Bee), nil
+	}
+	r, ok := c.BeeByName(w.Bee)
+	if !ok {
+		return fmt.Sprintf("%s is not in hive.yaml; nothing to compare (`hive rm %s` removes it)", w.Bee, w.Bee), nil
+	}
+	running, configured, drift := modelDrift(h, c, w)
+	if drift {
+		return syncBee(h, c, st, w, running, configured)
+	}
+	seen := runningModel(h, w)
+	switch {
+	case seen != "" && r.Model == "":
+		return fmt.Sprintf("%s runs %s; hive.yaml sets no model", w.Bee, seen), nil
+	case seen != "":
+		return fmt.Sprintf("%s runs %s, as hive.yaml sets", w.Bee, seen), nil
+	case w.Launch != nil:
+		return fmt.Sprintf("%s was started on %s, as hive.yaml sets; the model its session runs now is unknown", w.Bee, modelName(w.Launch.Model)), nil
+	}
+	return fmt.Sprintf("%s: the model it runs is unknown (no launch record, no omp transcript)", w.Bee), nil
 }
 
 // beeKeys are the keys hive bee set takes: every bee spec key and thinking.

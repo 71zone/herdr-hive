@@ -40,7 +40,11 @@ Setup (from a running agent session):
                          remove a bee from hive.yaml and close its pane (like hive rm; --comb removes its comb);
                          refused while it works or has running cells, and while another bee names it as
                          reserve unless --force (which clears that reserve)
-  bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state
+  bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state; a line under the
+                         table for each bee whose session runs another model than hive.yaml (json: running_model)
+  bee sync [BEE]         compare the model each bee's session runs (omp transcript, else the launch flag) with
+                         hive.yaml and restart idle bees on the configured model; working bees and the queen
+                         are reported, not touched
   bee set NAME KEY=VALUE... [--dry-run]
                          change bee keys (model, reserve, dormant, context, permissions, comb, args, thinking,
                          verify, shared_tree, budget, harness); KEY= removes the key; args takes [a, b] or a,b;
@@ -54,7 +58,8 @@ Bees:
   spawn BEE              start one bee (also dormant bees); no-op if it is alive
   revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked until hive cell resume)
   compact BEE            compact an idle bee's context and clear its context gate
-  reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate
+  reset BEE              start a fresh session for an idle bee (keeps comb) and clear its gate; for omp, it
+                         checks the model the new session runs and restarts the pane when it is not hive.yaml's
   keep BEE               leave an idle bee's context as-is and clear its context gate
   status [--all] [--status S,S] [--since DUR] [-n N]
                          bees (agent state, branch, newest commit across its repos, dirty files) and cells;
@@ -193,7 +198,8 @@ Maintenance:
                          cells on missing bees, push guard, installed skill, newer release; one line per finding
                          with its severity and the command that fixes it; exit 1 when an error is left;
                          --fix: apply only the safe fixes (start the keeper, reinstall a stale skill, comb gc of
-                         clean fully merged orphan combs) and list what it did
+                         clean fully merged orphan combs, restart idle bees on the hive.yaml model) and list
+                         what it did
 
 Config:
   config check           validate hive.yaml
@@ -566,7 +572,7 @@ func cmdStatus(args []string) error {
 		branch, dirty, last := statusRepos(h, cfg, w)
 		live[name] = beeLive{state, dirty}
 		agent := w.Harness
-		if running, configured, drift := modelDrift(cfg, w); drift && state != "gone" {
+		if running, configured, drift := modelDrift(h, cfg, w); drift && state != "gone" {
 			agent += "*"
 			drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive reset %s` applies it)", w.Bee, modelName(running), modelName(configured), w.Bee))
 		}
@@ -845,10 +851,15 @@ func cmdContextGate(mode string, args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
+	// agent and prev: the bee's agent and its omp transcript before /new.
+	var agent, prev string
 	if mode != "keep" { // keep sends nothing to the pane, so it never waits for it
 		if st, err := View(cfg.Project); err == nil {
 			if w, err := beeOf(st, pos[0]); err == nil && !beeBusy(st, pos[0]) {
 				waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
+				if r, ok := cfg.BeeByName(w.Bee); ok && r.Model != "" && w.Harness == "omp" {
+					agent, prev = w.Agent, transcriptPath(realHost{}, w.Agent)
+				}
 			}
 		}
 	}
@@ -882,6 +893,21 @@ func cmdContextGate(mode string, args []string) error {
 		fmt.Fprintln(os.Stderr, "hive: warning:", note)
 	}
 	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
+	if mode == "reset" && agent != "" && !strings.HasPrefix(note, "restarted ") {
+		// --model applies to the first session of an omp process only, so
+		// the session /new started may run omp's default model (issue 64).
+		model := waitNewSession(realHost{}, agent, prev, resetModelWait, resetModelInterval)
+		var line string
+		if err := Mutate(cfg.Project, path, false, func(st *State) (err error) {
+			line, err = afterReset(realHost{}, cfg, st, pos[0], model)
+			return err
+		}); err != nil {
+			return err
+		}
+		if line != "" {
+			fmt.Println(line)
+		}
+	}
 	return nil
 }
 
@@ -963,7 +989,7 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	}
 	var note string
 	restarted := false
-	running, configured, drift := modelDrift(c, w)
+	running, configured, drift := modelDrift(h, c, w)
 	switch {
 	case drift && mode == "reset":
 		if err := restartBee(h, c, st, w); err != nil {

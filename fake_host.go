@@ -62,7 +62,16 @@ func (f *fakeHost) TabCreate(ws, cwd, label string, env []string) (string, strin
 	return fmt.Sprintf("t%d", f.tabs), fmt.Sprintf("p%d", f.tabs), nil
 }
 
-func (f *fakeHost) TabClose(tab string) error { f.closed = append(f.closed, tab); return nil }
+// TabClose records the tab and, as herdr does, forgets the agents in it.
+func (f *fakeHost) TabClose(tab string) error {
+	f.closed = append(f.closed, tab)
+	for k, a := range f.infos {
+		if a.TabID != "" && a.TabID == tab {
+			delete(f.infos, k)
+		}
+	}
+	return nil
+}
 
 func (f *fakeHost) AgentStart(name, kind, pane string, args []string) error {
 	if existing, ok := f.infos[name]; ok {

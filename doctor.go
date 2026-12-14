@@ -3,8 +3,9 @@ package main
 // hive doctor: one pass over the hive that reports what is wrong, one line
 // per finding with its severity and the command that fixes it. It reuses the
 // checks of hive status, comb list, guard status and config check. --fix
-// applies only safe, reversible fixes: start the keeper, reinstall a stale
-// skill, and comb gc of orphan combs that are clean and fully merged.
+// applies only safe fixes: start the keeper, reinstall a stale skill, comb
+// gc of orphan combs that are clean and fully merged, and restart an idle
+// bee whose pane runs another model than hive.yaml (as hive bee sync).
 
 import (
 	"bytes"
@@ -260,8 +261,11 @@ func doctorBees(h Host, cfg *Config, st *State, add addFinding) {
 		if err != nil {
 			continue
 		}
-		if running, configured, drift := modelDrift(cfg, w); drift {
-			add(sevWarn, "model", fmt.Sprintf("%s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured)), "hive reset "+name)
+		if running, configured, drift := modelDrift(h, cfg, w); drift {
+			f := add(sevWarn, "model", fmt.Sprintf("%s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured)), "hive reset "+name)
+			if name != "queen" {
+				f.Safe, f.apply = true, func() (string, error) { return doctorSyncModel(h, cfg, name) }
+			}
 		}
 		if w.Comb == "" {
 			continue
@@ -414,4 +418,27 @@ func doctorSkills(targets []skillTarget, add addFinding) {
 	if installed == 0 && len(targets) > 0 {
 		add(sevInfo, "skill", "the herdr-hive skill is not installed, so agents do not learn the hive flow", "hive skill install")
 	}
+}
+
+// doctorSyncModel is the --fix of a model finding: hive bee sync NAME. A
+// bee that is working now is left as it is and the fix fails with why.
+func doctorSyncModel(h Host, cfg *Config, name string) (string, error) {
+	var line string
+	err := Mutate(cfg.Project, "", false, func(st *State) error {
+		w, err := beeOf(st, name)
+		if err != nil {
+			return err
+		}
+		running, configured, drift := modelDrift(h, cfg, w)
+		if !drift {
+			line = name + " runs the model hive.yaml sets now"
+			return nil
+		}
+		line, err = syncBee(h, cfg, st, w, running, configured)
+		return err
+	})
+	if err == nil && !strings.HasPrefix(line, "restarted ") && !strings.HasPrefix(line, name+" runs the model") {
+		return "", errors.New(line)
+	}
+	return line, err
 }

@@ -79,7 +79,7 @@ hive config check
 hive up                                    # queen + keeper (background) + bees
 hive status
 hive doctor                                # one line per problem with the command that fixes it
-hive doctor --fix                          # also apply the safe fixes (keeper, stale skill, merged orphan combs)
+hive doctor --fix                          # also apply the safe fixes (keeper, stale skill, merged orphan combs, idle bees on another model)
 hive release --cell 41 --close 17 --dry-run # the release plan; --yes runs it (pick, check, push, CI, merge, update)
 hive harvest                                # decisions made while you were away
 hive stats                                  # cycle time, nudges, quota hits, gate decisions
@@ -157,7 +157,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - `hive status` and `hive cell list` show open cells (todo, running, blocked) and the cells finished in the last 24 hours, then `N older cells hidden, --all to show`; `--all`, `--status a,b`, `--since DUR` and `-n N` pick others.
 - `hive read BEE --plain` prints the conversation text without icon glyphs, separator lines, prompt frame or status bar; `--last-message` prints only an omp bee's last finished answer.
 - `hive bee add NAME ... --arg ARG` (repeatable) saves harness arguments as `args:`; `--thinking LEVEL` sets omp's thinking level (refused for agy, which takes `--arg --effort=LEVEL`).
-- Change `hive.yaml` with commands instead of an editor: `hive bee set BEE model=M reserve=R`, `hive bee rm BEE [--comb]` (refused while the bee works, has running cells, or is another bee's reserve or a route target unless `--force`), `hive bee list`, `hive config get|set|unset KEY`, `hive config add|remove KEY VALUE` for lists, and `hive config answer add|list|rm` for `guards.auto_answers`. Keys are dotted (`guards.stall_min`) and checked against the schema; every change is validated, printed as a diff, and written atomically, keeping comments; `--dry-run` only prints the diff.
+- Change `hive.yaml` with commands instead of an editor: `hive bee set BEE model=M reserve=R`, `hive bee rm BEE [--comb]` (refused while the bee works, has running cells, or is another bee's reserve or a route target unless `--force`), `hive bee list`, `hive bee sync [BEE]` (restarts idle bees whose session runs another model than `hive.yaml`), `hive config get|set|unset KEY`, `hive config add|remove KEY VALUE` for lists, and `hive config answer add|list|rm` for `guards.auto_answers`. Keys are dotted (`guards.stall_min`) and checked against the schema; every change is validated, printed as a diff, and written atomically, keeping comments; `--dry-run` only prints the diff.
 - Routes send a kind of cell to one bee: `hive config set routes.research researcher`, then `hive cell add T --kind research --text "..."` goes to `researcher`. `--to` wins over `--kind`; an unknown kind fails and lists the known ones. `hive config check` refuses a route to a bee that is not in `bees:` (a dormant bee is fine).
 - `hive cell add ... --json` prints `{"id":N,"bee":"BEE"}` for scripts. `hive cell list` (and `hive status`) notes `waiting on cancelled #N` on a todo cell whose `--after` target is cancelled (`cell add` and `cell resume` warn about it), and shows a `BRANCH` column next to the commit of done cells: the bee's comb branch to merge.
 - Bees without a comb already work in the real directories; `repos` makes hive check the children too.
