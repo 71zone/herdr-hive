@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/71zone/herdr-hive/compare/v0.14.0...v0.15.0) (2026-12-14)
+
+
+### Features
+
+* add every/at scheduler jobs to the keeper ([56359fc](https://github.com/71zone/herdr-hive/commit/56359fc8d0335b29f9c37c4fe3e4574b55bb3553))
+* merge keeper messages to the queen into a digest ([4a70052](https://github.com/71zone/herdr-hive/commit/4a70052a4149e8d234dc1edb2edf1596fd8d2fc4))
+
 ## [0.14.0](https://github.com/71zone/herdr-hive/compare/v0.13.2...v0.14.0) (2026-12-13)
 
 
