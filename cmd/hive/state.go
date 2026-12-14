@@ -40,6 +40,7 @@ type Bee struct {
 	// a commit the bee makes after that is cancelled_commit, not rogue_commit.
 	// The next dispatch clears it.
 	CancelledWorking int `json:"cancelled_working,omitempty"`
+	LastDispatch     int `json:"last_dispatch,omitempty"` // survives a later move of that cell to a reserve
 	// BehindNoted is the last comb_behind notice the queen got for this bee
 	// (repos, counts and why sync was blocked); the same state is not told
 	// again. "" once the comb is on main.

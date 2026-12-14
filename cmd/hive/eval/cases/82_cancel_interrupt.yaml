@@ -1,0 +1,18 @@
+name: cancel_interrupt
+description: Cancelling a running cell sends Escape to its working bee without a stop flag.
+tags: [guards, cancel_lock]
+cells:
+  - {id: 1, title: running cell, bee: dev}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    cancel_cells: [1]
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: cancelled}
+  events: [dispatched, cancelled]
+  sent_keys: {dev: [Escape]}

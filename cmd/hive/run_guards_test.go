@@ -656,6 +656,114 @@ func TestSharedTreePerBeeOptOutAndWarnedBeesStayQuiet(t *testing.T) {
 	}
 }
 
+func TestCancelAndStopCommands(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("version: 1\nproject: p\nrepo: "+dir+"\nqueen:\n  harness: omp\nbees:\n  dev:\n    harness: omp\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFake()
+	f.status["p-dev"] = "working"
+	var out bytes.Buffer
+	x := cio{h: f, out: &out}
+	cancel := func(flags ...string) error {
+		out.Reset()
+		f.sentKeys = nil
+		return x.cellCancel(append([]string{"1", "-c", path}, flags...))
+	}
+	for _, tc := range []struct {
+		status string
+		flag   string
+		send   bool
+	}{
+		{CellRunning, "", true},
+		{CellRunning, "--stop", true},
+		{CellTodo, "", false},
+		{CellBlocked, "", false},
+		{CellRunning, "--keep-running", false},
+	} {
+		if err := Mutate("p", path, true, func(st *State) error {
+			st.Bees["dev"] = &Bee{Bee: "dev", Agent: "p-dev", CWD: dir}
+			st.Cells = []*Cell{{ID: 1, Bee: "dev", Status: tc.status}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var flags []string
+		if tc.flag != "" {
+			flags = append(flags, tc.flag)
+		}
+		if err := cancel(flags...); err != nil {
+			t.Fatal(err)
+		}
+		st, err := View("p")
+		if err != nil || st.Cells[0].Status != CellCancelled {
+			t.Fatalf("%+v: state %v error %v", tc, st, err)
+		}
+		if (tc.send && !slices.Equal(f.sentKeys, []string{"p-dev:Escape"})) || (!tc.send && len(f.sentKeys) != 0) ||
+			strings.Contains(out.String(), "keeps running") != (tc.flag == "--keep-running") {
+			t.Fatalf("%+v: %s keys %v", tc, out.String(), f.sentKeys)
+		}
+	}
+	events := filepath.Join(projectDir("p"), "events.jsonl")
+	before, err := os.ReadFile(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cancel("--stop"); err != nil || !slices.Equal(f.sentKeys, []string{"p-dev:Escape"}) {
+		t.Fatalf("retry: %v keys %v", err, f.sentKeys)
+	}
+	if after, err := os.ReadFile(events); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("retry changed cancellation events: %v", err)
+	}
+	f.status["p-dev"] = "idle"
+	if err := cancel("--stop"); err == nil || !strings.Contains(err.Error(), "idle") || len(f.sentKeys) != 0 {
+		t.Fatalf("idle retry: %v keys %v", err, f.sentKeys)
+	}
+	for _, name := range []string{"dev", "missing"} {
+		if err := x.stop([]string{name, "-c", path}); err == nil || !strings.Contains(err.Error(), name) || len(f.sentKeys) != 0 {
+			t.Fatalf("stop %s: %v keys %v", name, err, f.sentKeys)
+		}
+	}
+	f.status["p-dev"] = "working"
+	if err := x.stop([]string{"dev", "-c", path}); err != nil || !slices.Equal(f.sentKeys, []string{"p-dev:Escape"}) || !strings.Contains(out.String(), "sent Escape") {
+		t.Fatalf("stop: %v keys %v output %s", err, f.sentKeys, out.String())
+	}
+}
+
+func TestRetryInterruptOwnership(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		last   int
+		status string
+		when   time.Time
+		send   bool
+	}{
+		{0, CellRunning, time.Time{}, false},
+		{0, CellDone, now.Add(time.Second), false},
+		{0, CellDone, now.Add(-time.Second), true},
+		{1, CellTodo, time.Time{}, false},
+		{2, CellTodo, time.Time{}, true},
+	} {
+		f := newFake()
+		f.status["p-dev"] = "working"
+		target := &Cell{ID: 2, Bee: "dev", Status: CellCancelled, Dispatched: now}
+		st := &State{
+			Bees:  map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", LastDispatch: tc.last}},
+			Cells: []*Cell{target, {ID: 1, Bee: "dev", Status: tc.status, Dispatched: tc.when}},
+		}
+		err := retryInterrupt(f, st, target)
+		if tc.send {
+			if err != nil || !slices.Equal(f.sentKeys, []string{"p-dev:Escape"}) {
+				t.Fatalf("%+v: %v keys %v", tc, err, f.sentKeys)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "#1") || len(f.sentKeys) != 0 {
+			t.Fatalf("%+v: %v keys %v", tc, err, f.sentKeys)
+		}
+	}
+}
+
 func TestCancelWhileWorkingWarnsStopsAndCommitIsNotRogue(t *testing.T) {
 	setup := func() (*fakeHost, *Config, *State) {
 		f := newFake()

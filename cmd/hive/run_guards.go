@@ -29,11 +29,7 @@ func resolvePathKey(p string) string {
 // running cell is cancelled, the bee's current HEAD (and child repo HEADs)
 // is recorded so later ticks can detect rogue commits.
 //
-// Cancelling does not stop a working bee. When the bee is working, the cell
-// is recorded in Bee.CancelledWorking (a later commit is cancelled_commit,
-// not rogue_commit), and the returned line says so: with stop, the keeper
-// sends Escape to the bee's pane to interrupt it; without, the line says the
-// bee keeps running and what to do.
+// A commit after an interrupt still belongs to cancelled work, not a rogue bee.
 func cancelCell(h Host, st *State, id int, note string, stop bool) (bee, warn string, err error) {
 	t := st.cell(id)
 	if t == nil {
@@ -56,7 +52,9 @@ func cancelCell(h Host, st *State, id int, note string, stop bool) (bee, warn st
 	if wasRunning {
 		if w, ok := st.Bees[t.Bee]; ok {
 			recordBeeIdleHEAD(h, w)
-			if s, err := h.AgentStatus(w.Agent); err == nil && s == "working" {
+			if s, err := h.AgentStatus(w.Agent); err != nil {
+				warn = fmt.Sprintf("could not check bee %s: %v; check its tab", w.Bee, err)
+			} else if s == "working" {
 				w.CancelledWorking = id
 				warn = cancelWorkingNote(h, w, id, stop)
 			}
@@ -65,12 +63,55 @@ func cancelCell(h Host, st *State, id int, note string, stop bool) (bee, warn st
 	return t.Bee, warn, nil
 }
 
+func interruptBee(h Host, w *Bee) error {
+	status, err := h.AgentStatus(w.Agent)
+	if err != nil {
+		return fmt.Errorf("checking bee %s: %w", w.Bee, err)
+	}
+	if status != "working" {
+		return fmt.Errorf("bee %s is %s, not working; no Escape sent", w.Bee, status)
+	}
+	if err := h.AgentSendKeys(w.Agent, "Escape"); err != nil {
+		return fmt.Errorf("sending Escape to bee %s failed: %w", w.Bee, err)
+	}
+	return nil
+}
+
+// The caller holds the project lock through the key send so the keeper cannot
+// dispatch another cell between the ownership check and Escape.
+func retryInterrupt(h Host, st *State, t *Cell) error {
+	w, err := beeOf(st, t.Bee)
+	if err != nil {
+		return err
+	}
+	last := w.LastDispatch
+	for _, other := range st.Cells {
+		if other.Bee != t.Bee || other.ID == t.ID {
+			continue
+		}
+		if other.Status == CellRunning {
+			return fmt.Errorf("bee %s runs cell #%d, not #%d; no Escape sent", t.Bee, other.ID, t.ID)
+		}
+		// Older state has no last_dispatch. Cell IDs do not give dispatch order.
+		if last == 0 && !other.Dispatched.IsZero() && !other.Dispatched.Before(t.Dispatched) {
+			last = other.ID
+		}
+	}
+	if last != 0 && last != t.ID {
+		return fmt.Errorf("bee %s has another dispatch (cell #%d); no Escape sent", t.Bee, last)
+	}
+	if last == 0 && t.Dispatched.IsZero() && w.CancelledWorking != t.ID {
+		return fmt.Errorf("cell #%d has no recorded dispatch to bee %s; no Escape sent", t.ID, t.Bee)
+	}
+	return interruptBee(h, w)
+}
+
 // cancelWorkingNote interrupts a working bee when stop is set and returns the
 // line cell cancel prints about it.
 func cancelWorkingNote(h Host, w *Bee, id int, stop bool) string {
 	after := fmt.Sprintf("a commit it makes for cell #%d is reported as cancelled_commit, not rogue_commit; check the comb before its next cell (`hive reset %s` clears its context)", id, w.Bee)
 	if !stop {
-		return fmt.Sprintf("warning: bee %s is still working on cell #%d and keeps running; `hive cell cancel --stop` (or Escape in its tab) interrupts it; %s", w.Bee, id, after)
+		return fmt.Sprintf("warning: bee %s is still working on cell #%d and keeps running; `hive cell cancel %d --stop` (or Escape in its tab) interrupts it; %s", w.Bee, id, id, after)
 	}
 	if err := h.AgentSendKeys(w.Agent, "Escape"); err != nil {
 		return fmt.Sprintf("warning: bee %s is still working on cell #%d; sending Escape failed (%v), so press Escape in its tab; %s", w.Bee, id, err, after)
@@ -131,6 +172,7 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 		return t.Bee, was, nil
 	}
 	t.Dispatched, t.GraceSince = now, now
+	w.LastDispatch, w.CancelledWorking = id, 0
 	t.SawWorking = status == "working"
 	captureCellRemoteRefs(h, w, t)
 	return t.Bee, was, nil

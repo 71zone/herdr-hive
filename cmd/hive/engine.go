@@ -300,6 +300,7 @@ func (k *tick) dispatch(t *Cell) {
 	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
+	w.LastDispatch = t.ID
 	k.emit(t, "dispatched", "to "+w.Agent)
 	k.markShared(t)
 }

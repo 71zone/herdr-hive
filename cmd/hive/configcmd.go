@@ -233,7 +233,7 @@ func (x cio) beeRm(args []string) error {
 		if st != nil {
 			w = st.Bees[name]
 			if w != nil && beeState(x.h, cfg, st, w) == "working" {
-				return fmt.Errorf("bee %s is working; wait until it is idle (hive status) or interrupt it (hive cell cancel ID --stop)", name)
+				return fmt.Errorf("bee %s is working; wait until it is idle (hive status) or interrupt it (hive stop %s)", name, name)
 			}
 			var running []string
 			for _, cell := range st.Cells {

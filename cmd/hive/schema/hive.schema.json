@@ -227,7 +227,7 @@
             "burnt_action": {
               "enum": ["interrupt", "notify"],
               "default": "interrupt",
-              "description": "interrupt sends the queen Escape (as hive cell cancel --stop does to a bee) before the burnt warning; notify only sends the warning."
+              "description": "interrupt sends the queen Escape (as hive stop BEE does to a working bee) before the burnt warning; notify only sends the warning."
             },
             "automation_prefixes": {
               "type": "array",

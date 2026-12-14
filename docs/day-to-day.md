@@ -81,6 +81,8 @@ Everything above also works from a terminal, if you like to see it directly:
 | `hive status` | Every bee, and the cells of the last 24 hours. |
 | `hive read BEE --plain` | The recent conversation of one bee. |
 | `hive tell BEE "TEXT"` | Sends a bee a message. |
+| `hive cell cancel ID` | Cancels the cell. For a running cell, hive sends Escape to the working bee unless you add `--keep-running`. |
+| `hive stop BEE` | Sends Escape to a working bee without cancelling its cell. |
 | `hive answer ID CHOICE` | Answers a decision that waits for you. |
 | `hive forage on` / `off` | Turns the autopilot on or off. |
 | `hive harvest` | What happened while you were away. |

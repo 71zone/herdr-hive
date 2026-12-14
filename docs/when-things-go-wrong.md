@@ -1,6 +1,6 @@
 ---
 title: When things go wrong
-description: 8 common problems, what they mean, and what to do.
+description: Common problems, what they mean, and what to do.
 ---
 
 # When things go wrong
@@ -18,6 +18,12 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 - **Symptom**: a `blocked` message, or the status `blocked` in `hive cell list`.
 - **Meaning**: the keeper stopped the cell. `hive cell show ID` shows the reason.
 - **What to do**: fix the cause, then run `hive cell resume ID`. To close the cell, run `hive cell done ID` or `hive cell cancel ID`.
+
+## A bee keeps working after cancellation
+
+`hive cell cancel ID` sends Escape to a working bee only when the cell is running. `--keep-running` skips that step.
+
+To retry, run `hive cell cancel ID --stop`. Hive will not interrupt a newer cell. Check `hive status` before you use `hive stop BEE`: it interrupts the bee's current work without cancelling a cell. Escape cannot undo earlier actions.
 
 ## A comb is behind
 

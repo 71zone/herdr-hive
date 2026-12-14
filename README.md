@@ -28,6 +28,8 @@ macOS or Linux, [Herdr](https://herdr.dev), git, and an agent harness (hive work
 
 The queen runs the CLI; you chat with her.
 
+To cancel a running cell, use `hive cell cancel ID`. It sends Escape to the working bee. Use `hive stop BEE` to interrupt without cancelling.
+
 ## Documentation
 
 - [Guides for hive owners](https://71zone.github.io/herdr-hive/): [What is hive](docs/what-is-hive.md), [Get started](docs/get-started.md), [Day to day](docs/day-to-day.md), [Cost and quota](docs/cost-and-quota.md), [Queen watch](docs/queen-watch.md), [Glossary](docs/glossary.md).

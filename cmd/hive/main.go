@@ -66,6 +66,7 @@ Bees:
                          cells: todo, running, blocked, and done or cancelled in the last 24h (--since);
                          --all: every cell; --status: only these statuses; -n: only the last N
   tell BEE TEXT...       send a prompt to a bee
+  stop BEE               send Escape to a working bee without changing its cell
   tell --queens [--dry-run] TEXT...
                          send a prompt to the queen of every other hive in herdr (agents named *-queen, not
                          this hive's queen, not queens.ignore); one line per queen: prompted, not found or
@@ -111,9 +112,9 @@ Cells:
                          timeout (guards.verify_timeout_s) nudges the bee with the last 20 output lines; after 2
                          reminders the cell is blocked. cell show prints the last verify result and output;
                          cell done ID --commit SHA closes a cell whose failure is not its own
-  cell cancel ID [--note TEXT] [--stop]
-                         a working bee keeps running after a cancel (cell cancel says so);
-                         --stop sends it Escape to interrupt it
+  cell cancel ID [--note TEXT] [--keep-running | --stop]
+                         send Escape to a running cell's working bee unless --keep-running;
+                         --stop is the default and can retry an interrupt after cancellation
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched);
                          a todo cell held by its bee's daily budget starts anyway
   cell done ID [--commit SHA|REPO:SHA]
@@ -264,6 +265,8 @@ func main() {
 		err = cmdStatus(args)
 	case "tell":
 		err = cmdTell(args)
+	case "stop":
+		err = realIO().stop(args)
 	case "queens":
 		err = cmdQueens(args)
 	case "read":
@@ -772,6 +775,26 @@ func cmdTell(args []string) error {
 	return realHost{}.AgentPrompt(w.Agent, strings.Join(pos[1:], " "))
 }
 
+func (x cio) stop(args []string) error {
+	c := newCommon("stop")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive stop BEE")
+	}
+	w, err := c.bee(pos[0])
+	if err != nil {
+		return err
+	}
+	if err := interruptBee(x.h, w); err != nil {
+		return err
+	}
+	fmt.Fprintf(x.out, "sent Escape to bee %s\n", w.Bee)
+	return nil
+}
+
 func cmdRead(args []string) error {
 	c := newCommon("read")
 	lines := c.fs.Int("n", 60, "")
@@ -1205,7 +1228,7 @@ func cmdCell(args []string) error {
 	case "add":
 		return realIO().cellAdd(args[1:])
 	case "cancel":
-		return cmdCellCancel(args[1:])
+		return realIO().cellCancel(args[1:])
 	case "resume":
 		return cmdCellResume(args[1:])
 	case "done":
@@ -1235,16 +1258,20 @@ func cmdCell(args []string) error {
 	return fmt.Errorf("unknown cell subcommand %q", args[0])
 }
 
-func cmdCellCancel(args []string) error {
+func (x cio) cellCancel(args []string) error {
 	c := newCommon("cell cancel")
 	note := c.fs.String("note", "", "")
 	stop := c.fs.Bool("stop", false, "")
+	keepRunning := c.fs.Bool("keep-running", false, "")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: hive cell cancel ID [--note TEXT] [--stop]")
+		return fmt.Errorf("usage: hive cell cancel ID [--note TEXT] [--keep-running | --stop]")
+	}
+	if *stop && *keepRunning {
+		return fmt.Errorf("cannot combine --stop and --keep-running")
 	}
 	id, err := strconv.Atoi(pos[0])
 	if err != nil {
@@ -1255,12 +1282,21 @@ func cmdCellCancel(args []string) error {
 		return err
 	}
 	var bee, warn string
+	var retry bool
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
-		bee, warn, err = cancelCell(realHost{}, st, id, *note, *stop)
+		if t := st.cell(id); *stop && t != nil && t.Status == CellCancelled {
+			retry, bee = true, t.Bee
+			return retryInterrupt(x.h, st, t)
+		}
+		bee, warn, err = cancelCell(x.h, st, id, *note, !*keepRunning)
 		return err
 	}); err != nil {
 		return err
+	}
+	if retry {
+		fmt.Fprintf(x.out, "sent Escape to bee %s for cancelled cell #%d\n", bee, id)
+		return nil
 	}
 	msg := "cancelled"
 	if *note != "" {
@@ -1273,9 +1309,9 @@ func cmdCellCancel(args []string) error {
 		Bee:    bee,
 		Msg:    msg,
 	}})
-	fmt.Printf("cell #%d cancelled (%s)\n", id, bee)
+	fmt.Fprintf(x.out, "cell #%d cancelled (%s)\n", id, bee)
 	if warn != "" {
-		fmt.Println(warn)
+		fmt.Fprintln(x.out, warn)
 	}
 	return nil
 }
