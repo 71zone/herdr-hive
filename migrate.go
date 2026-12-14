@@ -13,7 +13,7 @@ import (
 )
 
 // orcaMapping is where `hive migrate orca` moves each entry of .orca/, as
-// paths relative to .orca/ and .hive/. docs/concepts/hive-dir.md has the same
+// paths relative to .orca/ and .hive/. docs/tech/concepts/hive-dir.md has the same
 // table.
 var orcaMapping = []struct{ From, To string }{
 	{"log.md", "log.md"},

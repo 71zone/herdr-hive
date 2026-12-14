@@ -15,7 +15,7 @@ A small Go orchestrator for coding agents running in [Herdr](https://herdr.dev) 
 - **harvest**: the summary of what happened while you were away: what needs you, what forage decided, finished and blocked cells (`hive harvest`).
 - **keeper**: the background loop (`hive keeper`, started as a background process by `hive up`; its log is `keeper.log` in the state directory). It dispatches cells, checks commits, nudges or blocks bees, and detects quota.
 
-Documentation: <https://71zone.github.io/herdr-hive/> (built by GitHub Pages from [docs/](docs/index.md)).
+Documentation: <https://71zone.github.io/herdr-hive/> (built by GitHub Pages from [docs/](docs/index.md); technical reference in [docs/tech/](docs/tech/index.md)).
 
 ## Install
 
@@ -44,7 +44,7 @@ go build -o hive .
 
 Dependencies are committed in `vendor/`, so builds need no network. After a dependency change run `go mod tidy && go mod vendor`.
 
-Run `scripts/check.sh` before a commit: it runs the CI gates (gofmt, `go vet`, `go test -race`, shellcheck, and `golangci-lint` with `.golangci.yml` when installed) offline. The tests run as on the CI runner: a fresh copy of the tree, empty `HOME`, no git config or identity, no herdr or hive variables, `TZ=UTC` ([release](docs/reference/release.md#ci)).
+Run `scripts/check.sh` before a commit: it runs the CI gates (gofmt, `go vet`, `go test -race`, shellcheck, and `golangci-lint` with `.golangci.yml` when installed) offline. The tests run as on the CI runner: a fresh copy of the tree, empty `HOME`, no git config or identity, no herdr or hive variables, `TZ=UTC` ([release](docs/tech/reference/release.md#ci)).
 
 ## Release
 
@@ -108,7 +108,7 @@ hive eval compare A.json B.json   # paired comparison with fixed-seed 95% bootst
 
 > **Cost warning:** `hive eval real` and `hive eval run` start real `omp` or `agy` bees and **use agent quota**. Both refuse to run without `--yes` and print an estimate (`cases x trials x median cycle minutes from hive stats`) plus `this uses agent quota` before starting (`eval run` also enforces `--max-runs 40` by default, answers up to 2 bee questions per cell, and excludes `aborted` cells from rates). Always preview experiments with `hive eval plan` or `--dry-run` first.
 
-Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/eval-design.md](docs/eval-design.md) for the full eval design and [docs/reference/eval.md](docs/reference/eval.md) for the case format, outcome eval fixture (`eval/fixture/`), and experiment workflow.
+Every real incident must add one case under `eval/cases/`. Detector tests and `screen_files` steps use sanitized screen fixtures under `eval/screens/<harness>/<state>.txt` (`agy/quota.txt` is a labeled real `agy` sample; `omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`). See [docs/tech/eval-design.md](docs/tech/eval-design.md) for the full eval design and [docs/tech/reference/eval.md](docs/tech/reference/eval.md) for the case format, outcome eval fixture (`eval/fixture/`), and experiment workflow.
 
 ## Shared hive dir (.hive/)
 
@@ -122,7 +122,7 @@ The queen and every bee share one directory, `.hive/` at the project root (the w
 | `.hive/signals/` | `hive signal send "text"` writes a note; the keeper tells the queen in one line. |
 | `.hive/out/` | Other files and artifacts. |
 
-A project that used the older `.orca/` convention runs `hive migrate orca` (`--dry-run` first): it moves the files into `.hive/` without replacing any file and keeps their modification times, leaves `.orca/MOVED.md`, and lists the `AGENTS.md`, `CLAUDE.md` and skill files that still mention `.orca`. After that the keeper reminds a bee that writes into `.orca/` to use `.hive/` instead (`guards.legacy_dir`). The mapping is in [docs/concepts/hive-dir.md](docs/concepts/hive-dir.md).
+A project that used the older `.orca/` convention runs `hive migrate orca` (`--dry-run` first): it moves the files into `.hive/` without replacing any file and keeps their modification times, leaves `.orca/MOVED.md`, and lists the `AGENTS.md`, `CLAUDE.md` and skill files that still mention `.orca`. After that the keeper reminds a bee that writes into `.orca/` to use `.hive/` instead (`guards.legacy_dir`). The mapping is in [docs/tech/concepts/hive-dir.md](docs/tech/concepts/hive-dir.md).
 
 ## Schedules
 
@@ -140,7 +140,7 @@ hive schedule list            # rm ID | pause ID | resume ID
 - Repeats run at most once a minute. Each job sends at most `guards.schedule_max_per_hour` messages or cells per hour (default 6).
 - Jobs live in the keeper state and survive a restart: a one-shot job missed while the keeper was down fires once when it starts; missed repeats are skipped, not backfilled. `--cron` uses local time and numeric fields only.
 
-Details: [docs/concepts/schedule.md](docs/concepts/schedule.md).
+Details: [docs/tech/concepts/schedule.md](docs/tech/concepts/schedule.md).
 
 ## Meta-workspaces (child repos that the parent ignores)
 

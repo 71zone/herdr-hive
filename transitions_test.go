@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var updateDocs = flag.Bool("update", false, "rewrite the generated transition tables in docs/")
+var updateDocs = flag.Bool("update", false, "rewrite the generated transition tables in docs/tech/")
 
 // cellStatusOrder is every cell status, "" (not in the state yet) first.
 var cellStatusOrder = []string{"", CellTodo, CellRunning, CellBlocked, CellDone, CellCancelled}
@@ -414,7 +414,7 @@ func reachable(from, to string, n int) bool {
 	return false
 }
 
-// TestTransitionDocs keeps the generated tables in docs/ equal to the Go
+// TestTransitionDocs keeps the generated tables in docs/tech/ equal to the Go
 // tables. Run `go test -run TestTransitionDocs -update` after a change.
 func TestTransitionDocs(t *testing.T) {
 	cellName := func(s string, mermaid bool) string {
@@ -443,8 +443,8 @@ func TestTransitionDocs(t *testing.T) {
 		path, id string
 		body     string
 	}{
-		{"docs/concepts/cell.md", "cell-transitions", renderTransitions(cellTransitions, cellStatusOrder, cellName)},
-		{"docs/concepts/bee.md", "context-gate-transitions", renderTransitions(gateTransitions, []string{"", gatePending}, gateName)},
+		{"docs/tech/concepts/cell.md", "cell-transitions", renderTransitions(cellTransitions, cellStatusOrder, cellName)},
+		{"docs/tech/concepts/bee.md", "context-gate-transitions", renderTransitions(gateTransitions, []string{"", gatePending}, gateName)},
 	}
 	for _, d := range docs {
 		b, err := os.ReadFile(d.path)

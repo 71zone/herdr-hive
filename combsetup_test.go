@@ -69,7 +69,7 @@ func TestCombSetupRunsInEachRepoOfNewComb(t *testing.T) {
 	root := setupRepo(t)
 	cfg := &Config{Repo: root, Repos: []string{"auto"}, Combs: Combs{Root: t.TempDir(), Base: "HEAD", Setup: Commands{
 		`echo "$HIVE_MAIN_TREE|$HIVE_COMB" >> setup.log`,
-		`[ ! -d "$HIVE_MAIN_TREE/node_modules" ] || ln -s "$HIVE_MAIN_TREE/node_modules" node_modules`, // the Node example in docs/concepts/comb.md
+		`[ ! -d "$HIVE_MAIN_TREE/node_modules" ] || ln -s "$HIVE_MAIN_TREE/node_modules" node_modules`, // the Node example in docs/tech/concepts/comb.md
 	}}}
 	h := realHost{}
 	path, branch, subs, _, err := createComb(h, cfg, "dev", "")

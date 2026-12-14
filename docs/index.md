@@ -1,14 +1,7 @@
----
-okf_version: "0.2"
----
+# herdr-hive
 
-# Start here
+herdr-hive (`hive`) is a small Go orchestrator for coding agents in Herdr tabs: you chat with one queen, she queues cells, and bees do the work in their own combs while a keeper checks the result.
 
-* [Architecture](architecture.md) - How hive is built: one queen, many bees, one keeper loop, all driven through Herdr and git.
-* [Eval Design](eval-design.md) - How scenario eval, recorded screens, `hive stats`, outcome eval, and policy experiments connect.
+## Technical reference
 
-# Subdirectories
-
-* [concepts](concepts/index.md) - The domain terms: queen, bee, comb, cell, reserve, swarm, forage, harvest, report, keeper.
-* [components](components/index.md) - The Go source files and what each one owns.
-* [reference](reference/index.md) - CLI commands, `hive.yaml`, files on disk, environment, release flow.
+* [Technical reference](./tech/index.md)
