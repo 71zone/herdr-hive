@@ -500,7 +500,8 @@ func joinKey(prefix, key string) string {
 	return prefix + "." + key
 }
 
-// schemaLeaves lists every settable dotted key; map values read <bee>.
+// schemaLeaves lists every settable dotted key; map values read <bee>
+// (<kind> under routes).
 func schemaLeaves(prefix string, n *schemaNode, out *[]string) {
 	n = n.resolve()
 	if n.kind() != "object" {
@@ -511,7 +512,11 @@ func schemaLeaves(prefix string, n *schemaNode, out *[]string) {
 		schemaLeaves(joinKey(prefix, k), n.Properties[k], out)
 	}
 	if ap := n.additional(); ap != nil {
-		schemaLeaves(joinKey(prefix, "<bee>"), ap, out)
+		name := "<bee>"
+		if prefix == "routes" {
+			name = "<kind>"
+		}
+		schemaLeaves(joinKey(prefix, name), ap, out)
 	}
 }
 

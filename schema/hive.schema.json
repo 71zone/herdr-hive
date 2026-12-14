@@ -65,6 +65,24 @@
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/bee" }
     },
+    "routes": {
+      "type": "object",
+      "description": "Cell kind -> bee. hive cell add --kind KIND sends the cell to routes.KIND (--to wins when both are given). Each bee must be in bees (a dormant one is allowed). Example: hive config set routes.research researcher.",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/name" }
+    },
+    "cells": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Defaults of hive cell add.",
+      "properties": {
+        "preamble": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File whose text hive cell add puts before every cell's spec (the shared bee rules), so the queen does not paste them into each spec. A relative path is relative to repo. Unset: .hive/specs/_common.md when it exists. hive cell add --no-preamble leaves it out."
+        }
+      }
+    },
     "queens": {
       "type": "object",
       "additionalProperties": false,

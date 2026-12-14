@@ -29,6 +29,8 @@ Change it with commands, not by hand: `hive bee add|rm|set` for bees and `hive c
 | `combs.setup` | no | Shell command, or list of commands, run once in each repo dir of a new comb before the bee starts, with `HIVE_MAIN_TREE` (that repo's main checkout) and `HIVE_COMB` set; a non-zero exit fails comb creation. Not run on reuse, `hive comb sync` or `hive reset`. See [comb setup](/concepts/comb.md#setup) for a Node example. |
 | `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`, `context`. |
 | `bees` | no | Map of name to bee spec. |
+| `routes` | no | Map of cell kind to bee: `hive cell add --kind KIND` sends the cell to `routes.KIND` (`--to` wins when both are given). Each kind is a name (`^[a-z][a-z0-9_-]{0,31}$`); each bee must be in `bees` (a dormant one is fine). Set one with `hive config set routes.research researcher`. |
+| `cells.preamble` | no | File whose text `hive cell add` puts before every cell's spec, a blank line between (the rules every bee shares). A relative path is relative to `repo`. Unset: `.hive/specs/_common.md` when it exists. A missing file fails `cell add`; `--no-preamble` leaves it out for one cell. |
 | `queens.ignore` | no | Herdr agent names (each ends in `-queen`) of other hives' queens that `hive queens` and `hive tell --queens` skip. See [queen](/concepts/queen.md#other-queens). |
 | `release.check` | no | Shell command `hive release` runs in step 3 (via `/bin/sh -c`). Unset: `/bin/sh scripts/check.sh` when the repo has that file; empty: no check. |
 | `release.eval` | no | Also run `hive eval` in step 3 of `hive release` (default `false`). |
@@ -140,4 +142,9 @@ bees:
     harness: omp
     comb: true
     dormant: true
+  researcher:
+    harness: omp
+routes:
+  research: researcher
+  browser: researcher
 ```

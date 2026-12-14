@@ -17,14 +17,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// cio carries the host and output streams of the hive.yaml commands, so
-// tests and the eval harness can run them on a fake host.
+// cio carries the host and streams of the hive.yaml commands and hive cell
+// add, so tests and the eval harness can run them on a fake host.
 type cio struct {
 	h        Host
+	in       io.Reader
 	out, err io.Writer
 }
 
-func realIO() cio { return cio{h: realHost{}, out: os.Stdout, err: os.Stderr} }
+func realIO() cio { return cio{h: realHost{}, in: os.Stdin, out: os.Stdout, err: os.Stderr} }
 
 const beeUsage = "usage: hive bee add|rm|list|set (hive help bee)"
 
@@ -204,10 +205,23 @@ func (x cio) beeRm(args []string) error {
 		return fmt.Errorf("bee %s is the reserve of %s; give %s another reserve first (hive bee set %s reserve=BEE), or pass --force to remove it and clear that reserve",
 			name, strings.Join(users, ", "), plural(len(users), "it", "them"), users[0])
 	}
+	var kinds []string
+	for _, k := range sortedKeys(cfg.Routes) {
+		if cfg.Routes[k] == name {
+			kinds = append(kinds, k)
+		}
+	}
+	if len(kinds) > 0 && !*force {
+		return fmt.Errorf("bee %s is the route of %s %s; route %s to another bee first (hive config set routes.%s BEE), or pass --force to remove it and those routes",
+			name, plural(len(kinds), "kind", "kinds"), strings.Join(kinds, ", "), plural(len(kinds), "it", "them"), kinds[0])
+	}
 	edit := func(root *yaml.Node) error {
 		nodeUnset(root, []string{"bees", name})
 		for _, u := range users {
 			nodeUnset(root, []string{"bees", u, "reserve"})
+		}
+		for _, k := range kinds {
+			nodeUnset(root, []string{"routes", k})
 		}
 		return nil
 	}
@@ -261,6 +275,9 @@ func (x cio) beeRm(args []string) error {
 		fmt.Fprintf(x.out, "bee %s removed from %s\n", name, path)
 		if len(users) > 0 {
 			fmt.Fprintf(x.out, "cleared reserve of %s\n", strings.Join(users, ", "))
+		}
+		if len(kinds) > 0 {
+			fmt.Fprintf(x.out, "removed %s %s\n", plural(len(kinds), "route", "routes"), strings.Join(kinds, ", "))
 		}
 		if len(open) > 0 {
 			fmt.Fprintf(x.err, "hive: warning: %s still %s to %s, which is gone: cancel %s (hive cell cancel ID)\n",

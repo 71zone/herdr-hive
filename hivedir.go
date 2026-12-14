@@ -255,6 +255,44 @@ func resolveSpec(arg, hiveDir string) (string, error) {
 	return "", fmt.Errorf("--spec %q: no such file (tried %s)", arg, strings.Join(tried, ", "))
 }
 
+// commonSpecName is the shared spec hive cell add puts before every cell's
+// spec when hive.yaml sets no cells.preamble.
+const commonSpecName = "_common.md"
+
+// cellPreamble returns the text hive cell add puts before a cell's spec:
+// the file cells.preamble names (relative to the repo), else
+// .hive/specs/_common.md when it exists, else "".
+func cellPreamble(cfg *Config) (string, error) {
+	p := cfg.Cells.Preamble
+	if p == "" {
+		b, err := os.ReadFile(filepath.Join(hiveDirOf(cfg.Repo), "specs", commonSpecName))
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		return strings.TrimSpace(string(b)), err
+	}
+	p = expandHome(p)
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(cfg.Repo, p)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", fmt.Errorf("cells.preamble: %w", err)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+// withPreamble puts preamble before spec, a blank line between them.
+func withPreamble(preamble, spec string) string {
+	switch {
+	case preamble == "":
+		return spec
+	case spec == "":
+		return preamble
+	}
+	return preamble + "\n\n" + spec
+}
+
 // defaultReportPath is where the bee of a --no-commit cell without --report
 // writes its report.
 func defaultReportPath(hiveDir string, id int) string {

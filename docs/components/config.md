@@ -39,6 +39,7 @@ sources:
 - `harness` is `omp` or `agy`; `permissions` is `yolo` or `ask`.
 - The queen cannot use `comb`, `dormant` or `reserve`. No bee is named `queen`.
 - A `reserve` names another existing bee.
+- Each `routes` kind is a valid name and routes to an existing bee (dormant allowed). `cells.preamble` is not blank.
 - `quota` keys are harnesses and its values compile as regexes.
 - `combs.setup` is a string or a list of strings; no command is empty.
 - Each `queens.ignore` name ends in `-queen` and is listed once.

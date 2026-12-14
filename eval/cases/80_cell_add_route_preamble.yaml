@@ -1,0 +1,27 @@
+name: cell_add_route_preamble
+description: The queen sets a route and adds a cell with hive cell add --kind and --text; the cell goes to the routed bee and its prompt holds .hive/specs/_common.md before the inline spec.
+tags: [config, cell-add, regression]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+    scout: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: warm up, bee: dev, status: done}
+script:
+  - tick: 1
+    status: {dev: idle, scout: idle}
+    files:
+      .hive/specs/_common.md: "Shared bee rules: one commit, offline tests."
+  - tick: 2
+    config_cmds:
+      - config set routes.research scout
+      - cell add read-docs --kind research --text Summarize-the-docs
+    status: {dev: idle, scout: idle}
+expect:
+  cells:
+    2: {status: running, bee: scout}
+  events: [dispatched]
+  prompts:
+    - bee: scout
+      contains: ["Shared bee rules: one commit, offline tests.\n\nSummarize-the-docs"]

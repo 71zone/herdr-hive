@@ -83,8 +83,12 @@ Bees:
                          (cherry-picks count as merged) and the trees are clean; else print what blocks it
 
 Cells:
-  cell add TITLE --to BEE [--after ID]... [--spec FILE|NAME] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]
+  cell add TITLE (--to BEE | --kind KIND) [--spec FILE|NAME | --text TEXT|-] [--no-preamble] [--after ID]... [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]
                          --spec NAME: a bare name that is not a file is read from .hive/specs/NAME (or NAME.md)
+                         --text: the spec given inline (- reads it from stdin); not with --spec
+                         --kind: the bee is routes.KIND of hive.yaml (--to wins when both are given)
+                         the file cells.preamble names (default .hive/specs/_common.md, when it exists) goes before
+                         the spec; --no-preamble leaves it out. cell show prints the final spec
                          --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
                          its report goes to .hive/reports/cell-<id>.md unless --report FILE
                          --context: compact, reset or keep the bee after the cell without asking the queen; auto picks
@@ -1167,7 +1171,7 @@ func cmdCell(args []string) error {
 	}
 	switch args[0] {
 	case "add":
-		return cmdCellAdd(args[1:])
+		return realIO().cellAdd(args[1:])
 	case "cancel":
 		return cmdCellCancel(args[1:])
 	case "resume":
@@ -1463,10 +1467,15 @@ func (l *globList) Set(v string) error {
 	return nil
 }
 
-func cmdCellAdd(args []string) error {
+const cellAddUsage = "usage: hive cell add TITLE (--to BEE | --kind KIND) [--spec FILE|NAME | --text TEXT|-] [--no-preamble] [--after ID]... [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]"
+
+func (x cio) cellAdd(args []string) error {
 	c := newCommon("cell add")
-	to := c.fs.String("to", "", "target bee name (required)")
+	to := c.fs.String("to", "", "target bee name")
+	kind := c.fs.String("kind", "", "cell kind; the bee is routes.KIND of hive.yaml")
 	specFile := c.fs.String("spec", "", "path to cell spec file")
+	text := c.fs.String("text", "", "the spec given inline; - reads it from stdin")
+	noPreamble := c.fs.Bool("no-preamble", false, "leave out the preamble (cells.preamble, default .hive/specs/_common.md)")
 	verifyCmd := c.fs.String("verify", "", "shell command to run in the bee's comb root (or repo root for comb-less bees); relative paths resolve against it")
 	var allowGlobs, denyGlobs globList
 	c.fs.Var(&allowGlobs, "allow", "")
@@ -1484,8 +1493,13 @@ func cmdCellAdd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 || *to == "" {
-		return fmt.Errorf("usage: hive cell add TITLE --to BEE [--after ID]... [--spec FILE] [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]")
+	set := map[string]bool{}
+	c.fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if len(pos) != 1 || (*to == "" && *kind == "") {
+		return errors.New(cellAddUsage)
+	}
+	if *specFile != "" && set["text"] {
+		return errors.New("--spec and --text both give the spec; use one")
 	}
 	if *ctxPolicy != "" && !contains(contextPolicies, *ctxPolicy) {
 		return fmt.Errorf("--context %q: must be one of %v", *ctxPolicy, contextPolicies)
@@ -1496,27 +1510,23 @@ func cmdCellAdd(args []string) error {
 	if *timeoutMin < 0 {
 		return fmt.Errorf("--timeout %d: must be >= 0 (0 = guards.cell_timeout_min)", *timeoutMin)
 	}
-	verifySet := false
-	c.fs.Visit(func(f *flag.Flag) {
-		if f.Name == "verify" {
-			verifySet = true
-		}
-	})
 	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
-	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
+	if warns, err := guardWarnings(x.h, cfg); err == nil {
 		for _, w := range warns {
-			fmt.Fprintln(os.Stderr, w)
+			fmt.Fprintln(x.err, w)
 		}
 	}
-	if _, ok := cfg.Bees[*to]; !ok {
-		return fmt.Errorf("--to %q: not a bee bee in %s", *to, path)
+	bee, err := cellBee(cfg, path, *to, *kind)
+	if err != nil {
+		return err
 	}
 	hiveDir := hiveDirOf(cfg.Repo)
 	spec, specDir := "", ""
-	if *specFile != "" {
+	switch {
+	case *specFile != "":
 		p, err := resolveSpec(*specFile, hiveDir)
 		if err != nil {
 			return err
@@ -1526,6 +1536,25 @@ func cmdCellAdd(args []string) error {
 			return err
 		}
 		spec, specDir = strings.TrimSpace(string(b)), specTopic(p, hiveDir)
+	case set["text"]:
+		spec = *text
+		if spec == "-" {
+			b, err := io.ReadAll(x.in)
+			if err != nil {
+				return fmt.Errorf("--text -: %w", err)
+			}
+			spec = string(b)
+		}
+		if spec = strings.TrimSpace(spec); spec == "" {
+			return errors.New("--text: the spec is empty")
+		}
+	}
+	if !*noPreamble {
+		pre, err := cellPreamble(cfg)
+		if err != nil {
+			return err
+		}
+		spec = withPreamble(pre, spec)
 	}
 	var t *Cell
 	var waits []string
@@ -1540,7 +1569,7 @@ func cmdCellAdd(args []string) error {
 			Title:        pos[0],
 			Spec:         spec,
 			SpecDir:      specDir,
-			Bee:          *to,
+			Bee:          bee,
 			After:        after,
 			Allow:        allowGlobs,
 			Deny:         denyGlobs,
@@ -1552,7 +1581,7 @@ func cmdCellAdd(args []string) error {
 			Parallel:     *parallel,
 			RequireFresh: *requireFresh,
 		}
-		if verifySet {
+		if set["verify"] {
 			v := *verifyCmd
 			t.Verify = &v
 		}
@@ -1567,10 +1596,10 @@ func cmdCellAdd(args []string) error {
 		return err
 	}
 	for _, w := range waits {
-		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", t.ID, w)
+		fmt.Fprintf(x.err, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", t.ID, w)
 	}
 	if t.Parallel {
-		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d runs with --parallel: it may run while another cell works in the same tree, so the keeper does not count its commits or check its scope, nor those of a cell running in that tree with it\n", t.ID)
+		fmt.Fprintf(x.err, "hive: warning: cell #%d runs with --parallel: it may run while another cell works in the same tree, so the keeper does not count its commits or check its scope, nor those of a cell running in that tree with it\n", t.ID)
 	}
 	if t.NoCommit && t.Report == defaultReportPath(hiveDir, t.ID) {
 		_ = os.MkdirAll(filepath.Dir(t.Report), 0o755)
@@ -1583,15 +1612,37 @@ func cmdCellAdd(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(string(b))
+		fmt.Fprintln(x.out, string(b))
 		return nil
 	}
 	if t.NoCommit {
-		fmt.Printf("cell #%d added (%s); report: %s\n", t.ID, t.Bee, t.Report)
+		fmt.Fprintf(x.out, "cell #%d added (%s); report: %s\n", t.ID, t.Bee, t.Report)
 		return nil
 	}
-	fmt.Printf("cell #%d added (%s)\n", t.ID, t.Bee)
+	fmt.Fprintf(x.out, "cell #%d added (%s)\n", t.ID, t.Bee)
 	return nil
+}
+
+// cellBee is the bee of hive cell add: --to when given, else routes.KIND.
+// A --kind with no route is an error even next to --to, so a typo shows.
+func cellBee(cfg *Config, path, to, kind string) (string, error) {
+	if kind != "" {
+		routed, ok := cfg.Routes[kind]
+		if !ok {
+			known := "none"
+			if len(cfg.Routes) > 0 {
+				known = strings.Join(sortedKeys(cfg.Routes), ", ")
+			}
+			return "", fmt.Errorf("--kind %q: no route in %s (known kinds: %s); add one with hive config set routes.%s BEE, or pass --to BEE", kind, path, known, kind)
+		}
+		if to == "" {
+			to = routed
+		}
+	}
+	if _, ok := cfg.Bees[to]; !ok {
+		return "", fmt.Errorf("--to %q: not a bee in %s (bees: %s)", to, path, strings.Join(sortedKeys(cfg.Bees), ", "))
+	}
+	return to, nil
 }
 
 func writeKeeperPID(project string, pid int) error {

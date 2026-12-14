@@ -16,7 +16,7 @@ sources:
 
 # Definition
 
-A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. A cell added with `--no-commit` (a read-only audit, a report) is the exception: it makes no commit and is done when the bee reports done. [^engine]
+A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. The spec comes from `--spec FILE|NAME` or inline from `--text` (`-` reads stdin); the shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it unless `--no-preamble`. The bee is `--to BEE`, or `routes.KIND` of hive.yaml for `--kind KIND`. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. A cell added with `--no-commit` (a read-only audit, a report) is the exception: it makes no commit and is done when the bee reports done. [^engine]
 
 # Status
 

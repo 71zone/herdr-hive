@@ -30,6 +30,15 @@ type Config struct {
 	Guards      Guards              `yaml:"guards,omitempty"`
 	Queens      Queens              `yaml:"queens,omitempty"`
 	Release     ReleaseConfig       `yaml:"release,omitempty"`
+	Routes      map[string]string   `yaml:"routes,omitempty"` // cell kind -> bee; hive cell add --kind KIND picks the bee
+	Cells       CellsConfig         `yaml:"cells,omitempty"`
+}
+
+// CellsConfig is the cells: section of hive.yaml.
+type CellsConfig struct {
+	// Preamble is a file whose text hive cell add puts before every cell's
+	// spec. Unset: .hive/specs/_common.md when it exists.
+	Preamble string `yaml:"preamble,omitempty"`
 }
 
 const (
@@ -494,6 +503,17 @@ func (c *Config) Validate() error {
 				add("bees.%s.reserve: cannot point to itself", n)
 			}
 		}
+	}
+	for _, k := range sortedKeys(c.Routes) {
+		if !nameRe.MatchString(k) {
+			add("routes.%s: kind must match %s", k, nameRe)
+		}
+		if _, ok := c.Bees[c.Routes[k]]; !ok {
+			add("routes.%s: unknown bee %q (bees: %s)", k, c.Routes[k], strings.Join(sortedKeys(c.Bees), ", "))
+		}
+	}
+	if c.Cells.Preamble != "" && strings.TrimSpace(c.Cells.Preamble) == "" {
+		add("cells.preamble: must not be blank")
 	}
 	seenIgnore := map[string]bool{}
 	for _, n := range c.Queens.Ignore {

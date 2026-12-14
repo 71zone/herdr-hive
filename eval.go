@@ -93,7 +93,7 @@ type EvalStep struct {
 	ReadErrors    map[string][]string   `yaml:"read_errors,omitempty"`
 	Git           map[string]EvalGit    `yaml:"git,omitempty"`
 	ConfigEdit    *EvalConfig           `yaml:"config_edit,omitempty"`
-	ConfigCmds    []string              `yaml:"config_cmds,omitempty"`   // `bee ...` or `config ...` hive commands, split on spaces, run against hive.yaml before the tick
+	ConfigCmds    []string              `yaml:"config_cmds,omitempty"`   // `bee ...`, `config ...` or `cell add ...` hive commands, split on spaces, run against hive.yaml before the tick
 	ScheduleCmds  []string              `yaml:"schedule_cmds,omitempty"` // `every ...`, `at ...` or `schedule ...` hive commands, split on spaces, run at the tick's time before the pass
 	ContextGate   []EvalGateAction      `yaml:"context_gate,omitempty"`
 	Answer        []EvalAnswerAction    `yaml:"answer,omitempty"`
@@ -973,22 +973,26 @@ func restoreEnv(k, v string, had bool) {
 	}
 }
 
-// runEvalConfigCmd runs one `bee ...` or `config ...` command of a step's
-// config_cmds against the case's hive.yaml, as the queen would.
+// runEvalConfigCmd runs one `bee ...`, `config ...` or `cell add ...` command
+// of a step's config_cmds against the case's hive.yaml, as the queen would.
 func runEvalConfigCmd(h Host, cfgPath, line string) error {
 	args := strings.Fields(line)
 	if len(args) == 0 {
 		return fmt.Errorf("empty command")
 	}
-	x := cio{h: h, out: io.Discard, err: io.Discard}
+	x := cio{h: h, in: strings.NewReader(""), out: io.Discard, err: io.Discard}
 	rest := append(args[1:], "-c", cfgPath)
 	switch args[0] {
 	case "bee":
 		return x.bee(rest)
 	case "config":
 		return x.config(rest)
+	case "cell":
+		if len(rest) > 0 && rest[0] == "add" {
+			return x.cellAdd(rest[1:])
+		}
 	}
-	return fmt.Errorf("config_cmds runs bee and config commands, not %q", args[0])
+	return fmt.Errorf("config_cmds runs bee, config and cell add commands, not %q", strings.Join(args[:min(2, len(args))], " "))
 }
 
 // runEvalScheduleCmd runs one hive every|at|schedule command at now.
