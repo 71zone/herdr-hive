@@ -154,6 +154,7 @@ func TestPushDetectionWarnsForSharedBranchPush(t *testing.T) {
 	st := pushTestState(&Bee{Bee: "dev", Agent: "p-dev", CWD: w.repo}, w.repo)
 	st.Cells = []*Cell{{ID: 1, Title: "work", Bee: "dev", Status: CellTodo}}
 	cfg := pushTestCfg(w.repo)
+	cfg.Guards.DigestS = new(0) // count queen prompts per notice
 	Tick(f, cfg, st, t0)
 	commitFile(t, w.repo, "a.txt", "a\n")
 	gitPush(t, w.repo, "origin", "main")
@@ -190,6 +191,7 @@ func TestPushUnclearMergedPerCell(t *testing.T) {
 	st := pushTestState(&Bee{Bee: "dev", Agent: "p-dev", CWD: w.repo}, w.repo)
 	st.Cells = []*Cell{{ID: 1, Title: "work", Bee: "dev", Status: CellTodo}}
 	cfg := pushTestCfg(w.repo)
+	cfg.Guards.DigestS = new(0) // count queen prompts per notice
 	Tick(f, cfg, st, t0)
 	dispatchRefs := st.Cells[0].RemoteRefs
 	commitFile(t, w.repo, "a.txt", "a\n")

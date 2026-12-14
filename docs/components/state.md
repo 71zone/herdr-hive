@@ -32,6 +32,8 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](/refe
 | `decisions` | list | all decisions |
 | `next_decision_id` | int | next decision id |
 | `harvest_seen` | time | cut-off for `harvest --since last` |
+| `queen_digest` | list | queen notices held for the next digest (`guards.digest_s`): `kind, text` |
+| `queen_digest_since` | time | when the oldest held notice came |
 | `jobs` | list | [schedule](/concepts/schedule.md) jobs: `id, kind` (`every`, `at`, `cron`), `every_s, cron, when, dir, tell, text, cell` (`title, to, spec`), `next, paused, created, fired, runs, checking` (host key of a running `--when` command), `last_output` (dedupe), `sent` (deliveries of the last hour, for the cap), `pending, pending_n` (held message and fires merged into it), `capped_at, last_cell, error` |
 | `next_job_id` | int | last schedule job id given out |
 

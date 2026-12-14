@@ -63,24 +63,29 @@ func TestContextGateMessageHintsAndOnceOnly(t *testing.T) {
 			if st.Bees["dev"].ContextGate != "pending" {
 				t.Fatalf("context_gate=%q, want pending", st.Bees["dev"].ContextGate)
 			}
+			if qp := f.promptsTo("p-queen"); len(qp) != 0 {
+				t.Fatalf("queen woken inside the digest window: %v", qp)
+			}
+			// Past guards.digest_s the done and gate notices go as one digest.
+			Tick(f, nil, st, t0.Add(21*time.Second))
 			qp := f.promptsTo("p-queen")
-			if len(qp) != 2 {
-				t.Fatalf("expected done + gate prompts to queen, got %d: %v", len(qp), qp)
+			if len(qp) != 1 || !strings.Contains(qp[0], "cell #1 done") {
+				t.Fatalf("expected one digest with done + gate to queen, got %d: %v", len(qp), qp)
 			}
-			if !strings.Contains(qp[1], tc.wantSub) {
-				t.Fatalf("gate prompt %q missing %q", qp[1], tc.wantSub)
+			if !strings.Contains(qp[0], tc.wantSub) {
+				t.Fatalf("digest %q missing %q", qp[0], tc.wantSub)
 			}
-			if tc.wantLack != "" && strings.Contains(qp[1], tc.wantLack) {
-				t.Fatalf("gate prompt %q unexpectedly contained %q", qp[1], tc.wantLack)
+			if tc.wantLack != "" && strings.Contains(qp[0], tc.wantLack) {
+				t.Fatalf("digest %q unexpectedly contained %q", qp[0], tc.wantLack)
 			}
 
 			// Later ticks must neither dispatch cell #2 nor repeat the gate message.
-			Tick(f, nil, st, t0.Add(2*time.Second))
-			Tick(f, nil, st, t0.Add(3*time.Second))
+			Tick(f, nil, st, t0.Add(42*time.Second))
+			Tick(f, nil, st, t0.Add(63*time.Second))
 			if tc.next != nil && tc.next.Status != CellTodo {
 				t.Fatalf("gated bee dispatched cell #2: %+v", tc.next)
 			}
-			if got := len(f.promptsTo("p-queen")); got != 2 {
+			if got := len(f.promptsTo("p-queen")); got != 1 {
 				t.Fatalf("gate prompt repeated on later ticks: %d prompts", got)
 			}
 		})
@@ -202,7 +207,7 @@ func TestKeepWhileWorkingIsQueuedForIdle(t *testing.T) {
 }
 
 func TestContextGateDisabledSkipsGate(t *testing.T) {
-	cfg, err := load(t, "version: 1\nproject: p\nrepo: /r\ncontext_gate: false\nqueen: {harness: omp}\n")
+	cfg, err := load(t, "version: 1\nproject: p\nrepo: /r\ncontext_gate: false\nqueen: {harness: omp}\nguards: {digest_s: 0}\n")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -294,6 +294,10 @@ func TestAdoptMetaWorkspaceAlreadyNamedQueenThenUpAndKeeperNotifies(t *testing.T
 	if err := k.pass(t0.Add(2 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
+	// The done and gate notices reach the queen as one digest after guards.digest_s.
+	if err := k.pass(t0.Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	got := strings.Join(f.promptsTo("zone71-queen"), "\n")
 	if !strings.Contains(got, "cell #1 done") || !strings.Contains(got, "hive compact dev") {
 		t.Fatalf("queen was not notified: %q", got)

@@ -92,7 +92,7 @@ func (k *tick) markShared(t *Cell) {
 		t.SharedWith = append(t.SharedWith, c.ID)
 		msg := fmt.Sprintf("cells #%d (%s) and #%d (%s) run in the same tree %s at the same time: their commit-count and scope checks are off, and no bee is told to squash, amend or revert", c.ID, c.Bee, t.ID, t.Bee, k.treeOf(w))
 		k.emit(t, "tree_shared", msg)
-		k.tellQueen(fmt.Sprintf("[hive] cell #%d tree_shared (%s): %s", t.ID, t.Bee, msg))
+		k.tellQueen("tree_shared", fmt.Sprintf("[hive] cell #%d tree_shared (%s): %s", t.ID, t.Bee, msg))
 	}
 }
 
@@ -122,5 +122,5 @@ func (k *tick) markSharedTrees() {
 func (k *tick) sharedGuardWarning(t *Cell, findings string) {
 	msg := findings + " (not sent to the bee: another cell ran in this tree, so the finding may be its, and an amend could rewrite its commit)"
 	k.emit(t, "guard_warning", msg)
-	k.tellQueen(fmt.Sprintf("[hive] cell #%d guard_warning (%s): %s", t.ID, t.Bee, msg))
+	k.tellQueen("guard_warning", fmt.Sprintf("[hive] cell #%d guard_warning (%s): %s", t.ID, t.Bee, msg))
 }

@@ -26,7 +26,7 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 
 - The config `queen:` block takes `harness`, `model`, `args` and `permissions`. It cannot set `comb`, `dormant` or `reserve` ([config](/components/config.md)).
 - "queen" is a reserved name: no [bee](/concepts/bee.md) can use it.
-- The keeper sends the queen a prompt for every `done`, `blocked` and `swarm` event.
+- The keeper sends the queen a prompt for every `done`, `blocked` and `swarm` event. Within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held.
 
 [^brief]: Queen briefing
 [^adopt]: hive adopt

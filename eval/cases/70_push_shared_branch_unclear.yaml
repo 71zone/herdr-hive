@@ -38,6 +38,8 @@ script:
         head: abc1234
         remote_refs:
           refs/remotes/origin/main: pushed9
+  - tick: 5
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, commit: abc1234}

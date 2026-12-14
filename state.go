@@ -244,6 +244,10 @@ type State struct {
 	SharedTreeWarned     string          `json:"shared_tree_warned,omitempty"`
 	SharedTreeWarnedBees map[string]bool `json:"shared_tree_warned_bees,omitempty"`
 	QueenQueue           []string        `json:"queen_queue,omitempty"`
+	// QueenDigest holds keeper notices for the queen's next digest
+	// (guards.digest_s); QueenDigestSince is when its oldest line came.
+	QueenDigest      []DigestLine `json:"queen_digest,omitempty"`
+	QueenDigestSince time.Time    `json:"queen_digest_since,omitempty"`
 	// SignalsPrimed is when the keeper first read .hive/signals; files older
 	// than that are never announced. SignalsSeen are the files it has read.
 	SignalsPrimed time.Time       `json:"signals_primed,omitempty"`

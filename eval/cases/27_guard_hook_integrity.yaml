@@ -28,6 +28,8 @@ script:
         head: abc1234
         dirty: false
         files: [a.go]
+  - tick: 5
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, commit: abc1234}

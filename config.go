@@ -41,6 +41,7 @@ const (
 	defaultAskRemindMin         = 10
 	defaultAutoAnswerMaxPerCell = 2
 	defaultScheduleMaxPerHour   = 6
+	defaultDigestS              = 20
 )
 
 type AutoAnswerRule struct {
@@ -82,6 +83,9 @@ type Guards struct {
 	// ScheduleMaxPerHour caps the messages (or cells) one hive every/at job
 	// sends in any hour.
 	ScheduleMaxPerHour *int `yaml:"schedule_max_per_hour,omitempty"`
+	// DigestS is the window in seconds that merges keeper notices for the
+	// queen into one message (0 turns merging off).
+	DigestS *int `yaml:"digest_s,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -137,6 +141,19 @@ func (c *Config) AskRemind() time.Duration {
 		return 0
 	}
 	return time.Duration(m) * time.Minute
+}
+
+// DigestWindow is how long the keeper holds non-urgent notices for the
+// queen before it sends them as one digest; zero sends each at once.
+func (c *Config) DigestWindow() time.Duration {
+	s := defaultDigestS
+	if c != nil && c.Guards.DigestS != nil {
+		s = *c.Guards.DigestS
+	}
+	if s <= 0 {
+		return 0
+	}
+	return time.Duration(s) * time.Second
 }
 
 func (c *Config) SharedTreeEnabled() bool {
@@ -487,6 +504,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.AskAfterS != nil && *c.Guards.AskAfterS < 0 {
 		add("guards.ask_after_s: must be >= 0, got %d", *c.Guards.AskAfterS)
+	}
+	if c.Guards.DigestS != nil && *c.Guards.DigestS < 0 {
+		add("guards.digest_s: must be >= 0, got %d", *c.Guards.DigestS)
 	}
 	if c.Guards.AskRemindMin != nil && *c.Guards.AskRemindMin < 0 {
 		add("guards.ask_remind_min: must be >= 0, got %d", *c.Guards.AskRemindMin)

@@ -98,7 +98,7 @@ func TestScheduleHoldsForOtherPromptsAndBeeCells(t *testing.T) {
 	st.Cells = []*Cell{running}
 	f.status["p-dev"] = "working"
 	k := &tick{h: f, cfg: cfg, st: st, now: schedT0}
-	k.tellQueen("[hive] other notice")
+	k.sendQueen("[hive] other notice")
 	k.checkSchedules()
 	k.deliverSchedules()
 	if got := f.promptsTo("p-queen"); !slices.Equal(got, []string{"[hive] other notice"}) {

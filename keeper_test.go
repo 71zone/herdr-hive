@@ -196,6 +196,7 @@ func TestKeeperMissingQueenLogsOnceSurvivesAndFlushesQueue(t *testing.T) {
 project: p
 repo: REPO
 queen: {harness: omp}
+guards: {digest_s: 0}
 bees:
   dev: {harness: agy, permissions: yolo, comb: true}
 `

@@ -230,6 +230,7 @@ func queueNext(st *State, id int, requireFresh bool) *Cell {
 // new blocker is.
 func TestDispatchCombBehindBlockedToldOncePerState(t *testing.T) {
 	_, cfg, f, st, w := cherryPickedWorkspace(t)
+	cfg.Guards.DigestS = new(0) // one prompt per notice, counted as it comes
 	alpha := w.SubDir("alpha")
 	commitFile(t, alpha, "extra.txt", "x\n")
 	recordBeeIdleHEAD(f, w) // an earlier cell's commit, not a rogue one

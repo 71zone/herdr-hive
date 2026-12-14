@@ -86,8 +86,9 @@ func TestDoneNotifiesQueen(t *testing.T) {
 	if len(evs) != 2 || evs[0].Type != "done" || evs[1].Type != "gate_pending" {
 		t.Fatalf("events: %+v", evs)
 	}
+	Tick(f, nil, st, t0.Add(22*time.Second)) // guards.digest_s (20) after the done
 	got := f.promptsTo("p-queen")
-	if len(got) != 2 || !strings.Contains(got[0], "cell #1 done") || !strings.Contains(got[0], "abc1234") || !strings.Contains(got[1], "hive compact implementer") {
+	if len(got) != 1 || !strings.Contains(got[0], "[hive] digest: 2 notices (1 done, 1 gate)") || !strings.Contains(got[0], "cell #1 done") || !strings.Contains(got[0], "abc1234") || !strings.Contains(got[0], "hive compact implementer") {
 		t.Fatalf("queen prompts: %q", got)
 	}
 }

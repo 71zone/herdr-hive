@@ -25,6 +25,8 @@ script:
         full_head: late999
   - tick: 5
     status: {dev: idle}
+  - tick: 6
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: cancelled}

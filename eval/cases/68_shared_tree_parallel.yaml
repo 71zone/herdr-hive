@@ -30,6 +30,8 @@ script:
     status: {b1: idle, b2: idle}
     git:
       b1: {commits: 2, head: aaa1111, dirty: true, files: [docs/a/x.md, docs/b/y.md]}
+  - tick: 4
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, commit: aaa1111}

@@ -164,6 +164,8 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - Commits that a bee brings in from main during a cell (`git merge --ff-only main`) do not count toward the cell's one commit; the keeper counts only commits main does not reach, and never suggests `git reset --soft` over them.
 - When a child repo leaves `repos:` or its worktree disappears from a bee's comb, the keeper drops it from that bee on its next pass with one `child_dropped` event instead of blocking the cell.
 
+- The keeper merges its notices for the queen within `guards.digest_s` (default 20 s, `0` turns it off) into one message, one line each grouped by kind with counts, so a burst of finished cells wakes the queen once. `ask`, `blocked`, `exhausted` and `rogue_commit` notices go at once, with the lines already held.
+
 ## Limits
 
 - Hard guards: `git push` is blocked in every worker bee's tab (`HIVE_PUSH_GUARD=1`; never blocks the human or the queen). For `lefthook` repos and combs, `hive guard install` writes `lefthook-local.yml` (excluded via `.git/info/exclude`) instead of overriding `core.hooksPath`, and `spawn` automatically installs the guard into every new or reused comb (failing closed and removing a new comb on error); for `husky`, plain, or hookless repos, `core.hooksPath` in bee tabs chains to any existing project hooks. A cell is done only when its comb is clean with exactly one new commit.

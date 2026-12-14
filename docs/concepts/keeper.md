@@ -21,6 +21,7 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 - `hive down` sends SIGTERM to the pid. Ctrl+C stops a foreground run.
 - Every exit (error such as `project is not up`, or signal) writes its reason to `keeper.log` and stderr.
 - If the queen entry is missing or her pane is gone, the keeper logs once per cause, stays running, and queues queen notices in state until the queen returns.
+- Within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held. Held lines are kept in state (`queen_digest`), so a keeper restart does not lose them.
 - The keeper does not restart by itself after a reboot. Run `hive up` again.
 
 # What it does each pass

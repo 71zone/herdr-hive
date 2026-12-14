@@ -36,6 +36,8 @@ script:
     screen_files: {dev: omp/idle.txt}
     git:
       dev: {commits: 1, head: autoans1, dirty: false}
+  - tick: 6
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, nudges: 0, commit: autoans1}

@@ -18,6 +18,8 @@ script:
     status: {dev: working}
   - tick: 4
     status: {dev: idle}
+  - tick: 5
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, nudges: 0}

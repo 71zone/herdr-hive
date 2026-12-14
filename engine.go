@@ -118,6 +118,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 		}
 		k.flushPushUnclear(t) // after the cell's own done or blocked notice
 	}
+	k.flushDigest()
 	k.deliverSchedules()
 	return k.evs, k.queenIssue
 }
@@ -146,7 +147,9 @@ func (k *tick) checkQueen() {
 	}
 }
 
-func (k *tick) tellQueen(msg string) {
+// sendQueen prompts the queen now, or queues msg when she is missing,
+// unreachable or has older notices waiting.
+func (k *tick) sendQueen(msg string) {
 	q, ok := k.st.Bees["queen"]
 	if !ok || q == nil {
 		k.st.QueenQueue = append(k.st.QueenQueue, msg)
@@ -174,7 +177,7 @@ func (k *tick) emit(t *Cell, typ, msg string) {
 	}
 	k.evs = append(k.evs, e)
 	if typ == "done" || typ == "blocked" || typ == "swarm" || typ == "comb_behind" || typ == "signal" {
-		k.tellQueen(label + ": " + msg)
+		k.tellQueen(typ, label+": "+msg)
 	}
 }
 
@@ -197,7 +200,7 @@ func (k *tick) emitDone(t *Cell, sha string) {
 	}
 	k.evs = append(k.evs, e)
 	label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
-	k.tellQueen(label + ": " + e.Msg)
+	k.tellQueen("done", label+": "+e.Msg)
 }
 
 // doneMsg is the text of a done event: the commit ids, then the title.
@@ -506,7 +509,7 @@ func (k *tick) applyContextPolicy(w *Bee) {
 	if err != nil {
 		w.ContextPolicy, w.ContextGateNote = "", fmt.Sprintf("context policy %s failed: %v", mode, err)
 		k.emit(&Cell{Bee: w.Bee}, "gate_pending", fmt.Sprintf("context policy %s failed for bee %s: %v; the queen decides", mode, w.Bee, err))
-		k.tellQueen(fmt.Sprintf("[hive] context policy %s failed for bee %s (%v). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s", mode, w.Bee, err, w.Bee, w.Bee, w.Bee))
+		k.tellQueen("gate", fmt.Sprintf("[hive] context policy %s failed for bee %s (%v). Decide before its next cell: hive compact %s, hive reset %s, or hive keep %s", mode, w.Bee, err, w.Bee, w.Bee, w.Bee))
 		return
 	}
 	msg := mode + " " + w.Bee + " (context policy)"
@@ -567,7 +570,7 @@ func (k *tick) promptQueenContextGate(w *Bee, done *Cell) {
 			w.Bee, done.ID, next.ID, w.Bee, w.Bee, w.Bee, w.Bee,
 		)
 	}
-	k.tellQueen(msg)
+	k.tellQueen("gate", msg)
 }
 
 // outOfQuota reads the bee's screen. On a hit it marks the bee exhausted
@@ -626,7 +629,7 @@ func (k *tick) swarm(bee, why string) {
 	msg := fmt.Sprintf("%s is %s; its cells go to %s", bee, why, to)
 	e := Event{Time: k.now, Type: "swarm", From: bee, To: to, Msg: msg}
 	k.evs = append(k.evs, e)
-	k.tellQueen("[hive] swarm: " + msg)
+	k.tellQueen("exhausted", "[hive] swarm: "+msg)
 	k.h.Notify("hive: swarm to "+to, msg)
 }
 

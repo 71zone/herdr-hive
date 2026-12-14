@@ -186,7 +186,7 @@ func (k *tick) checkAskProxy(w *Bee, t *Cell) {
 		if len(q.Options) > 0 {
 			optsText = strings.Join(q.Options, ", ")
 		}
-		k.tellQueen(fmt.Sprintf(
+		k.tellQueen("ask", fmt.Sprintf(
 			`[hive] bee %s asks (cell #%d): %s. Options: %s. Answer with hive answer %s "<text>". If you cannot decide it yourself, call hive decide, ask the human, then answer.`,
 			w.Bee, t.ID, qText, optsText, w.Bee,
 		))
@@ -241,7 +241,7 @@ func (k *tick) tryAutoAnswer(w *Bee, t *Cell, q *BeeQuestion) bool {
 			return false
 		}
 		k.emit(t, "ask_auto", fmt.Sprintf("rule %s: %s", rule.Name, formatAskSummary(q)))
-		k.tellQueen(fmt.Sprintf("[hive] auto-answered bee %s (cell #%d) with rule %s", w.Bee, t.ID, rule.Name))
+		k.tellQueen("ask_auto", fmt.Sprintf("[hive] auto-answered bee %s (cell #%d) with rule %s", w.Bee, t.ID, rule.Name))
 		return true
 	}
 	return false

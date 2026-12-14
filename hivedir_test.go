@@ -153,7 +153,7 @@ func TestKeeperSignalNotice(t *testing.T) {
 		}
 	}
 	write("old-dev.md", "before the keeper", now.Add(-time.Hour))
-	cfg := &Config{Project: "p", Repo: repo}
+	cfg := &Config{Project: "p", Repo: repo, Guards: Guards{DigestS: new(0)}}
 	st := newState("p")
 	st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen"}
 	f := newFake()

@@ -149,6 +149,7 @@ func TestRogueCommitNoise(t *testing.T) {
 
 	t.Run("commit_just_after_finish_is_late_commit", func(t *testing.T) {
 		_, comb, f, h, cfg, st := setup(t, &Cell{ID: 1, Title: "a", Bee: "dev", Status: CellDone})
+		cfg.Guards.DigestS = new(0)
 		st.Bees["dev"].FinishedAt = t0
 		commitIn(t, comb, "late.txt", "fix: wrap up")
 		evs := Tick(h, cfg, st, t0.Add(30*time.Second))

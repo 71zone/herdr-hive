@@ -662,7 +662,7 @@ func TestCancelWhileWorkingWarnsStopsAndCommitIsNotRogue(t *testing.T) {
 		f.status["p-queen"] = "idle"
 		f.status["p-dev"] = "working"
 		f.gitOut["rev-parse HEAD"] = "base111"
-		cfg := &Config{Version: 1, Project: "p", Repo: "/repo"}
+		cfg := &Config{Version: 1, Project: "p", Repo: "/repo", Guards: Guards{DigestS: new(0)}}
 		cfg.applyDefaults()
 		st := &State{
 			Project: "p",

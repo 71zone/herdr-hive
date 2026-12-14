@@ -1,0 +1,42 @@
+name: queen_digest
+description: Two bees finish their cells in one pass; guards.digest_s holds the done and gate notices and the queen wakes once, digest_s after the first, with one message that groups them by kind with counts.
+tags: [queen, digest, keeper]
+must_not_trigger: [quota, nudge]
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+    ops: {harness: omp, permissions: yolo, comb: true}
+  guards: {digest_s: 20}
+cells:
+  - {id: 1, title: dev work, bee: dev}
+  - {id: 2, title: ops work, bee: ops}
+script:
+  - tick: 1
+    status: {dev: idle, ops: idle}
+  - tick: 2
+    status: {dev: working, ops: working}
+  - tick: 3
+    status: {dev: idle, ops: idle}
+    git:
+      dev: {commits: 1, head: aaa1111, dirty: false}
+      ops: {commits: 1, head: bbb2222, dirty: false}
+  - tick: 4
+    advance: 19s
+  - tick: 5
+    advance: 1s
+expect:
+  cells:
+    1: {status: done, commit: aaa1111}
+    2: {status: done, commit: bbb2222}
+  events: [dispatched, dispatched, done, gate_pending, done, gate_pending]
+  prompts:
+    - bee: queen
+      exact:
+        - |-
+          [hive] digest: 4 notices (2 done, 2 gate)
+          done (2):
+          - [hive] cell #1 done (dev): aaa1111 dev work
+          - [hive] cell #2 done (ops): bbb2222 ops work
+          gate (2):
+          - [hive] bee dev finished cell #1. Decide before its next cell: hive compact dev (related next cell), hive reset dev (new topic), or hive keep dev (leave context)
+          - [hive] bee ops finished cell #2. Decide before its next cell: hive compact ops (related next cell), hive reset ops (new topic), or hive keep ops (leave context)

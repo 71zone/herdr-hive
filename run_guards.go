@@ -326,7 +326,7 @@ func (k *tick) checkCancelLock() {
 			recordBeeIdleHEAD(k.h, w)
 			w.FinishedAt = finished
 			k.evs = append(k.evs, Event{Time: k.now, Type: "late_commit", Bee: w.Bee, Msg: msg})
-			k.tellQueen(fmt.Sprintf("[hive] late_commit (%s): %s. No context gate; check the cell commit before you merge it.", w.Bee, msg))
+			k.tellQueen("late_commit", fmt.Sprintf("[hive] late_commit (%s): %s. No context gate; check the cell commit before you merge it.", w.Bee, msg))
 			continue
 		}
 		var rogue *headMove
@@ -347,7 +347,7 @@ func (k *tick) checkCancelLock() {
 			msg := fmt.Sprintf("%s after cell #%d was cancelled while the bee was working", moved, w.CancelledWorking)
 			recordBeeIdleHEAD(k.h, w)
 			k.evs = append(k.evs, Event{Time: k.now, Type: "cancelled_commit", CellID: w.CancelledWorking, Bee: w.Bee, Msg: msg})
-			k.tellQueen(fmt.Sprintf("[hive] cancelled_commit (%s): %s. No context gate; the commit belongs to no cell: keep it or drop it from the comb before the next cell.", w.Bee, msg))
+			k.tellQueen("cancelled_commit", fmt.Sprintf("[hive] cancelled_commit (%s): %s. No context gate; the commit belongs to no cell: keep it or drop it from the comb before the next cell.", w.Bee, msg))
 			continue
 		}
 		if err := w.gateTransition(gatePending); err != nil {
@@ -362,7 +362,7 @@ func (k *tick) checkCancelLock() {
 			Bee:  w.Bee,
 			Msg:  moved,
 		})
-		k.tellQueen(fmt.Sprintf("[hive] rogue_commit (%s): %s. Context gate set to pending; inspect and run `hive keep %s` when ready.", w.Bee, moved, w.Bee))
+		k.tellQueen("rogue_commit", fmt.Sprintf("[hive] rogue_commit (%s): %s. Context gate set to pending; inspect and run `hive keep %s` when ready.", w.Bee, moved, w.Bee))
 		k.h.Notify("hive: rogue_commit ("+w.Bee+")", moved)
 	}
 }
@@ -404,7 +404,7 @@ func (k *tick) checkCellTimeout(w *Bee, t *Cell, status string) bool {
 		t.TimeoutWarned = true
 		msg := fmt.Sprintf("cell #%d (%s) at 80%% of %dm timeout (%s elapsed); no block while the bee is working", t.ID, w.Bee, int(timeout.Minutes()), elapsed.Round(time.Second))
 		k.emit(t, "timeout_warning", msg)
-		k.tellQueen("[hive] " + msg)
+		k.tellQueen("timeout_warning", "[hive] "+msg)
 	}
 	return false
 }
@@ -439,7 +439,7 @@ func (k *tick) sampleScreen(w *Bee, t *Cell) string {
 		t.StallWarned = true
 		msg := fmt.Sprintf("bee %s stalled on cell #%d (screen unchanged for %dm)", w.Bee, t.ID, int(stall.Minutes()))
 		k.emit(t, "stall", msg)
-		k.tellQueen("[hive] " + msg)
+		k.tellQueen("stall", "[hive] "+msg)
 	}
 	return screen
 }
@@ -722,7 +722,7 @@ func (k *tick) flushPushUnclear(t *Cell) {
 	}
 	ns := t.PushUnclear[t.PushUnclearTold:]
 	t.PushUnclearTold = len(t.PushUnclear)
-	k.tellQueen(fmt.Sprintf("[hive] cell #%d push_unclear (%s): %s", t.ID, t.Bee, pushUnclearText(t.Bee, ns)))
+	k.tellQueen("push_unclear", fmt.Sprintf("[hive] cell #%d push_unclear (%s): %s", t.ID, t.Bee, pushUnclearText(t.Bee, ns)))
 }
 
 func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {
@@ -739,7 +739,7 @@ func (k *tick) checkHookIntegrity(w *Bee, t *Cell) {
 			t.HookWarned = true
 			msg := fmt.Sprintf("push guard missing in %s (%s) while bee %s is running cell #%d", st.Label, st.Framework, w.Bee, t.ID)
 			k.emit(t, "guard_missing", msg)
-			k.tellQueen("[hive] " + msg)
+			k.tellQueen("guard_missing", "[hive] "+msg)
 			return
 		}
 	}
@@ -883,5 +883,5 @@ func (k *tick) checkSharedTree() {
 		return
 	}
 	k.emit(nil, "shared_tree", joined)
-	k.tellQueen("[hive] shared_tree warning: " + joined)
+	k.tellQueen("shared_tree", "[hive] shared_tree warning: "+joined)
 }

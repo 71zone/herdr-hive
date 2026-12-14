@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-14
+* **Queen Digest**: `guards.digest_s` (default 20, `0` off) merges keeper notices for the queen (cell done, `comb_behind`, gate, signal, ...) that arrive within the window into one message, `[hive] digest: N notices (counts per kind)` and one line each grouped by kind; `ask`, `asking`, `blocked`, `exhausted` and `rogue_commit` flush at once with the held lines; a lone notice goes as it is; held lines live in state (`queen_digest`); eval case `queen_digest` ([keeper](concepts/keeper.md), [queen](concepts/queen.md), [engine](components/engine.md), [state](components/state.md), [hive.yaml](reference/hive-yaml.md)).
 * **Schedules**: `hive every DUR` and `hive at +DUR|TIME|--cron "m h dom mon dow"` send a message (`--tell queen|BEE TEXT`) or add a cell (`--cell TITLE --to BEE [--spec]`) on a timer, run by the keeper and kept in state; `--when CMD` sends only on exit 0 with output that differs from the last sent; messages wait for an idle target and merge while they wait; `guards.schedule_max_per_hour` (default 6) caps each job; the floor is 1 minute; a missed one-shot fires once on keeper start, missed repeats do not backfill; `hive schedule list|rm|pause|resume`; eval step `schedule_cmds` ([schedule](concepts/schedule.md), [commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md), [engine](components/engine.md), [state](components/state.md), [eval](reference/eval.md)).
 
 ## 2026-12-13

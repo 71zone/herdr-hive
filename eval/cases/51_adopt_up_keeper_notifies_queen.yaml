@@ -15,6 +15,8 @@ script:
     status: {dev: idle}
     git:
       dev: {commits: 1, head: abc1234, dirty: false}
+  - tick: 4
+    advance: 20s # guards.digest_s: the held notices reach the queen
 expect:
   cells:
     1: {status: done, commit: abc1234, nudges: 0}
