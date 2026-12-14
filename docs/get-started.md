@@ -1,70 +1,87 @@
 ---
 title: Get started
-description: Install hive, make a queen, add a bee, and run your first cell.
+description: What you need, how to install hive, and your first hour with a queen.
 ---
 
 # Get started
 
-You need [Herdr](https://herdr.dev), git, and an agent program that hive supports: `omp` or `agy`. Hive runs on macOS and Linux.
+This page takes you from nothing to a running hive with a queen and two bees, and walks you through your first goal. Plan on about fifteen minutes. Most of it is answering the queen's questions.
 
-## 1. Install hive
+## What you need
 
-Run the installer. It puts `hive` in `~/.local/bin`. It also installs the hive skill for `omp`, which teaches an agent the hive commands:
+- **macOS or Linux**, on arm64 or amd64.
+- **[Herdr](https://herdr.dev).** Herdr is the terminal app that hosts every agent in its own tab. Hive cannot start, read or prompt agents without it, so the queen must run inside Herdr too.
+- **git**, and a project that is a git repository with at least one commit. Bees work in git worktrees, and a worktree needs a commit to start from.
+- **An agent harness, ideally `omp`.** A harness is the agent program each session runs. Hive supports `omp` and `agy` (the Antigravity CLI), and it works best with `omp`. With an `agy` queen or `agy` bees you lose a few things:
+  - The queen watch, which reminds a queen who starts doing the work herself, runs only for an `omp` queen.
+  - Hive can see which model a bee really runs only from an `omp` session. For an `agy` bee it trusts the model the bee was started with, so it cannot catch a bee that switched models.
+  - Reading just a bee's last answer (`hive read BEE --last-message`) and setting a thinking level with `--thinking` are `omp` only.
+- **Quota with your model provider.** Every bee is a full agent session and uses your plan's quota. [Cost and quota](cost-and-quota.md) shows how to keep that down.
+
+A common mix is an `omp` queen and `omp` bees, with one dormant `agy` bee as a backup for when your main provider runs out of quota.
+
+## Install hive
+
+Run this once in any terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh -s -- --skill omp
 ```
 
-## 2. Make a queen
+It puts `hive` in `~/.local/bin` (it tells you if that folder is not on your `PATH`) and installs the hive skill for `omp`. The skill is what teaches an agent session how to be a queen. You do not need to learn the `hive` commands: the queen runs them. You will see them scroll by in her tab, and that is all.
 
-The queen is the agent you talk to. She plans the work and gives it to the bees.
+## Promote a session to queen
 
-1. Open an agent session in Herdr, in the folder of your project.
-2. Tell the agent: "make this session the queen".
+1. Open Herdr and start an `omp` session in your project's folder. Use a strong model for this session: the queen plans all the work, and she keeps the model you start her with.
+2. Type: **make this session the queen**.
 
-The agent runs `hive adopt`. This command creates `hive.yaml` when it does not exist. It also starts the keeper, the background program that runs the cells.
+She checks that she runs inside Herdr and can find `hive`, then sets the project up. That creates a `hive.yaml` file that describes your hive, and a `.hive/` folder that she and the bees share for specs, reports and notes. She adds `.hive/` to your `.gitignore`, so you will see that small change in git.
 
-## 3. Add a bee
+## Tell her which bees you want
 
-A bee is a worker agent in its own Herdr tab. The queen asks you which bees you want, and adds them with `hive bee add`. A minimal `hive.yaml` with one queen and one bee looks like this:
+Next she asks you a few questions, usually in one or two forms with her suggestions already filled in. A typical round:
 
-```yaml
-version: 1
-project: my-app
-repo: ~/Projects/my-app
-queen:
-  harness: omp
+> **Queen:** Which bees should this project have?
+>
+> **You:** One bee to write code and one for docs. Both on omp. And a backup on agy for the coder, in case my omp quota runs out.
+>
+> **Queen:** Here is the plan:
+> - `dev`: omp, own comb, backup `dev-backup`.
+> - `writer`: omp, own comb.
+> - `dev-backup`: agy, own comb, dormant (it only starts when `dev` runs out of quota).
+>
+> Forage (autopilot for small, reversible decisions while you are away): on or off?
+>
+> **You:** Off for now.
 
-bees:
-  dev:
-    harness: omp
-    comb: true
-```
+She writes the bees into `hive.yaml`, checks the file, and starts the hive. A new Herdr tab opens for each bee that is not dormant, and she shows you a status table with every bee and its branch.
 
-- `repo` must be an absolute path or start with `~/`.
-- `comb: true` gives the bee its own copy of the project. The copy is a git worktree with its own branch.
+The questions are worth a moment of thought:
 
-Run `hive config check` after each change to `hive.yaml`. It prints `ok` when the file is correct.
+- **Comb or no comb.** Give a comb to every bee that writes code. A bee without a comb works in your own checkout, and only one cell at a time can run there.
+- **A backup on another harness.** When a bee's provider says the quota is used up, the keeper moves its open cells to the backup (the reserve), which carries on from the last commit. If both bees use the same provider, one quota stop stops both.
+- **Dormant.** A dormant bee costs nothing until it is needed.
 
-## 4. Start the hive
+## Your first goal
 
-Run `hive up`. It starts the queen, the keeper, and each bee that is not dormant. A dormant bee starts only when hive needs it.
+Now just say what you want, in your own words and your own language:
 
-## 5. Your first cell
+> **You:** The invoice page shows dates like 12/14/26. Show them as 2026-12-14, and add a test so it stays that way.
+>
+> **Queen:** That's one cell for `dev`: change the date format on the invoice page and add a test. Queued as #1.
 
-A cell is one small job that ends in exactly one commit. Tell the queen your goal in plain words. The queen splits the goal into cells and adds them. She uses a command like this:
+Switch to the `dev` tab if you are curious. You will see the bee read the cell, open files, run the tests, and make a commit. You do not have to watch. When it is done, the keeper tells the queen, and she tells you:
 
-```sh
-hive cell add "fix the date format" --to dev --text "Show dates as YYYY-MM-DD on the invoice page."
-```
+> **Queen:** #1 is done. `dev` made one commit, `fix: show invoice dates as YYYY-MM-DD`, on branch `hive/dev-20261214-101500`. The tests pass. Do you want to look at it, or shall I queue the next thing?
 
-The keeper starts the cell on the bee `dev`. When the bee makes its commit, the keeper checks it and tells the queen.
+Review the commit like any other change and merge the branch when you are happy. Nothing was pushed. That part stays with you.
 
-## 6. See the progress
+## If something does not start
 
-- `hive status` shows each bee, and the cells of the last 24 h.
-- `hive cell list` shows only the cells.
-- `hive cell show ID` shows all data of one cell.
-- `hive read dev --plain` shows the recent text from the bee `dev`.
+Ask the queen: "something looks wrong, can you check?" She runs `hive doctor`, which lists each problem with the command that fixes it, and applies the safe fixes. [When things go wrong](when-things-go-wrong.md) covers the common cases.
 
-Next: [Day to day](day-to-day.md) and [Messages](messages.md).
+## By hand
+
+You can run every step yourself in a terminal, if you prefer. Inside a Herdr agent session, `hive adopt` registers that session as the queen. `hive bee add NAME --harness omp --comb` adds a bee, `hive config check` validates `hive.yaml`, and `hive up` starts the keeper and the bees. `hive help` lists every command.
+
+Next: [Day to day](day-to-day.md).

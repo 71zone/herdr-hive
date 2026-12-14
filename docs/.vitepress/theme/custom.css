@@ -41,3 +41,54 @@
     font-size: 0.875rem;
   }
 }
+
+/* Inline SVG diagrams from docs/.vitepress/mermaid.ts. beautiful-mermaid
+   colours an SVG through these variables; they follow the theme here. */
+.mermaid-diagram {
+  --bg: var(--vp-c-bg);
+  --fg: var(--vp-c-text-1);
+  --line: var(--vp-c-text-3);
+  --accent: var(--vp-c-brand-1);
+  --muted: var(--vp-c-text-2);
+  --surface: var(--vp-c-brand-soft);
+  --border: var(--vp-c-brand-1);
+  margin: 24px 0;
+  overflow-x: auto;
+}
+
+/* The derived variables of the library's own <style> block, which the
+   build removes together with its Google Fonts import. */
+.mermaid-diagram svg {
+  --_text: var(--fg);
+  --_text-sec: var(--muted);
+  --_text-muted: var(--muted);
+  --_text-faint: color-mix(in srgb, var(--fg) 25%, var(--bg));
+  --_line: var(--line);
+  --_arrow: var(--accent);
+  --_node-fill: var(--surface);
+  --_node-stroke: var(--border);
+  --_group-fill: var(--bg);
+  --_group-hdr: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --_inner-stroke: color-mix(in srgb, var(--fg) 12%, var(--bg));
+  --_key-badge: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  /* Natural size: a wide diagram scrolls instead of shrinking its labels. */
+  display: block;
+  margin: 0 auto;
+  max-width: none;
+  height: auto;
+}
+
+.mermaid-diagram text {
+  font-family: var(--vp-font-family-base);
+}
+
+.mermaid-diagram .mono {
+  font-family: var(--vp-font-family-mono);
+}
+
+/* The example chats in the guides: one paragraph per speaker. */
+.vp-doc blockquote > p + p,
+.vp-doc blockquote > p + ul,
+.vp-doc blockquote > ul + p {
+  margin-top: 8px;
+}

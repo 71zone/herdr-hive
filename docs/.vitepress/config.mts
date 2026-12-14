@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { withMermaid } from 'vitepress-plugin-mermaid'
+import { defineConfig } from 'vitepress'
+import { mermaidSvg } from './mermaid'
 
 const docsDir = dirname(fileURLToPath(import.meta.url)) + '/..'
 const guideOrder = [
@@ -46,13 +47,17 @@ function sectionItems(directory: string) {
 
 const technicalSidebar = sectionItems(join(docsDir, 'tech'))
 
-export default withMermaid({
+export default defineConfig({
   title: 'hive',
   description: 'Guides and technical reference for hive, a small Go orchestrator for coding agents in Herdr tabs.',
   base: '/herdr-hive/',
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: false,
+  markdown: { config: mermaidSvg },
+  // English is the root locale; a translation adds an entry here and a
+  // folder of pages (docs/vi/ for `vi`), keeping the same file names.
+  locales: { root: { label: 'English', lang: 'en' } },
   themeConfig: {
     nav: [
       { text: 'Guide', link: '/' },

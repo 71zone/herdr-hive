@@ -1,50 +1,91 @@
 ---
 title: Day to day
-description: Your part, the queen's part, the bees' part, and a cheat sheet of commands.
+description: A normal working day with a hive, from the first message to the last merge.
 ---
 
 # Day to day
 
-## What you do
+Once your hive runs, your day is simple: you work with the queen. She is your main working session. You tell her what you want, in your own language, and she turns it into cells for the bees. You spend your attention on what to build and on reviewing the results, not on steering five agents at once.
 
-- **Give goals.** Tell the queen what you want, in plain words. You do not need to write cells yourself.
-- **Answer questions.** The queen asks you when she cannot decide. A bee can also ask a question. The queen answers it or sends it to you.
-- **Approve.** Read the commits of done cells. You decide what to merge and what to push. Hive never pushes.
+## Giving work
 
-When the queen must ask you, she uses `hive decide`. You see a `decision waiting` notice. Answer with `hive answer ID CHOICE`.
+Talk to the queen the way you would talk to a colleague who knows the project. Big or small, vague or precise, all of it works:
 
-Forage is the autopilot mode. With `hive forage on`, the queen decides the questions that she can undo. Questions that she cannot undo always wait for you. When you come back, `hive harvest` shows what happened while you were away.
+> **You:** Before the release: the signup form accepts empty names, the changelog is missing last week's fixes, and I'd like a second pair of eyes on the new payment code.
+>
+> **Queen:** Three cells:
+> - #31 to `dev`: reject empty names in the signup form, with a test.
+> - #32 to `writer`: add last week's fixes to the changelog.
+> - #33 to `reviewer`: review the payment code and write a report. No commit, just the report.
+>
+> Each bee has its own comb, so all three start now. I'll tell you when they come back.
 
-## What the queen does
+She writes each cell with enough detail for the bee, because bees do not see your chat with her. If your goal is unclear, she asks first.
 
-- She splits a goal into cells and adds them with `hive cell add`.
-- She answers bee questions with `hive answer`.
-- She reads the messages from the keeper and acts on them. See [Messages](messages.md).
-- After a bee finishes a cell, she chooses what happens to the bee's context. The context is the conversation that the agent remembers.
+## When a bee needs something
 
-The queen does not write code. When she works too long without a cell, the keeper warns her. See [Queen watch](queen-watch.md).
+Bees do not come to you directly. When a bee stops to ask a question, the keeper notices it waiting and tells the queen. She answers it herself when the answer is in the project. When it needs your judgment, she asks you in the chat, with the options, what each one means, and what she recommends:
 
-## What the bees do
+> **Queen:** `dev` asks how to treat a name made only of spaces. Options: (a) reject it like an empty name, (b) trim it and accept what is left. I recommend (a): it matches the email field. This is easy to change later.
+>
+> **You:** a
+>
+> **Queen:** Done, `dev` carries on.
 
-- A bee does one cell at a time, in its comb (its own copy of the project).
-- A bee makes exactly one commit for each cell. The keeper checks this.
-- When a bee stops before it finishes, the keeper reminds it 2 times. Then the keeper blocks the cell.
+A bee can also send the queen a note on its own, for example "the tests were already failing on main before my change". She reads it and decides what to do.
 
-## Cheat sheet
+If you are away from your desk, hive shows a desktop notice when a cell is blocked or a decision waits for you.
+
+## Following a bee
+
+Every bee has its own Herdr tab. Switch to it any time to watch it read files, run tests and commit. If you would rather not switch tabs, ask the queen:
+
+> **You:** What is `dev` doing right now?
+>
+> **Queen:** It is on #31. It has changed the form check and is running the signup tests.
+
+You can also step in. Type into a bee's tab and it answers you like any agent session. The cell still has to end in exactly one commit, so keep your detour small. When something needs a longer discussion, ask the queen to talk it through with the bee: she can send it a message and relay its answer, so the decision ends up in her context too.
+
+## When work comes back
+
+The keeper checks each finished cell before anyone calls it done: one new commit, nothing left uncommitted, no push. Then the queen tells you:
+
+> **Queen:** #31 is done: one commit on `dev`'s branch, `fix: reject empty names in signup`. #32 is done too. #33 is still running.
+
+Review the commits as you would any change, then merge the bee's branch. Or ask the queen to do the merge. Pushing stays your call: the bees cannot push, and the queen does not push unless you tell her to.
+
+When a cell gets stuck instead, the keeper reminds the bee twice and then blocks the cell. The queen tells you why and what she proposes: resume it, change it, or drop it.
+
+## Leaving for a while
+
+Before a long break, you can turn on forage, the autopilot: "Queen, turn on forage." While forage is on, she decides questions that are easy to undo, and notes how to undo each one. Questions that cannot be undone (deleting data, changing the stack, anything outside the project) always wait for you.
+
+When you come back, say so:
+
+> **You:** I'm back. What happened?
+>
+> **Queen:** One thing waits for you: `dev` wants to rename the `user_name` column, which I did not decide. While you were away I chose (b) for the date picker question, undo: revert commit 9e2d1f0. Cells #34 to #37 are done, #38 is blocked on a failing test on main.
+
+## Starting the next day
+
+The queen, the bees and the keeper keep running as long as Herdr and your computer do. After a restart, open an `omp` session in the project again and say "make this session the queen". She takes over the existing `hive.yaml` and brings the keeper and the bees back up, and each bee reuses its comb. A cell that was running when its bee went away can end up blocked; ask the queen to resume it.
+
+If the queen herself spends too long doing work instead of handing it out, the keeper reminds her. [Queen watch](queen-watch.md) explains why.
+
+## By hand
+
+Everything above also works from a terminal, if you like to see it directly:
 
 | Command | What it does |
 |---|---|
-| `hive status` | Shows each bee and the cells of the last 24 h. |
-| `hive cell list` | Shows only the cells. Add `--all` for every cell. |
-| `hive tell BEE TEXT` | Sends a message to a bee. |
-| `hive answer BEE TEXT` | Answers the question of a bee with the status `asking`. |
-| `hive keep BEE` | Keeps the context of an idle bee as it is. |
-| `hive compact BEE` | Makes the context of an idle bee shorter. Use it when the next cell is related. |
-| `hive reset BEE` | Starts a new session for an idle bee. Use it when the next cell is a new topic. |
-| `hive doctor` | Finds problems and prints the command that fixes each one. |
-| `hive report` | Prints a summary of the last 7 days. |
-| `hive update` | Installs the newest release of hive. |
+| `hive status` | Every bee, and the cells of the last 24 hours. |
+| `hive read BEE --plain` | The recent conversation of one bee. |
+| `hive tell BEE "TEXT"` | Sends a bee a message. |
+| `hive answer ID CHOICE` | Answers a decision that waits for you. |
+| `hive forage on` / `off` | Turns the autopilot on or off. |
+| `hive harvest` | What happened while you were away. |
+| `hive doctor` | Lists problems, each with the command that fixes it. |
 
-`hive help COMMAND` shows all flags of a command.
+`hive help` lists every command.
 
 Next: [Messages](messages.md) and [When things go wrong](when-things-go-wrong.md).
