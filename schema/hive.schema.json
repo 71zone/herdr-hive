@@ -78,6 +78,33 @@
         }
       }
     },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How hive release ships commits of a release-please repo: sync main, pick, check, push, wait for CI, merge the release PR, update hive, close issues.",
+      "properties": {
+        "check": {
+          "type": "string",
+          "description": "Shell command step 3 runs in the repo via /bin/sh -c. Unset: /bin/sh scripts/check.sh when the repo has it. Empty: no check."
+        },
+        "eval": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also run hive eval in step 3."
+        },
+        "auto": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run step 4 (push) onward without --yes."
+        },
+        "timeout_min": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 30,
+          "description": "Minutes each wait may take: the push runs (step 5), and the release PR, its merge, its runs and its release assets (step 6)."
+        }
+      }
+    },
     "quota": {
       "type": "object",
       "additionalProperties": false,

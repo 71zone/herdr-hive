@@ -29,6 +29,7 @@ type Config struct {
 	ContextGate *bool               `yaml:"context_gate,omitempty"`
 	Guards      Guards              `yaml:"guards,omitempty"`
 	Queens      Queens              `yaml:"queens,omitempty"`
+	Release     ReleaseConfig       `yaml:"release,omitempty"`
 }
 
 const (
@@ -503,6 +504,9 @@ func (c *Config) Validate() error {
 			add("queens.ignore: %q is listed twice", n)
 		}
 		seenIgnore[n] = true
+	}
+	if c.Release.TimeoutMin != nil && *c.Release.TimeoutMin < 1 {
+		add("release.timeout_min: must be >= 1, got %d", *c.Release.TimeoutMin)
 	}
 	for h, pats := range c.Quota {
 		if !contains(harnesses, h) {

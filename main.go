@@ -173,6 +173,17 @@ Decisions:
 Maintenance:
   update [--check] [--force]   replace this binary with the latest GitHub release (checksum verified)
   version                print the version
+  release [--pick SHA...] [--cell ID...] [--subject [SHA=]"type: text"]... [--close N...] [--repo DIR]
+          [--pr N] [--from STEP] [--dry-run] [--yes]
+                         ship commits of a release-please repo, one printed step at a time, stopping at the first
+                         failure with the command that resumes it (--from): 1 fast-forward main to origin/main;
+                         2 cherry-pick the commits (--cell: a cell's commit), each subject conventional or rewritten
+                         with --subject; 3 release.check (default: scripts/check.sh if present, via /bin/sh) and
+                         hive eval with release.eval; 4 git push; 5 wait for the push runs to end green;
+                         6 merge the release-please PR (--squash) and wait for its release assets; 7 for hive
+                         itself: hive update, restart the keeper, reinstall the skill; 8 --close: comment
+                         "Released in hive vX" and close. Steps 4 on need --yes (or release.auto: true);
+                         never force-pushes or skips hooks; --dry-run prints the plan only
   doctor [--fix] [--json]
                          check the hive: config, keeper, bee panes, model drift, combs (orphan, dirty, behind main),
                          cells on missing bees, push guard, installed skill, newer release; one line per finding
@@ -293,6 +304,8 @@ func main() {
 		err = cmdGuard(args)
 	case "doctor":
 		err = cmdDoctor(args)
+	case "release":
+		err = cmdRelease(args)
 	case "help", "-h", "--help":
 		if len(args) > 0 {
 			fmt.Print(commandHelp(args[0]))

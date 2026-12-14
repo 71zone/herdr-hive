@@ -14,6 +14,8 @@ sources:
     resource: ../../scripts/dist.sh
   - id: check
     resource: ../../scripts/check.sh
+  - id: releasecmd
+    resource: ../../release.go
 ---
 
 # Flow
@@ -47,6 +49,26 @@ The script runs `go test` the way the runner sees the code, so a local pass mean
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh
+```
+
+# hive release
+
+`hive release` runs the whole flow from the queen's checkout (`repo`, or `--repo DIR` relative to it) in eight steps. It prints `[N/8] step` and the outcome of each, stops at the first failure, and prints `next: hive release ... --from N` to resume there.
+
+1. **sync main**: the checkout must be on `main` with no uncommitted changes to tracked files; `git fetch origin main` and `git merge --ff-only origin/main`.
+2. **pick commits**: `git cherry-pick` each `--pick SHA` (values follow the flag until the next flag, or comma-separated) and the commit of each `--cell ID`. Every subject must match `guards.commit_format` before the first pick; `--subject SHA="type: text"` (or `--subject "type: text"` with one pick) rewrites one with `git commit --amend`. A failed pick runs `git cherry-pick --abort`. A commit whose patch is already on `main` (`git cherry`) is skipped, so a resumed run does not pick it twice. It then lists the commits ahead of `origin/main`.
+3. **check**: `release.check` via `/bin/sh -c`, else `/bin/sh scripts/check.sh` when the repo has it; then `hive eval` when `release.eval: true`.
+4. **push**: `git push origin main`.
+5. **wait for CI**: every push workflow run of the pushed `HEAD` (`gh run list --commit`) must end `success`, `skipped` or `neutral`; a red run fails at once with its URL. A finished set must read the same twice in a row, so a workflow that starts late is not missed.
+6. **merge release PR**: wait for the open PR on a `release-please--` branch (or use `--pr N`), read its version from the title, `gh pr merge N --squash`, wait until it is merged, wait for the push runs of its merge commit, then for `gh release view vX` to list assets. A PR that is already merged is not merged again.
+7. **update hive**: only when `origin` is `71zone/herdr-hive`: `hive update`, restart the keeper (SIGTERM, then start it with the new binary), and `hive skill install` for each of omp and claude that has the skill installed (omp when none has).
+8. **close issues**: for each `--close N` still open, `gh issue comment N --body "Released in hive vX"` (another repo: its name instead of `hive`) and `gh issue close N`. The tag comes from step 6, else `--pr N`, else the latest release.
+
+Steps 4 to 8 change the remote: they need `--yes` unless `release.auto: true`. Without it, the run stops before step 4 and prints the command with `--yes --from 4`. It never force-pushes, never passes `--no-verify` or `--admin`, and never touches `hive.yaml`. Each wait in steps 5 and 6 ends after `release.timeout_min` (default 30 minutes). `--dry-run` reads the picks and subjects and prints the plan; it fetches, picks, pushes and calls `gh` for nothing.
+
+```sh
+hive release --cell 41 42 --close 17 --dry-run   # the plan
+hive release --cell 41 42 --close 17 --yes       # the release
 ```
 
 # Caveat

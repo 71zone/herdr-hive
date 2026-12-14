@@ -30,6 +30,10 @@ Change it with commands, not by hand: `hive bee add|rm|set` for bees and `hive c
 | `queen` | yes | A bee spec without `comb`, `dormant`, `reserve`, `context`. |
 | `bees` | no | Map of name to bee spec. |
 | `queens.ignore` | no | Herdr agent names (each ends in `-queen`) of other hives' queens that `hive queens` and `hive tell --queens` skip. See [queen](/concepts/queen.md#other-queens). |
+| `release.check` | no | Shell command `hive release` runs in step 3 (via `/bin/sh -c`). Unset: `/bin/sh scripts/check.sh` when the repo has that file; empty: no check. |
+| `release.eval` | no | Also run `hive eval` in step 3 of `hive release` (default `false`). |
+| `release.auto` | no | Let `hive release` push and merge (step 4 onward) without `--yes` (default `false`). |
+| `release.timeout_min` | no | Minutes each wait of `hive release` may take: the push runs, the release PR, its merge, its runs and its assets (default 30, at least 1). |
 | `quota` | no | Map of harness to extra out-of-quota regexes ([swarm](/concepts/swarm.md)). |
 | `context_gate` | no | Pause a bee after each finished cell until `compact`, `reset`, or `keep` (default `true`). A bee's `context` policy applies even when this is `false`. |
 | `guards` | no | Contract guards checked after a bee reports done (verify, scope, commit format, size, secrets). |

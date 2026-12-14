@@ -78,6 +78,7 @@ hive up                                    # queen + keeper (background) + bees
 hive status
 hive doctor                                # one line per problem with the command that fixes it
 hive doctor --fix                          # also apply the safe fixes (keeper, stale skill, merged orphan combs)
+hive release --cell 41 --close 17 --dry-run # the release plan; --yes runs it (pick, check, push, CI, merge, update)
 hive harvest                                # decisions made while you were away
 hive stats                                  # cycle time, nudges, quota hits, gate decisions
 hive stats --since 24h --bee dev --json     # filtered telemetry as JSON
