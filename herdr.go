@@ -56,7 +56,11 @@ type tabCreated struct {
 }
 
 type agentInfo struct {
-	Agent  string `json:"agent"`
+	// Agent is the harness type (omp, agy), never the agent name.
+	Agent string `json:"agent"`
+	// Name is the agent name (<project>-queen, <project>-<bee>); empty until
+	// the agent is named.
+	Name   string `json:"name"`
 	Status string `json:"agent_status"`
 	PaneID string `json:"pane_id"`
 	TabID  string `json:"tab_id"`
@@ -70,8 +74,8 @@ type agentInfo struct {
 	} `json:"agent_session"`
 }
 
-// Kind is the harness (omp, agy) behind the agent. The agent field holds a
-// custom name once the agent is renamed, so the session's own record wins.
+// Kind is the harness (omp, agy) behind the agent. The session record wins
+// over the agent field when both are set.
 func (a *agentInfo) Kind() string {
 	if a.AgentSession.Agent != "" {
 		return a.AgentSession.Agent

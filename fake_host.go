@@ -215,7 +215,7 @@ func (f *fakeHost) AgentRename(target, name string) error {
 	f.renames = append(f.renames, target+"="+name)
 	f.status[name] = "working"
 	if a, ok := f.infos[target]; ok {
-		a.Agent = name
+		a.Name = name
 		f.infos[name] = a
 	}
 	return nil

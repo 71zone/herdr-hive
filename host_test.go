@@ -95,7 +95,7 @@ case "$*" in
     exit 1
     ;;
   "agent get p-dev")
-    echo '{"result":{"agent":{"agent":"p-dev","agent_status":"blocked"}}}'
+    echo '{"result":{"agent":{"agent":"omp","name":"p-dev","agent_status":"blocked"}}}'
     exit 0
     ;;
   *"--source visible"*)

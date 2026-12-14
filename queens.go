@@ -34,8 +34,8 @@ func otherQueens(h Host, cfg *Config, selfPane string) ([]otherQueen, error) {
 	self := cfg.Project + queenSuffix
 	var qs []otherQueen
 	for _, a := range agents {
-		if !strings.HasSuffix(a.Agent, queenSuffix) || a.Agent == self ||
-			(selfPane != "" && a.PaneID == selfPane) || contains(cfg.Queens.Ignore, a.Agent) {
+		if !strings.HasSuffix(a.Name, queenSuffix) || a.Name == self ||
+			(selfPane != "" && a.PaneID == selfPane) || contains(cfg.Queens.Ignore, a.Name) {
 			continue
 		}
 		dir := a.CWD
@@ -45,7 +45,7 @@ func otherQueens(h Host, cfg *Config, selfPane string) ([]otherQueen, error) {
 		if dir != "" {
 			dir = filepath.Base(dir)
 		}
-		qs = append(qs, otherQueen{Name: a.Agent, Pane: a.PaneID, State: a.Status, Dir: dir})
+		qs = append(qs, otherQueen{Name: a.Name, Pane: a.PaneID, State: a.Status, Dir: dir})
 	}
 	sort.Slice(qs, func(i, j int) bool { return qs[i].Name < qs[j].Name })
 	return qs, nil

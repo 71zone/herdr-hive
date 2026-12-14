@@ -82,7 +82,7 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 				return fmt.Errorf("the queen already runs in pane %s; run `hive down` first", cur.Pane)
 			}
 		}
-		if info.Agent != agent {
+		if info.Name != agent {
 			if other, err := h.AgentInfo(agent); err == nil && other.PaneID != info.PaneID {
 				return fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane or `hive down` first", agent, other.PaneID)
 			}

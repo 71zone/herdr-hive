@@ -33,7 +33,7 @@ The engine and the commands talk to the world only through `Host`. `realHost` ru
 
 # Herdr envelope
 
-`herdr()` decodes `{"result": ...}` or `{"error": {code, message}}` from Herdr's JSON output. `agentInfo.Kind()` returns the harness from `agent_session.agent` first, because `agent` holds the custom name after a rename.
+`herdr()` decodes `{"result": ...}` or `{"error": {code, message}}` from Herdr's JSON output. `agentInfo` keeps both fields of a Herdr agent record: `agent` is the harness type (`omp`, `agy`) and `name` is the agent name (`<project>-queen`, `<project>-<bee>`). Code that matches agents by name (`hive queens`, `hive tell --queens`, `hive adopt`) reads `name`, never `agent`. `agentInfo.Kind()` returns the harness from `agent_session.agent` first, then `agent`.
 
 # Platform
 

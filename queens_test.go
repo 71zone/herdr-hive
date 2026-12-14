@@ -10,18 +10,19 @@ import (
 )
 
 // fakeHerdrQueens writes a fake herdr whose agent list holds this hive's
-// queen (proj-queen), three other queens, a renamed bee and an unnamed agent.
+// queen (proj-queen), three other queens, a named bee and an unnamed agent,
+// in the real shape: the harness in agent, the agent name in name.
 // alpha-queen takes prompts, gone-queen left herdr and stuck-queen fails.
 // Each prompt is logged to the returned file.
 func fakeHerdrQueens(t *testing.T) (logFile string) {
 	t.Helper()
 	logFile = filepath.Join(t.TempDir(), "prompts.log")
 	list := `{"result":{"type":"agent_list","agents":[
-{"agent":"proj-queen","agent_status":"idle","pane_id":"w1:p1","cwd":"/work/proj"},
-{"agent":"stuck-queen","agent_status":"blocked","pane_id":"w3:p2","cwd":"/work/team/stuck"},
-{"agent":"alpha-queen","agent_status":"working","pane_id":"w2:p5","cwd":"/work/team/alpha"},
-{"agent":"gone-queen","agent_status":"idle","pane_id":"w4:p1","foreground_cwd":"/work/gone"},
-{"agent":"proj-dev","agent_status":"idle","pane_id":"w1:p2","cwd":"/work/proj"},
+{"agent":"omp","name":"proj-queen","agent_status":"idle","pane_id":"w1:p1","cwd":"/work/proj"},
+{"agent":"omp","name":"stuck-queen","agent_status":"blocked","pane_id":"w3:p2","cwd":"/work/team/stuck"},
+{"agent":"omp","name":"alpha-queen","agent_status":"working","pane_id":"w2:p5","cwd":"/work/team/alpha"},
+{"agent":"omp","name":"gone-queen","agent_status":"idle","pane_id":"w4:p1","foreground_cwd":"/work/gone"},
+{"agent":"omp","name":"proj-dev","agent_status":"idle","pane_id":"w1:p2","cwd":"/work/proj"},
 {"agent":"omp","agent_status":"idle","pane_id":"w5:p1","cwd":"/work/other"}]}}`
 	bin := writeFakeHerdr(t, `
 case "$1 $2" in
@@ -161,5 +162,44 @@ func TestQueensIgnoreConfig(t *testing.T) {
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%s: error %v, want containing %q", c.name, err, c.want)
 		}
+	}
+}
+
+// TestOtherQueensRealAgentListShape feeds otherQueens records with every key
+// a real `herdr agent list` returns. agent holds the harness (omp) for every
+// record, so only the name field can tell the queens apart.
+func TestOtherQueensRealAgentListShape(t *testing.T) {
+	rec := func(name, pane string) string {
+		named := ""
+		if name != "" {
+			named = `"name":"` + name + `",`
+		}
+		return `{"agent":"omp",` +
+			`"agent_session":{"agent":"omp","kind":"path","source":"herdr:omp","value":"/sessions/s.jsonl"},` +
+			`"agent_status":"idle","completion_seq":12,"cwd":"/work/` + pane + `","focused":false,` +
+			`"foreground_cwd":"/work/` + pane + `","interactive_ready":true,` + named +
+			`"pane_id":"` + pane + `","revision":7,"screen_detection_skipped":true,"state_change_seq":12,` +
+			`"tab_id":"t1","terminal_id":"term_1","terminal_title":"omp","terminal_title_stripped":"omp","workspace_id":"w1"}`
+	}
+	list := `{"result":{"type":"agent_list","agents":[` +
+		rec("proj-queen", "w1:p1") + "," + rec("beta-queen", "w2:p1") + "," +
+		rec("beta-dev", "w2:p2") + "," + rec("", "w3:p1") + `]}}`
+	t.Setenv("HERDR_BIN_PATH", writeFakeHerdr(t, `
+case "$1 $2" in
+  "agent list")
+    cat <<'EOF2'
+`+list+`
+EOF2
+    exit 0 ;;
+esac
+exit 2
+`))
+	qs, err := otherQueens(realHost{}, queensCfg(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []otherQueen{{Name: "beta-queen", Pane: "w2:p1", State: "idle", Dir: "w2:p1"}}
+	if len(qs) != 1 || qs[0] != want[0] {
+		t.Fatalf("queens = %+v, want %+v", qs, want)
 	}
 }

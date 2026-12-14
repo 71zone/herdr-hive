@@ -235,7 +235,7 @@ func TestAdoptMetaWorkspaceAlreadyNamedQueenThenUpAndKeeperNotifies(t *testing.T
 	mustMkdirAll(t, filepath.Join(repo, "ui-engine", ".git"))
 	f := newFake()
 	f.gitOut["rev-parse --show-toplevel"] = repo
-	info := &agentInfo{Agent: "zone71-queen", Status: "idle", PaneID: "w2Z:p1", TabID: "w2Z:t1", CWD: repo, WorkspaceID: "w2Z"}
+	info := &agentInfo{Agent: "omp", Name: "zone71-queen", Status: "idle", PaneID: "w2Z:p1", TabID: "w2Z:t1", CWD: repo, WorkspaceID: "w2Z"}
 	info.AgentSession.Agent = "omp"
 	f.infos = map[string]*agentInfo{"w2Z:p1": info, "zone71-queen": info}
 	f.status["zone71-queen"] = "idle"
@@ -313,7 +313,7 @@ func TestUpWithTakenQueenNameAndNoStateQueenOffersAdoptHint(t *testing.T) {
 	cfg := &Config{Version: 1, Project: "zone71", Repo: repo, Workspace: "w2Z", Queen: BeeSpec{Harness: "omp", Permissions: "yolo"}, Combs: Combs{Root: filepath.Join(root, "combs"), Base: "HEAD"}}
 	cfg.applyDefaults()
 	f := newFake()
-	info := &agentInfo{Agent: "zone71-queen", Status: "idle", PaneID: "w2Z:p1", TabID: "w2Z:t1", CWD: repo, WorkspaceID: "w2Z"}
+	info := &agentInfo{Agent: "omp", Name: "zone71-queen", Status: "idle", PaneID: "w2Z:p1", TabID: "w2Z:t1", CWD: repo, WorkspaceID: "w2Z"}
 	f.infos = map[string]*agentInfo{"zone71-queen": info}
 
 	st := newState("zone71")
@@ -384,7 +384,7 @@ func TestNotUpHintSaysAdoptWhenThisPaneRunsTheQueenAgent(t *testing.T) {
 		t.Fatalf("View error %v", err)
 	}
 	f := newFake()
-	f.infos = map[string]*agentInfo{"zone71-queen": {Agent: "zone71-queen", PaneID: "w2Z:p1"}}
+	f.infos = map[string]*agentInfo{"zone71-queen": {Agent: "omp", Name: "zone71-queen", PaneID: "w2Z:p1"}}
 	wrapped := fmt.Errorf("status: %w", err)
 
 	got := notUpHint(f, "w2Z:p1", wrapped).Error()

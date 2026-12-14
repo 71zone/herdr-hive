@@ -362,7 +362,7 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 		f.status["eval-queen"] = "idle"
 	}
 	if c.Adopt {
-		info := &agentInfo{Agent: "eval-queen", Status: "idle", PaneID: "w1:p1", TabID: "w1:t1", CWD: repoDir, WorkspaceID: "w1"}
+		info := &agentInfo{Agent: "omp", Name: "eval-queen", Status: "idle", PaneID: "w1:p1", TabID: "w1:t1", CWD: repoDir, WorkspaceID: "w1"}
 		info.AgentSession.Agent = cfg.Queen.Harness
 		f.infos = map[string]*agentInfo{"w1:p1": info, "eval-queen": info}
 		f.gitOut["rev-parse --show-toplevel"] = repoDir
