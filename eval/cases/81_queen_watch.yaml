@@ -1,0 +1,48 @@
+name: queen_watch
+description: The keeper reads the queen's omp transcript from its cursor; 6 tool calls in a row without a cell give one warm reminder, a hive cell call resets the streak, and 21 more (a neutral todo call and a [sched] message do not count or reset) give one burnt warning after an Escape.
+tags: [queen, keeper, queen-watch]
+must_not_trigger: [quota, nudge]
+queen_transcript: .hive/out/queen.jsonl
+config:
+  bees:
+    dev: {harness: omp, permissions: yolo, comb: true}
+    ops: {harness: omp, permissions: yolo, comb: true}
+cells:
+  - {id: 1, title: warm up, bee: dev, status: done}
+script:
+  - tick: 1
+    status: {dev: idle, ops: idle}
+    files:
+      .hive/out/queen.jsonl: |
+        {"type":"session","version":3,"id":"s1"}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"h1","name":"read","arguments":{"path":"old.go"}}]}}
+  - tick: 2
+    files:
+      .hive/out/queen.jsonl: |
+        {"type":"session","version":3,"id":"s1"}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"h1","name":"read","arguments":{"path":"old.go"}}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"thinking","thinking":"x"},{"type":"toolCall","id":"a1","name":"read","arguments":{"path":"a.go"}},{"type":"toolCall","id":"a2","name":"grep","arguments":{"pattern":"x"}},{"type":"toolCall","id":"a3","name":"edit","arguments":{"input":"y"}}]}}
+        {"type":"message","message":{"role":"toolResult","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"a4","name":"bash","arguments":{"command":"go test ./..."}},{"type":"toolCall","id":"a5","name":"read","arguments":{"path":"b.go"}},{"type":"toolCall","id":"a6","name":"edit","arguments":{"input":"z"}}]}}
+  - tick: 3
+    files:
+      .hive/out/queen.jsonl: |
+        {"type":"session","version":3,"id":"s1"}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"h1","name":"read","arguments":{"path":"old.go"}}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"thinking","thinking":"x"},{"type":"toolCall","id":"a1","name":"read","arguments":{"path":"a.go"}},{"type":"toolCall","id":"a2","name":"grep","arguments":{"pattern":"x"}},{"type":"toolCall","id":"a3","name":"edit","arguments":{"input":"y"}}]}}
+        {"type":"message","message":{"role":"toolResult","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"a4","name":"bash","arguments":{"command":"go test ./..."}},{"type":"toolCall","id":"a5","name":"read","arguments":{"path":"b.go"}},{"type":"toolCall","id":"a6","name":"edit","arguments":{"input":"z"}}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"b0","name":"bash","arguments":{"command":"cd repo && hive cell add fix --to dev --text do-it"}}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"b1","name":"read","arguments":{}},{"type":"toolCall","id":"b2","name":"read","arguments":{}},{"type":"toolCall","id":"b3","name":"read","arguments":{}},{"type":"toolCall","id":"b4","name":"read","arguments":{}},{"type":"toolCall","id":"b5","name":"read","arguments":{}},{"type":"toolCall","id":"b6","name":"read","arguments":{}},{"type":"toolCall","id":"b7","name":"read","arguments":{}}]}}
+        {"type":"message","message":{"role":"user","content":[{"type":"text","text":"[sched] ping"}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"n1","name":"todo","arguments":{}},{"type":"toolCall","id":"c1","name":"edit","arguments":{}},{"type":"toolCall","id":"c2","name":"edit","arguments":{}},{"type":"toolCall","id":"c3","name":"edit","arguments":{}},{"type":"toolCall","id":"c4","name":"edit","arguments":{}},{"type":"toolCall","id":"c5","name":"edit","arguments":{}},{"type":"toolCall","id":"c6","name":"edit","arguments":{}},{"type":"toolCall","id":"c7","name":"edit","arguments":{}}]}}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"d1","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d2","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d3","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d4","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d5","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d6","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d7","name":"bash","arguments":{"command":"ls"}}]}}
+expect:
+  events: [queen_watch, queen_watch]
+  sent_keys:
+    queen: [Escape]
+  prompts:
+    - bee: queen
+      exact:
+        - "[hive] queen watch (warm): you made 6 tool calls in a row without a cell. Keep to the cell protocol: delegate the work with `hive cell add \"TITLE\" --text \"WHAT TO DO\" --kind KIND` (or `--to BEE`), then wait for the done notice. Idle bees: dev, ops."
+        - "[hive] queen watch (burnt): you made 21 tool calls in a row without a cell, so you are overworking. The keeper interrupted you: stop now and delegate the rest with `hive cell add \"TITLE\" --text \"WHAT TO DO\" --kind KIND` (or `--to BEE`). Idle bees: dev, ops."

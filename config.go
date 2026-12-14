@@ -105,6 +105,9 @@ type Guards struct {
 	// SlowFactor tells the queen once when a running cell has run this many
 	// times the median of the bee's last done cells (0 turns it off).
 	SlowFactor *float64 `yaml:"slow_factor,omitempty"`
+	// QueenWatch warns the queen when she makes too many tool calls in a
+	// row without a cell (queenwatch.go).
+	QueenWatch *QueenWatchConfig `yaml:"queen_watch,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -576,6 +579,7 @@ func (c *Config) Validate() error {
 	if c.Guards.AskRemindMin != nil && *c.Guards.AskRemindMin < 0 {
 		add("guards.ask_remind_min: must be >= 0, got %d", *c.Guards.AskRemindMin)
 	}
+	validateQueenWatch(c, add)
 	for h, pats := range c.Guards.Busy {
 		if !contains(harnesses, h) {
 			add("guards.busy.%s: must be one of %v", h, harnesses)

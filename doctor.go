@@ -166,6 +166,7 @@ func doctorChecks(env doctorEnv) []*finding {
 		if st != nil {
 			doctorBees(env.h, cfg, st, add)
 			doctorCells(cfg, st, add)
+			add(sevInfo, "queen_watch", queenWatchStatus(cfg, st), "")
 		}
 		doctorCombs(env.h, cfg, st, add)
 		if warns, err := guardWarnings(env.h, cfg); err == nil {

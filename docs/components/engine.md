@@ -57,3 +57,7 @@ Events are appended to `events.jsonl`; the [harvest](/concepts/harvest.md) reads
 # Queen digest
 
 `tellQueen(kind, msg)` holds each queen notice in `queen_digest` while `guards.digest_s` is on (default 20 s). At the end of the pass, before held schedule messages, `flushDigest` sends the held lines as one prompt once the oldest is `digest_s` old, or at once when one of them is urgent (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`; a swarm is `exhausted`). Kinds are the event types (`done`, `comb_behind`, `signal`, `late_commit`, ...), `gate` for context-gate prompts and `ask_auto` for auto-answers. The message is `[hive] digest: N notices (counts per kind)` and one `- <notice>` line per notice, urgent groups first; a lone notice goes as it is. A queen that is missing or cannot be reached gets the digest through `queen_queue`. With `digest_s: 0` each notice goes at once.
+
+# Queen watch
+
+After the digest flush and before held schedule messages, `checkQueenWatch` reads the omp queen's new transcript lines (path from `AgentInfo`, looked up every 30 s), updates the streak in `queen_watch` and, past a level of `guards.queen_watch`, sends the queen the warm or burnt message through `sendQueen` (no digest, no idle hold), after `AgentSendKeys(queen, "Escape")` for a burnt level with `burnt_action: interrupt`. Each message is also a `queen_watch` event. See [queen watch](/concepts/queen.md#queen-watch).

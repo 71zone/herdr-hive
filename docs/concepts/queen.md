@@ -10,6 +10,8 @@ sources:
     resource: ../../brief.md
   - id: adopt
     resource: ../../adopt.go
+  - id: watch
+    resource: ../../queenwatch.go
 ---
 
 # Definition
@@ -31,6 +33,20 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 # Other queens
 
 Several hives can run in one Herdr, each with its own queen named `<project>-queen`. `hive queens` lists the other ones (every agent in `herdr agent list` whose name ends in `-queen`, except this hive's queen and the agent in the caller's pane): name, pane, state and the base name of its working directory. `hive tell --queens TEXT` prompts each of them and prints one line per queen (`prompted`, `not found`, `error: ...`); `--dry-run` lists the targets only. `queens.ignore` in hive.yaml (`hive config add queens.ignore NAME`) skips queens by name. No queen name is built in.
+
+# Queen watch
+
+The queen delegates; when she does the work herself, the keeper reminds her. For an `omp` queen the keeper reads her session transcript (the path herdr reports in `agent_session.value`) from a byte offset kept in state (`queen_watch`), at most 4 MiB per pass, and never reads the whole file. A shrunk or replaced file resets the offset; calls made before the watch started never count. [^watch]
+
+- Each tool call of hers adds 1 to a streak, except a cell-protocol call, which resets it: a bash command with `hive cell`, `tell`, `answer`, `keep`, `compact`, `reset`, `comb`, `signal`, `every`, `at`, `schedule` or `release` anywhere in it. `wait`, `todo`, `retain`, `recall` and `reflect` neither count nor reset.
+- A real user turn resets the streak too. A user message that starts with `[hive`, `[issue-ping]`, `[sched` or a prefix in `guards.queen_watch.automation_prefixes` is automation, not a user turn.
+- **warm**: at call `warm_after + 1` (default the 6th) she gets one reminder of the cell protocol: delegate with `hive cell add "TITLE" --text "..." --kind KIND` (or `--to BEE`), and the names of idle bees.
+- **burnt**: at call `burnt_after + 1` (default the 21st) she gets one warning that she is overworking and must stop and delegate. With `burnt_action: interrupt` (default) the keeper first sends her Escape, as `hive cell cancel --stop` does to a bee; `notify` only warns.
+- Each level fires once per streak and at most once per 5 minutes; a reset re-arms both. The messages skip the digest window and the idle hold of scheduled messages, so they reach a working queen. Each one is also a `queen_watch` event; `mode: log` writes only the event.
+- Only counters and bee names leave the keeper: no command, path or text from the transcript goes into a message, event or `hive doctor`.
+- A queen of another harness is not watched. A missing or unreadable transcript, or a line of unknown shape, turns the watch off without a message; `hive doctor` prints an `info queen_watch:` line with the state (on with the current streak, or off and why).
+
+[^watch]: queenwatch.go
 
 [^brief]: Queen briefing
 [^adopt]: hive adopt

@@ -64,6 +64,7 @@ tags: [verify, regression]
 fault_tick: 3                 # optional 1-based tick when a fault occurs
 fault_cell: 1                 # optional primary faulted cell id (default 1)
 must_not_trigger: [quota, nudge]
+queen_transcript: .hive/out/queen.jsonl  # optional: herdr reports this file (relative to the repo; write it with step `files`) as the omp queen's transcript, for the queen watch
 
 config:
   repos: [api, web]           # optional meta-workspace child repos

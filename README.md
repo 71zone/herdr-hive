@@ -172,6 +172,7 @@ repos: [auto]          # every direct subdirectory with its own .git; or list th
 - When a child repo leaves `repos:` or its worktree disappears from a bee's comb, the keeper drops it from that bee on its next pass with one `child_dropped` event instead of blocking the cell.
 
 - The keeper merges its notices for the queen within `guards.digest_s` (default 20 s, `0` turns it off) into one message, one line each grouped by kind with counts, so a burst of finished cells wakes the queen once. `ask`, `blocked`, `exhausted` and `rogue_commit` notices go at once, with the lines already held.
+- Queen watch: for an `omp` queen the keeper reads her session transcript from a stored offset and counts her tool calls since her last cell-protocol call (`hive cell`, `tell`, `keep`, ...) or real user turn. At the 6th it sends her one reminder to delegate with `hive cell add`, at the 21st it interrupts her (Escape) and sends one warning to stop and delegate (`guards.queen_watch`: `warm_after`, `burnt_after`, `mode: warn|log|off`, `burnt_action: interrupt|notify`). The messages hold only counters and bee names; `hive doctor` shows whether the watch is on.
 
 ## Limits
 

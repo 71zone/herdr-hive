@@ -23,20 +23,24 @@ import (
 var evalCasesFS embed.FS
 
 type EvalCase struct {
-	Name           string             `yaml:"name"`
-	Description    string             `yaml:"description,omitempty"`
-	Tags           []string           `yaml:"tags,omitempty"`
-	Config         EvalConfig         `yaml:"config,omitempty"`
-	Bees           map[string]EvalBee `yaml:"bees,omitempty"`
-	NoQueen        bool               `yaml:"no_queen,omitempty"`
-	Adopt          bool               `yaml:"adopt,omitempty"`
-	Cells          []EvalCell         `yaml:"cells,omitempty"`
-	FaultTick      int                `yaml:"fault_tick,omitempty"`
-	FaultCell      int                `yaml:"fault_cell,omitempty"`
-	MustNotTrigger []string           `yaml:"must_not_trigger,omitempty"`
-	Script         []EvalStep         `yaml:"script"`
-	Ticks          int                `yaml:"ticks,omitempty"`
-	Expect         EvalExpect         `yaml:"expect"`
+	Name        string             `yaml:"name"`
+	Description string             `yaml:"description,omitempty"`
+	Tags        []string           `yaml:"tags,omitempty"`
+	Config      EvalConfig         `yaml:"config,omitempty"`
+	Bees        map[string]EvalBee `yaml:"bees,omitempty"`
+	NoQueen     bool               `yaml:"no_queen,omitempty"`
+	Adopt       bool               `yaml:"adopt,omitempty"`
+	// QueenTranscript is a path relative to the repo that herdr reports as
+	// the queen's omp transcript (agent_session.value); write it with step
+	// files.
+	QueenTranscript string     `yaml:"queen_transcript,omitempty"`
+	Cells           []EvalCell `yaml:"cells,omitempty"`
+	FaultTick       int        `yaml:"fault_tick,omitempty"`
+	FaultCell       int        `yaml:"fault_cell,omitempty"`
+	MustNotTrigger  []string   `yaml:"must_not_trigger,omitempty"`
+	Script          []EvalStep `yaml:"script"`
+	Ticks           int        `yaml:"ticks,omitempty"`
+	Expect          EvalExpect `yaml:"expect"`
 }
 
 type EvalConfig struct {
@@ -370,6 +374,18 @@ func runEvalCase(c EvalCase, wrapHost func(*fakeHost) Host) EvalCaseResult {
 			return fail("adopt: %v", err)
 		}
 		f.status["eval-queen"] = "idle"
+	}
+	if c.QueenTranscript != "" {
+		if f.infos == nil {
+			f.infos = map[string]*agentInfo{}
+		}
+		info := f.infos["eval-queen"]
+		if info == nil {
+			info = &agentInfo{Agent: "omp", Name: "eval-queen", Status: "idle"}
+			f.infos["eval-queen"] = info
+		}
+		info.AgentSession.Agent, info.AgentSession.Kind = "omp", "path"
+		info.AgentSession.Value = filepath.Join(repoDir, filepath.FromSlash(c.QueenTranscript))
 	}
 	stayBlocked := map[string]bool{}
 	f.sendKeyFn = func(name string, keys ...string) error {

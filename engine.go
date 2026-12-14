@@ -20,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -120,6 +120,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 		k.flushPushUnclear(t) // after the cell's own done or blocked notice
 	}
 	k.flushDigest()
+	k.checkQueenWatch()
 	k.deliverSchedules()
 	return k.evs, k.queenIssue
 }

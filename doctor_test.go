@@ -87,7 +87,8 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		"orphan comb " + orphans["merged"].Comb + " (bee merged) is fully merged; fix: hive comb gc (hive doctor --fix does it)",
 		"orphan comb " + orphans["wip"].Comb + " (bee wip) holds 1 commit not on main",
 		"warn  skill: installed skill " + filepath.Join(skills, "herdr-hive", "SKILL.md") + " differs",
-		"doctor: 3 errors, 5 warnings, 0 info, 0 fixed",
+		"info  queen_watch: on, mode warn, warm after 5, burnt after 20 (interrupt); the keeper has not read the queen transcript yet",
+		"doctor: 3 errors, 5 warnings, 1 info, 0 fixed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
@@ -119,7 +120,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		"fixed comb: orphan comb " + orphans["merged"].Comb + " (bee merged) is fully merged; did: hive comb gc: removed comb " + orphans["merged"].Comb,
 		"fixed skill: installed skill",
 		"error bee: the pane of old",
-		"doctor: 2 errors, 3 warnings, 0 info, 3 fixed",
+		"doctor: 2 errors, 3 warnings, 1 info, 3 fixed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--fix output misses %q:\n%s", want, out)
@@ -156,7 +157,9 @@ func TestDoctorHealthyHive(t *testing.T) {
 	}
 	env.skills = []skillTarget{{To: "omp", Dir: skills}}
 	out, err := runDoctorOut(t, env, true, false)
-	if err != nil || out != "doctor: no problems found\n" {
+	want := "info  queen_watch: on, mode warn, warm after 5, burnt after 20 (interrupt); the keeper has not read the queen transcript yet\n" +
+		"doctor: 0 errors, 0 warnings, 1 info, 0 fixed\n"
+	if err != nil || out != want {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 }

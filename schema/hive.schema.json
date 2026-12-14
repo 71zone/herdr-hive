@@ -202,6 +202,40 @@
           "default": 3,
           "description": "Tell the queen once per cell when a running cell has run this many times the median duration (dispatch to done) of its bee's last 10 done cells. Needs at least 5 done cells of that bee; never blocks. Complements stall_min (unchanged screen) and cell_timeout_min (a fixed limit). Set to 0 to disable."
         },
+        "queen_watch": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The keeper reads the omp queen's session transcript (agent_session.value of herdr agent list) from a stored byte offset and counts her tool calls since her last cell-protocol call (a bash command with hive cell, tell, answer, keep, compact, reset, comb, signal, every, at, schedule or release) or real user turn. wait, todo, retain, recall and reflect neither count nor reset. Past warm_after it sends her one cell-protocol reminder, past burnt_after one warning to stop and delegate; each once per streak and at most once per 5 minutes. Messages hold only counters and bee names. Off for other harnesses; a missing transcript or a line of unknown shape turns it off without a message (hive doctor shows why).",
+          "properties": {
+            "warm_after": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 5,
+              "description": "Tool calls in a row without a cell after which the next one sends the warm reminder (5: at the 6th). 0 turns the level off."
+            },
+            "burnt_after": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Tool calls in a row without a cell after which the next one sends the burnt warning (20: at the 21st). 0 turns the level off."
+            },
+            "mode": {
+              "enum": ["warn", "log", "off"],
+              "default": "warn",
+              "description": "warn tells the queen; log writes only a queen_watch event to the keeper log; off does not read the transcript."
+            },
+            "burnt_action": {
+              "enum": ["interrupt", "notify"],
+              "default": "interrupt",
+              "description": "interrupt sends the queen Escape (as hive cell cancel --stop does to a bee) before the burnt warning; notify only sends the warning."
+            },
+            "automation_prefixes": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "description": "More prefixes of user messages that come from automation, not the user, so they do not reset the streak. Always included: [hive, [issue-ping], [sched."
+            }
+          }
+        },
         "busy": {
           "type": "object",
           "additionalProperties": false,

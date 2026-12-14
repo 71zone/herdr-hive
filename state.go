@@ -266,6 +266,9 @@ type State struct {
 	// Jobs are the scheduled messages and cells of hive every and hive at.
 	Jobs      []*Job `json:"jobs,omitempty"`
 	NextJobID int    `json:"next_job_id,omitempty"`
+	// QueenWatch is the keeper's cursor and streak in the queen's omp
+	// transcript (guards.queen_watch).
+	QueenWatch *QueenWatch `json:"queen_watch,omitempty"`
 }
 
 func stateRoot() string {

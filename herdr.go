@@ -71,6 +71,9 @@ type agentInfo struct {
 	WorkspaceID  string `json:"workspace_id"`
 	AgentSession struct {
 		Agent string `json:"agent"`
+		// Kind is "path" when Value is the session transcript file.
+		Kind  string `json:"kind"`
+		Value string `json:"value"`
 	} `json:"agent_session"`
 }
 
