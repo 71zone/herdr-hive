@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/71zone/herdr-hive/compare/v0.17.0...v0.17.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* read the running model of omp bees and resync it ([e37992c](https://github.com/71zone/herdr-hive/commit/e37992c1aaf009cd4319b53255604b749e5990b7))
+
 ## [0.17.0](https://github.com/71zone/herdr-hive/compare/v0.16.1...v0.17.0) (2026-12-14)
 
 
