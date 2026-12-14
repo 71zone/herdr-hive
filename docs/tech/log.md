@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-14
+* **README Front Door**: shortened the README; the full CLI, configuration, guards and push guard, eval, release flow, updater and environment, shared hive directory, schedules, and meta-workspace details remain documented in [commands](reference/commands.md), [hive.yaml](reference/hive-yaml.md), [push guard](concepts/push-guard.md), [eval](reference/eval.md), [release](reference/release.md), [environment](reference/environment.md), [files on disk](reference/files-on-disk.md), [schedule](concepts/schedule.md), and [meta-workspace](concepts/meta-workspace.md).
 * **Documentation Locales**: added Vietnamese, Spanish and French user guides with locale-specific navigation, sidebars, search and theme labels; added an advisory freshness script at `scripts/docs-i18n-check.sh`.
 * **Documentation Locales**: added Japanese, German, Korean, Simplified Chinese and Brazilian Portuguese user guides with localized VitePress navigation, search and theme labels; extended the advisory freshness check to all locales.
 * **Owner Integration**: clarified that the queen reviews finished cells and integrates accepted work into main; the owner decides what to build and can inspect each result.
