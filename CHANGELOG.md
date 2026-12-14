@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.4](https://github.com/71zone/herdr-hive/compare/v0.17.3...v0.17.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* cancel interrupts a running bee by default and add hive stop ([a94b19e](https://github.com/71zone/herdr-hive/commit/a94b19ef423c0a2045d18090bda46fba33e5de6a))
+
 ## [0.17.3](https://github.com/71zone/herdr-hive/compare/v0.17.2...v0.17.3) (2026-12-14)
 
 
