@@ -71,8 +71,10 @@ hive release --cell 41 42 --close 17 --dry-run   # the plan
 hive release --cell 41 42 --close 17 --yes       # the release
 ```
 
-# Caveat
+# Caveats
 
-The release PR is opened with the default `GITHUB_TOKEN`, so CI does not run on it. Wait for CI on `main`, then merge it.
+The repository must allow the release workflow to create pull requests. In GitHub, enable **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**.
 
-Before merging a release PR, check that `gh run list --workflow ci --limit 1` is `success`. The `release` workflow does not run the tests, so a red CI does not stop a release by itself.
+The release PR uses the default `GITHUB_TOKEN`, so its pull request does not trigger CI. Wait for CI on `main` before merging. If CI must run on the release PR, use a personal access token in the `release-please` step instead.
+
+The release assets can take a few minutes to upload after the release is created. During that window, the installer and `hive update` may report that the build is missing. Retry after the upload completes.
