@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/71zone/herdr-hive/compare/v0.16.1...v0.17.0) (2026-12-14)
+
+
+### Features
+
+* add cell add --text, routes and a delegate-first checklist ([435d109](https://github.com/71zone/herdr-hive/commit/435d109db64d9eb66a2f454290607f032b617a1c))
+* add queen watch warm and burnt warnings to the keeper ([8ad4051](https://github.com/71zone/herdr-hive/commit/8ad4051d7161096f4772fa1bda3668e09e161073))
+
 ## [0.16.1](https://github.com/71zone/herdr-hive/compare/v0.16.0...v0.16.1) (2026-12-14)
 
 
