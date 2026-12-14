@@ -5,7 +5,7 @@ set -u
 
 cd "$(dirname "$0")/.." || exit 0
 pages='index.md what-is-hive.md get-started.md day-to-day.md messages.md queen-watch.md when-things-go-wrong.md cost-and-quota.md glossary.md'
-locales='vi es fr'
+locales='vi es fr ja de ko zh pt-br'
 
 for locale in $locales; do
   for page in $pages; do

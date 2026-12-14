@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 * **Documentation Locales**: added Vietnamese, Spanish and French user guides with locale-specific navigation, sidebars, search and theme labels; added an advisory freshness script at `scripts/docs-i18n-check.sh`.
+* **Documentation Locales**: added Japanese, German, Korean, Simplified Chinese and Brazilian Portuguese user guides with localized VitePress navigation, search and theme labels; extended the advisory freshness check to all locales.
 * **Owner Integration**: clarified that the queen reviews finished cells and integrates accepted work into main; the owner decides what to build and can inspect each result.
 * **Owner Guides & Diagrams**: rewrote the end-user pages (`index`, `what-is-hive`, `get-started`, `day-to-day`, `cost-and-quota`, `glossary`) as plain prose with an example chat with the queen on each page and the commands last; `mermaid` code fences now render to inline SVG at build time with beautiful-mermaid (`docs/.vitepress/mermaid.ts`), themed through CSS variables in `custom.css` so light and dark mode follow the site, replacing `vitepress-plugin-mermaid` and `mermaid`; the site config declares English as its root locale so translations can be added.
 * **VitePress Docs Site**: replaced the Jekyll Pages configuration with a VitePress site under `/herdr-hive/`, with the end-user guide, generated technical navigation, local search, Mermaid support and a GitHub Pages Actions deployment workflow.
