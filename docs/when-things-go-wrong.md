@@ -33,9 +33,9 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 
 ## A bee runs the wrong model
 
-- **Symptom**: `hive bee list` shows a line under the table for this bee.
-- **Meaning**: the bee's session runs a model that is not the model in `hive.yaml`.
-- **What to do**: run `hive bee sync BEE`. It restarts an idle bee on the correct model.
+- **Symptom**: `hive bee list`, `hive status` or `hive doctor` shows a line such as `BEE runs MODEL; hive.yaml: MODEL`.
+- **Meaning**: the bee's session runs a model that is not the model in `hive.yaml`. After the keeper resets a bee, it applies the `hive.yaml` model itself.
+- **What to do**: run `hive bee sync BEE`. It restarts an idle bee on the correct model. When the bee works, the line says so, and hive does not stop the bee. Run the command again when the bee is idle.
 
 ## You want to update hive
 

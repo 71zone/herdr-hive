@@ -604,6 +604,23 @@ func modelName(m string) string {
 	return m
 }
 
+// beeWorking reports whether w runs a cell or its pane reads anything but
+// idle or done: syncBee does not restart it then.
+func beeWorking(h Host, st *State, w *Bee) bool {
+	if st != nil && beeBusy(st, w.Bee) {
+		return true
+	}
+	s, err := h.AgentStatus(w.Agent)
+	return err == nil && s != "idle" && s != "done"
+}
+
+// workingDrift ends the model drift line of a working bee (hive status, bee
+// list, doctor): hive reads the model of its session but leaves the bee as
+// it is, and the configured model applies once it is idle.
+func workingDrift(name string) string {
+	return fmt.Sprintf("it is working, so hive only reports this; the hive.yaml model applies when it is idle (`hive bee sync %s`)", name)
+}
+
 // modelDrift returns the model w's pane runs and the model hive.yaml
 // configures now, with ok true only when both are known and differ. The
 // running model is the one the omp transcript shows (runningModel), else

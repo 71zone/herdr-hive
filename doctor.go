@@ -262,8 +262,14 @@ func doctorBees(h Host, cfg *Config, st *State, add addFinding) {
 			continue
 		}
 		if running, configured, drift := modelDrift(h, cfg, w); drift {
-			f := add(sevWarn, "model", fmt.Sprintf("%s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured)), "hive reset "+name)
-			if name != "queen" {
+			msg := fmt.Sprintf("%s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured))
+			switch {
+			case name == "queen":
+				add(sevWarn, "model", msg, "hive reset "+name)
+			case beeWorking(h, st, w):
+				add(sevWarn, "model", msg+"; "+workingDrift(name), "hive bee sync "+name)
+			default:
+				f := add(sevWarn, "model", msg, "hive reset "+name)
 				f.Safe, f.apply = true, func() (string, error) { return doctorSyncModel(h, cfg, name) }
 			}
 		}

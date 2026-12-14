@@ -20,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | model_check | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -108,6 +108,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
 		k.applyContextPolicy(st.Bees[name])
+		k.checkResetModel(st.Bees[name])
 	}
 	k.markSharedTrees()
 	for _, t := range st.Cells {
@@ -246,6 +247,9 @@ func (k *tick) dispatch(t *Cell) {
 	}
 	if w.gated(k.cfg) {
 		return // wait for hive compact|reset|keep, or the keeper's context policy
+	}
+	if w.ResetCheck != nil {
+		return // wait for the model of the session the keeper's /new started
 	}
 	if k.holdForTree(w, t) {
 		return // another cell runs in this bee's tree
@@ -525,6 +529,14 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		}
 		why = "context policy auto: " + reason
 	}
+	// prev: the omp transcript before /new, when hive.yaml sets a model and
+	// herdr names the transcript, so checkResetModel can find the new one.
+	prev := ""
+	if mode == "reset" && w.Harness == "omp" && k.cfg != nil {
+		if r, ok := k.cfg.BeeByName(w.Bee); ok && r.Model != "" {
+			prev = transcriptPath(k.h, w.Agent)
+		}
+	}
 	note, err := contextGateAct(k.h, k.cfg, k.st, w.Bee, mode)
 	if err != nil {
 		w.ContextPolicy, w.ContextGateNote = "", fmt.Sprintf("context policy %s failed: %v", mode, err)
@@ -537,6 +549,41 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		msg += ": " + note
 	}
 	k.emit(&Cell{Bee: w.Bee}, "gate_"+mode, msg)
+	if prev != "" && !strings.HasPrefix(note, "restarted ") {
+		w.ResetCheck = &ResetCheck{Prev: prev, Since: k.now}
+	}
+}
+
+// checkResetModel finishes the keeper's reset of an omp bee the way `hive
+// reset` does (afterReset): --model applies to the first session of an omp
+// process only, so the session /new started may run omp's default model
+// (issue 66). Once the new session's transcript names a model, a model
+// other than hive.yaml's restarts the pane on it (syncBee, as `hive bee
+// sync`). Without a model after resetModelWait the check ends and the queen
+// hears that the model is unknown. The bee's next cell waits for it.
+func (k *tick) checkResetModel(w *Bee) {
+	if w.ResetCheck == nil {
+		return
+	}
+	model := ""
+	if p := transcriptPath(k.h, w.Agent); p != "" && p != w.ResetCheck.Prev {
+		model = transcriptModel(p)
+	}
+	if model == "" && k.now.Sub(w.ResetCheck.Since) < resetModelWait {
+		return
+	}
+	w.ResetCheck = nil
+	line, err := afterReset(k.h, k.cfg, k.st, w.Bee, model)
+	switch {
+	case err != nil:
+		k.emit(&Cell{Bee: w.Bee}, "model_check", err.Error())
+		k.tellQueen("model", fmt.Sprintf("[hive] bee %s: %v; run `hive bee sync %s` while it is idle", w.Bee, err, w.Bee))
+	case line != "":
+		k.emit(&Cell{Bee: w.Bee}, "model_check", line)
+		if model == "" {
+			k.tellQueen("model", "[hive] "+line)
+		}
+	}
 }
 
 // gated reports whether the keeper holds the bee's next cell for its

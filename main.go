@@ -574,7 +574,13 @@ func cmdStatus(args []string) error {
 		agent := w.Harness
 		if running, configured, drift := modelDrift(h, cfg, w); drift && state != "gone" {
 			agent += "*"
-			drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive reset %s` applies it)", w.Bee, modelName(running), modelName(configured), w.Bee))
+			line := fmt.Sprintf("* %s runs %s; hive.yaml: %s", w.Bee, modelName(running), modelName(configured))
+			if w.Bee != "queen" && beeWorking(h, st, w) {
+				line += "; " + workingDrift(w.Bee)
+			} else {
+				line += fmt.Sprintf(" (`hive reset %s` applies it)", w.Bee)
+			}
+			drifts = append(drifts, line)
 		}
 		if bs := combBehind(h, w); len(bs) > 0 && state != "gone" {
 			behind = append(behind, fmt.Sprintf("* %s: %s (`hive comb sync %s` moves it onto main when nothing in it is unmerged)", w.Bee, behindText(bs), w.Bee))

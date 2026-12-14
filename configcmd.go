@@ -336,7 +336,13 @@ func (x cio) beeList(args []string) error {
 				if r.State != "gone" {
 					r.RunningModel = runningModel(x.h, w)
 					if running, configured, drift := modelDrift(x.h, cfg, w); drift {
-						drifts = append(drifts, fmt.Sprintf("* %s runs %s; hive.yaml: %s (`hive bee sync %s` applies it while it is idle)", name, modelName(running), modelName(configured), name))
+						line := fmt.Sprintf("* %s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured))
+						if name != "queen" && beeWorking(x.h, st, w) {
+							line += "; " + workingDrift(name)
+						} else {
+							line += fmt.Sprintf(" (`hive bee sync %s` applies it while it is idle)", name)
+						}
+						drifts = append(drifts, line)
 					}
 				}
 			}
