@@ -15,6 +15,8 @@ A small Go orchestrator for coding agents running in [Herdr](https://herdr.dev) 
 - **harvest**: the summary of what happened while you were away: what needs you, what forage decided, finished and blocked cells (`hive harvest`).
 - **keeper**: the background loop (`hive keeper`, started as a background process by `hive up`; its log is `keeper.log` in the state directory). It dispatches cells, checks commits, nudges or blocks bees, and detects quota.
 
+Documentation: <https://71zone.github.io/herdr-hive/> (built by GitHub Pages from [docs/](docs/index.md)).
+
 ## Install
 
 macOS and Linux (arm64 and amd64). The installer picks the latest release, checks its sha256, and puts `hive` in `~/.local/bin`:

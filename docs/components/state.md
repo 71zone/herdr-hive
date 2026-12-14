@@ -1,7 +1,7 @@
 ---
 type: Data Model
 title: state.json
-description: The per-project JSON state: bees, cells, decisions and the forage flag.
+description: "The per-project JSON state: bees, cells, decisions and the forage flag."
 tags: [state, data-model]
 generated: { by: omp/claude-sonnet-5-5, at: 2026-12-07T00:00:00Z }
 status: stable
