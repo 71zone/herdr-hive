@@ -9,6 +9,8 @@ resource: ../../main.go
 sources:
   - id: main
     resource: ../../main.go
+  - id: doctor
+    resource: ../../doctor.go
 ---
 
 # Role
@@ -32,3 +34,7 @@ Bees get `HIVE_CONFIG` and `HIVE_STATE_DIR` in their environment ([spawn](/compo
 # Status
 
 `hive status` shows for each bee: harness, Herdr state (`gone` when the agent is missing, `exhausted` when flagged, `gated` when waiting for `compact`/`reset`/`keep`), branch, dirty file count (children included) and the last commit. Cells follow in a second table: open cells and the cells that finished in the last 24 hours, with a `N older cells hidden, --all to show` line (filter flags in [commands](/reference/commands.md)).
+
+# Doctor
+
+`doctor.go` runs `hive doctor`. It reuses the checks of the other commands (`LoadConfig` for `config check`, `modelDrift` and `combBehind` from `hive status`, `findCombs`/`combParts` from `comb list`, `guardWarnings` from `guard status`, `updateNotice`) and turns each problem into a finding with a severity and a fix command. The three safe fixes run through the same code as their commands: `ensureKeeper`, `installSkill` and `combGC` without `--force` under the project lock. `doctorEnv` carries the host, config loader, skill dirs and keeper starter, so tests run it on the fake host in temp dirs.

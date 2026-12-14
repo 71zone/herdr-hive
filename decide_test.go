@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -161,14 +162,14 @@ func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
 	keeperStartWait = 0
 	cfg := testCfg(t)
 	f := newFake()
-	if err := ensureKeeper(f, cfg, "/x/hive.yaml"); err != nil {
+	if err := ensureKeeper(f, cfg, "/x/hive.yaml", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if f.tabs != 0 || len(f.daemons) != 1 || !strings.HasSuffix(f.daemons[0], "keeper -c /x/hive.yaml") {
 		t.Fatalf("tabs=%d daemons=%v", f.tabs, f.daemons)
 	}
 	mustWriteFile(t, filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
-	if err := ensureKeeper(f, cfg, "/x/hive.yaml"); err != nil || len(f.daemons) != 1 {
+	if err := ensureKeeper(f, cfg, "/x/hive.yaml", io.Discard); err != nil || len(f.daemons) != 1 {
 		t.Fatalf("started a second keeper: daemons=%v err=%v", f.daemons, err)
 	}
 }
@@ -201,7 +202,7 @@ func TestEnsureKeeperWaitsForDelayedPID(t *testing.T) {
 		delay:    80 * time.Millisecond,
 		pidFile:  pidPath(cfg.Project),
 	}
-	if err := ensureKeeper(h, cfg, "/x/hive.yaml"); err != nil {
+	if err := ensureKeeper(h, cfg, "/x/hive.yaml", io.Discard); err != nil {
 		t.Fatalf("ensureKeeper failed on delayed pid: %v", err)
 	}
 	if len(h.daemons) != 1 {
@@ -216,7 +217,7 @@ func TestEnsureKeeperFailsWhenKeeperNeverStarts(t *testing.T) {
 
 	cfg := testCfg(t)
 	f := newFake()
-	err := ensureKeeper(f, cfg, "/x/hive.yaml")
+	err := ensureKeeper(f, cfg, "/x/hive.yaml", io.Discard)
 	if err == nil {
 		t.Fatal("expected error when keeper never writes pid")
 	}
@@ -250,7 +251,7 @@ func TestEnsureKeeperIgnoresStalePID(t *testing.T) {
 	}
 
 	f := newFake()
-	err := ensureKeeper(f, cfg, "/x/hive.yaml")
+	err := ensureKeeper(f, cfg, "/x/hive.yaml", io.Discard)
 	if err == nil {
 		t.Fatal("expected error when only a stale pid file exists and daemon never writes a live pid")
 	}

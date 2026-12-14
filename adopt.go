@@ -99,7 +99,7 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 	if err != nil {
 		return "", err
 	}
-	if err := ensureKeeper(h, cfg, path); err != nil {
+	if err := ensureKeeper(h, cfg, path, os.Stdout); err != nil {
 		return "", err
 	}
 	fmt.Printf("queen: this session (%s, pane %s), project %s\n", kind, info.PaneID, cfg.Project)

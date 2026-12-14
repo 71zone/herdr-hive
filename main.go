@@ -164,6 +164,12 @@ Decisions:
 Maintenance:
   update [--check] [--force]   replace this binary with the latest GitHub release (checksum verified)
   version                print the version
+  doctor [--fix] [--json]
+                         check the hive: config, keeper, bee panes, model drift, combs (orphan, dirty, behind main),
+                         cells on missing bees, push guard, installed skill, newer release; one line per finding
+                         with its severity and the command that fixes it; exit 1 when an error is left;
+                         --fix: apply only the safe fixes (start the keeper, reinstall a stale skill, comb gc of
+                         clean fully merged orphan combs) and list what it did
 
 Config:
   config check           validate hive.yaml
@@ -274,6 +280,8 @@ func main() {
 		err = cmdConfig(args)
 	case "guard":
 		err = cmdGuard(args)
+	case "doctor":
+		err = cmdDoctor(args)
 	case "help", "-h", "--help":
 		if len(args) > 0 {
 			fmt.Print(commandHelp(args[0]))
@@ -466,7 +474,7 @@ func cmdUp(args []string) error {
 	}); err != nil {
 		return err
 	}
-	return ensureKeeper(realHost{}, cfg, path)
+	return ensureKeeper(realHost{}, cfg, path, os.Stdout)
 }
 
 func cmdSpawn(args []string) error {
@@ -2073,10 +2081,11 @@ func keeperLogPath(project string) string {
 	return filepath.Join(projectDir(project), "keeper.log")
 }
 
-// ensureKeeper starts `hive keeper` as a background process unless one is alive.
-func ensureKeeper(h Host, cfg *Config, configPath string) error {
+// ensureKeeper starts `hive keeper` as a background process unless one is
+// alive, and prints one line about it to out.
+func ensureKeeper(h Host, cfg *Config, configPath string, out io.Writer) error {
 	if keeperPID(cfg.Project) != 0 {
-		fmt.Printf("%-16s already running\n", "keeper")
+		fmt.Fprintf(out, "%-16s already running\n", "keeper")
 		return nil
 	}
 	exe, err := os.Executable()
@@ -2092,14 +2101,14 @@ func ensureKeeper(h Host, cfg *Config, configPath string) error {
 	}
 	for deadline := time.Now().Add(keeperStartWait); keeperStartWait > 0; time.Sleep(50 * time.Millisecond) {
 		if pid := keeperPID(cfg.Project); pid != 0 {
-			fmt.Printf("%-16s started (pid %d, log %s)\n", "keeper", pid, logPath)
+			fmt.Fprintf(out, "%-16s started (pid %d, log %s)\n", "keeper", pid, logPath)
 			return nil
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("keeper did not start; see %s", logPath)
 		}
 	}
-	fmt.Printf("%-16s started (log %s)\n", "keeper", logPath)
+	fmt.Fprintf(out, "%-16s started (log %s)\n", "keeper", logPath)
 	return nil
 }
 

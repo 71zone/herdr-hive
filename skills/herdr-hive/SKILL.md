@@ -23,7 +23,7 @@ Terms: queen = the orchestrating agent (this session). Bee = one worker agent wi
    - Whether forage starts on.
    Ask nothing else that the repo or defaults can answer. Never ask about the queen's model: it is this session.
 6. For each bee, run `hive bee add NAME --harness H [--model M] [--comb] [--dormant] [--reserve R] [--arg ARG]... [--thinking LEVEL]`. `--arg` passes one harness argument (repeat it); `--thinking` sets an omp bee's thinking level (agy has none: use `--arg --effort=LEVEL`). Add a reserve bee before the bee that points to it. The command validates and refuses a bad file.
-7. Run `hive config check`, then `hive guard status` (install if a framework repo is still missing a guard and tell the human which file changed), then `hive up`, then `hive status`. Show the human the table.
+7. Run `hive config check`, then `hive guard status` (install if a framework repo is still missing a guard and tell the human which file changed), then `hive up`, then `hive status`. Show the human the table. When something looks wrong later (a bee that does not answer, cells that do not start), run `hive doctor` first: one line per problem with the command that fixes it. `hive doctor --fix` applies only safe fixes (starts the keeper, reinstalls a stale skill, removes clean orphan combs whose commits are all on main); run the other fix commands yourself after you read them, and ask the human before `hive comb gc --force` or `hive rm`.
 8. If the human wants forage on, run `hive forage on`.
 9. Run `hive brief` and follow it from now on. It tells you how to queue cells, decide, and report.
 
