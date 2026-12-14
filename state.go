@@ -44,6 +44,12 @@ type Bee struct {
 	// (repos, counts and why sync was blocked); the same state is not told
 	// again. "" once the comb is on main.
 	BehindNoted string `json:"behind_noted,omitempty"`
+	// BudgetNoticed and BudgetHeld are set once the queen heard that the bee
+	// reached 80% and 100% of its budget (bees.<bee>.budget); each clears
+	// when usage drops below that mark again (the day rolls over, or the
+	// budget is raised).
+	BudgetNoticed bool `json:"budget_noticed,omitempty"`
+	BudgetHeld    bool `json:"budget_held,omitempty"`
 }
 
 // SubDir is the directory where the bee works on sub: its external repo dir,
@@ -183,6 +189,8 @@ type Cell struct {
 	LastScreen         string                       `json:"last_screen,omitempty"`
 	LastScreenAt       time.Time                    `json:"last_screen_at,omitempty"`
 	StallWarned        bool                         `json:"stall_warned,omitempty"`
+	SlowWarned         bool                         `json:"slow_warned,omitempty"`     // the queen heard the cell runs past guards.slow_factor x the bee's median
+	BudgetOverride     bool                         `json:"budget_override,omitempty"` // hive cell resume on a cell held by its bee's budget: dispatch it anyway
 	BusyWarned         bool                         `json:"busy_warned,omitempty"`
 	RemoteRefs         map[string]string            `json:"remote_refs,omitempty"`
 	SubRemoteRefs      map[string]map[string]string `json:"sub_remote_refs,omitempty"`

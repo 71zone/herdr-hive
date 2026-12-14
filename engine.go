@@ -20,7 +20,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -104,6 +104,7 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k.checkSignals()
 	k.checkSchedules()
 	k.checkCancelLock()
+	k.checkBudgets()
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
 		k.applyContextPolicy(st.Bees[name])
@@ -239,6 +240,9 @@ func (k *tick) dispatch(t *Cell) {
 		k.swarm(t.Bee, w.ExhaustedNote)
 		return // cells of this bee were moved or blocked; the next tick dispatches them
 	}
+	if k.budgetHold(w, t) {
+		return // the bee used its daily budget
+	}
 	if w.gated(k.cfg) {
 		return // wait for hive compact|reset|keep, or the keeper's context policy
 	}
@@ -288,7 +292,7 @@ func (k *tick) dispatch(t *Cell) {
 		t.SubBases[r] = sb
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
-	t.TimeoutWarned, t.StallWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, "", time.Time{}, false
+	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
 	k.emit(t, "dispatched", "to "+w.Agent)
@@ -306,6 +310,7 @@ func (k *tick) check(t *Cell) {
 		k.block(t, "agent "+w.Agent+" is gone")
 		return
 	}
+	k.checkSlow(t)
 	if status == "blocked" {
 		k.checkAskProxy(w, t)
 		return

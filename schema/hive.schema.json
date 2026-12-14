@@ -151,6 +151,12 @@
           "default": 10,
           "description": "Minutes of unchanged screen text before notifying the queen once (never blocks). Set to 0 to disable."
         },
+        "slow_factor": {
+          "type": "number",
+          "minimum": 0,
+          "default": 3,
+          "description": "Tell the queen once per cell when a running cell has run this many times the median duration (dispatch to done) of its bee's last 10 done cells. Needs at least 5 done cells of that bee; never blocks. Complements stall_min (unchanged screen) and cell_timeout_min (a fixed limit). Set to 0 to disable."
+        },
         "busy": {
           "type": "object",
           "additionalProperties": false,
@@ -325,6 +331,23 @@
           "type": "boolean",
           "default": true,
           "description": "false: no shared_tree warning for this bee, e.g. a read-only bee that shares the queen's checkout on purpose. guards.shared_tree: false turns the warning off for every bee. It does not change dispatch: cells of bees that share a tree run one at a time unless added with --parallel; give each bee a comb to run them in parallel."
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Daily cap on this bee's work, per local calendar day, counted from the cell start and end times hive records (no provider token usage). At 80% of a limit the queen gets one notice; at 100% the keeper keeps the bee's new cells todo with a note until local midnight, until the budget is raised (hive bee set BEE budget.cells_per_day=N), or until hive cell resume ID starts one cell anyway. A running cell is never stopped. Not allowed on the queen.",
+          "properties": {
+            "cells_per_day": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Most cells dispatched to this bee per day. 0 or omitted: no limit."
+            },
+            "minutes_per_day": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Most minutes this bee's cells run per day: a running cell counts up to now, a done or cancelled cell up to when it finished; a blocked cell counts once it is done or cancelled. 0 or omitted: no limit."
+            }
+          }
         }
       }
     }

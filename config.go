@@ -43,6 +43,7 @@ const (
 	defaultAutoAnswerMaxPerCell = 2
 	defaultScheduleMaxPerHour   = 6
 	defaultDigestS              = 20
+	defaultSlowFactor           = 3.0
 )
 
 type AutoAnswerRule struct {
@@ -91,6 +92,9 @@ type Guards struct {
 	// (--context) nor the bee (bees.<bee>.context) sets one: keep, compact,
 	// reset or auto. "" leaves the decision to the queen.
 	ContextDefault string `yaml:"context_default,omitempty"`
+	// SlowFactor tells the queen once when a running cell has run this many
+	// times the median of the bee's last done cells (0 turns it off).
+	SlowFactor *float64 `yaml:"slow_factor,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -291,6 +295,7 @@ type BeeSpec struct {
 	Verify      *string  `yaml:"verify,omitempty"`
 	Context     string   `yaml:"context,omitempty"`     // keep | compact | reset after each cell, applied by the keeper; "" = ask the queen
 	SharedTree  *bool    `yaml:"shared_tree,omitempty"` // false: no shared_tree warning for this bee (e.g. a read-only bee)
+	Budget      *Budget  `yaml:"budget,omitempty"`      // daily cap on the bee's cells and cell minutes; nil = none
 }
 
 var (
@@ -453,10 +458,18 @@ func (c *Config) Validate() error {
 		if msg := thinkingArgError(r.Harness, r.Args); msg != "" {
 			add("%s.args: %s", where, msg)
 		}
+		if b := r.Budget; b != nil {
+			if b.CellsPerDay < 0 {
+				add("%s.budget.cells_per_day: must be >= 0, got %d", where, b.CellsPerDay)
+			}
+			if b.MinutesPerDay < 0 {
+				add("%s.budget.minutes_per_day: must be >= 0, got %d", where, b.MinutesPerDay)
+			}
+		}
 	}
 	check("queen", c.Queen)
-	if c.Queen.Comb || c.Queen.Dormant || c.Queen.Reserve != "" || c.Queen.Context != "" {
-		add("queen: comb, dormant, reserve and context are not allowed")
+	if c.Queen.Comb || c.Queen.Dormant || c.Queen.Reserve != "" || c.Queen.Context != "" || c.Queen.Budget != nil {
+		add("queen: comb, dormant, reserve, context and budget are not allowed")
 	}
 	names := make([]string, 0, len(c.Bees))
 	for n := range c.Bees {
@@ -532,6 +545,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.ContextDefault != "" && !contains(contextPolicies, c.Guards.ContextDefault) {
 		add("guards.context_default: must be one of %v, got %q", contextPolicies, c.Guards.ContextDefault)
+	}
+	if c.Guards.SlowFactor != nil && *c.Guards.SlowFactor < 0 {
+		add("guards.slow_factor: must be >= 0, got %v", *c.Guards.SlowFactor)
 	}
 	if c.Guards.AskRemindMin != nil && *c.Guards.AskRemindMin < 0 {
 		add("guards.ask_remind_min: must be >= 0, got %d", *c.Guards.AskRemindMin)

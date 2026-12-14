@@ -324,6 +324,41 @@ func TestBeeSetThinkingArgsAndDriftNote(t *testing.T) {
 	}
 }
 
+func TestBeeSetBudget(t *testing.T) {
+	path, _, x, _, _ := configFixture(t)
+	if err := x.bee([]string{"set", "dev", "budget={cells_per_day: 5, minutes_per_day: 120}", "-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := LoadConfig(path); err != nil || *cfg.Bees["dev"].Budget != (Budget{CellsPerDay: 5, MinutesPerDay: 120}) {
+		t.Fatalf("budget %+v err=%v", cfg.Bees["dev"].Budget, err)
+	}
+	if err := x.bee([]string{"set", "dev", "budget.cells_per_day=8", "-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := LoadConfig(path); *cfg.Bees["dev"].Budget != (Budget{CellsPerDay: 8, MinutesPerDay: 120}) {
+		t.Fatalf("one key: %+v", cfg.Bees["dev"].Budget)
+	}
+	before := readFile(t, path)
+	for args, want := range map[string]string{
+		"budget={cells_per_week: 1}": `unknown key "cells_per_week"`,
+		"budget.cells_per_day=-2":    "must be >= 0",
+		"budget={cells_per_day: x}":  "must be a whole number",
+	} {
+		if err := x.bee([]string{"set", "dev", args, "-c", path}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want %q, got %v", args, want, err)
+		}
+	}
+	if readFile(t, path) != before {
+		t.Fatal("a refused budget changed hive.yaml")
+	}
+	if err := x.bee([]string{"set", "dev", "budget=", "-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := LoadConfig(path); cfg.Bees["dev"].Budget != nil {
+		t.Fatal("budget= did not remove the budget")
+	}
+}
+
 func TestBeeRmRefusesThenRemovesAndClosesPane(t *testing.T) {
 	path, f, x, out, errOut := configFixture(t)
 	before := readFile(t, path)

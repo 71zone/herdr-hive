@@ -393,8 +393,9 @@ func (x cio) beeSet(args []string) error {
 		if !ok {
 			return notKeyValue(p, pos[2+i:])
 		}
-		if !slices.Contains(beeKeys(), k) {
-			if s := closestKey(k, beeKeys()); s != "" {
+		top, _, _ := strings.Cut(k, ".") // budget.cells_per_day sets one key of a section
+		if !slices.Contains(beeKeys(), top) {
+			if s := closestKey(top, beeKeys()); s != "" {
 				return fmt.Errorf("unknown bee key %q; did you mean %q?", k, s)
 			}
 			return fmt.Errorf("unknown bee key %q (keys: %s)", k, strings.Join(beeKeys(), ", "))
@@ -404,7 +405,7 @@ func (x cio) beeSet(args []string) error {
 	model := false
 	wrote, err := x.editLocked(path, *dry, func(root *yaml.Node) error {
 		for _, s := range sets {
-			segs := append(append([]string{}, base...), s.k)
+			segs := append(append([]string{}, base...), strings.Split(s.k, ".")...)
 			key := strings.Join(segs, ".")
 			model = model || s.k == "model"
 			if s.k == "thinking" {

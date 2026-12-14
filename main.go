@@ -43,8 +43,9 @@ Setup (from a running agent session):
   bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state
   bee set NAME KEY=VALUE... [--dry-run]
                          change bee keys (model, reserve, dormant, context, permissions, comb, args, thinking,
-                         verify, shared_tree, harness); KEY= removes the key; args takes [a, b] or a,b;
-                         thinking=LEVEL sets omp --thinking in args
+                         verify, shared_tree, budget, harness); KEY= removes the key; args takes [a, b] or a,b;
+                         thinking=LEVEL sets omp --thinking in args; budget.cells_per_day=N sets one budget
+                         key, budget={cells_per_day: N, minutes_per_day: M} sets both
   skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow
   skill print            print the skill
 
@@ -104,7 +105,8 @@ Cells:
   cell cancel ID [--note TEXT] [--stop]
                          a working bee keeps running after a cancel (cell cancel says so);
                          --stop sends it Escape to interrupt it
-  cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched)
+  cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched);
+                         a todo cell held by its bee's daily budget starts anyway
   cell done ID [--commit SHA|REPO:SHA]
                          close a running or blocked cell as done by hand; cells --after it then run
   cell show ID           print every field of one cell
@@ -1257,14 +1259,18 @@ func cmdCellResume(args []string) error {
 	for _, w := range waits {
 		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", id, w)
 	}
+	how := "was blocked: " + was
+	if strings.HasPrefix(was, budgetNotePrefix) {
+		how = "starts despite its bee's budget; was held: " + strings.TrimPrefix(was, budgetNotePrefix)
+	}
 	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 		Time:   time.Now().UTC(),
 		Type:   "resumed",
 		CellID: id,
 		Bee:    bee,
-		Msg:    "was blocked: " + was,
+		Msg:    how,
 	}})
-	fmt.Printf("cell #%d resumed (%s, %s); was blocked: %s\n", id, bee, status, was)
+	fmt.Printf("cell #%d resumed (%s, %s); %s\n", id, bee, status, how)
 	return nil
 }
 

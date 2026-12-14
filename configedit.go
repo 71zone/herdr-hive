@@ -644,9 +644,34 @@ func parseValue(sch *schemaNode, key, raw string) (any, error) {
 		}
 		return out, nil
 	case "object":
+		if strings.HasPrefix(strings.TrimSpace(raw), "{") && sch.additional() == nil {
+			return parseSection(sch, key, raw)
+		}
 		return nil, fmt.Errorf("%s is a section: set its keys one by one (keys: %s)", key, strings.Join(sortedKeys(sch.Properties), ", "))
 	}
 	return raw, nil
+}
+
+// parseSection reads a section given whole as a YAML flow map ({a: 1, b: 2}),
+// checking every key and value against the section's schema.
+func parseSection(sch *schemaNode, key, raw string) (any, error) {
+	var m map[string]any
+	if err := yaml.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, fmt.Errorf("%s: bad section %s: %v", key, raw, err)
+	}
+	out := make(map[string]any, len(m))
+	for _, k := range sortedKeys(m) {
+		p, ok := sch.Properties[k]
+		if !ok {
+			return nil, fmt.Errorf("%s: unknown key %q (keys: %s)", key, k, strings.Join(sortedKeys(sch.Properties), ", "))
+		}
+		v, err := parseValue(p.resolve(), key+"."+k, fmt.Sprint(m[k]))
+		if err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, nil
 }
 
 func splitList(raw string) ([]string, error) {

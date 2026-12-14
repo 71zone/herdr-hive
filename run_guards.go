@@ -81,16 +81,22 @@ func cancelWorkingNote(h Host, w *Bee, id int, stop bool) string {
 // resumeCell undoes a block. A cell blocked after dispatch goes back to
 // running on its bee; one blocked before dispatch goes back to todo. It
 // clears the block note and the guard state that raised it: the timeout
-// clock restarts, the stall, busy, hook and nudge counters reset, and the
-// push snapshot is taken again so remote refs that already moved do not
-// block the cell again. It returns the bee and the old block note.
+// clock restarts, the stall, slow, busy, hook and nudge counters reset, and
+// the push snapshot is taken again so remote refs that already moved do not
+// block the cell again. A todo cell held by its bee's budget stays todo and
+// may start on the next tick anyway (BudgetOverride). It returns the bee and
+// the old note.
 func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err error) {
 	t := st.cell(id)
 	if t == nil {
 		return "", "", fmt.Errorf("cell #%d: not found", id)
 	}
+	if t.Status == CellTodo && strings.HasPrefix(t.Note, budgetNotePrefix) {
+		was, t.Note, t.BudgetOverride = t.Note, "", true
+		return t.Bee, was, nil
+	}
 	if t.Status != CellBlocked {
-		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked cell can resume", id, t.Status)
+		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked cell, or a todo cell held by its bee's budget, can resume", id, t.Status)
 	}
 	w, ok := st.Bees[t.Bee]
 	if !ok {
@@ -118,7 +124,7 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 	was = t.Note
 	t.Note = ""
 	t.Nudges = 0
-	t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.HookWarned = false, false, false, false
+	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.BusyWarned, t.HookWarned = false, false, false, false, false
 	t.LastScreen, t.LastScreenAt = "", time.Time{}
 	t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
 	if to == CellTodo {
