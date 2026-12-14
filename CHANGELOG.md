@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.3](https://github.com/71zone/herdr-hive/compare/v0.17.2...v0.17.3) (2026-12-14)
+
+
+### Refactoring
+
+* move the go sources into cmd/hive ([83c6b45](https://github.com/71zone/herdr-hive/commit/83c6b45dec3b0120aadc7af6b665878de5d14689))
+
 ## [0.17.2](https://github.com/71zone/herdr-hive/compare/v0.17.1...v0.17.2) (2026-12-14)
 
 
