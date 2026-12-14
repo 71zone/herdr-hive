@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/71zone/herdr-hive/compare/v0.17.1...v0.17.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* apply the configured model after the keeper context gate ([ac8cdd2](https://github.com/71zone/herdr-hive/commit/ac8cdd2483fbff6a806656f1a8c820c345f9e7e9))
+
 ## [0.17.1](https://github.com/71zone/herdr-hive/compare/v0.17.0...v0.17.1) (2026-12-14)
 
 
