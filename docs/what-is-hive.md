@@ -27,8 +27,8 @@ flowchart TD
   queen -->|cell| beeB[Bee B in comb B]
   keeper -.->|watches| beeA
   keeper -.->|watches| beeB
-  beeA -->|one commit| review([You review and merge])
-  beeB -->|one commit| review
+  beeA -->|one commit| integration([Queen integrates into main])
+  beeB -->|one commit| integration
 ```
 
 ## One goal, start to finish
@@ -54,7 +54,7 @@ When `dev` finishes #21, the keeper checks that its comb holds exactly one new c
 
 The queen passes the news to you in plain words and the next cell starts. If `dev` gets stuck on a question ("should the CSV use commas or semicolons?"), the keeper sees the bee waiting and tells the queen. She answers from what she knows about the project, or asks you.
 
-At the end you have three commits on two branches, one per cell. You read them, merge what you like, and push when you are ready. Hive never pushes on a bee's behalf.
+At the end you have three commits on two branches, one per cell. The queen reviews the commits and integrates accepted work into main. You decide what to build and can check each result. Hive never pushes on a bee's behalf.
 
 ## What hive enforces, and what it only asks
 

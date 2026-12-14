@@ -1,11 +1,11 @@
 ---
 title: Day to day
-description: A normal working day with a hive, from the first message to the last merge.
+description: A normal working day with a hive, from the first message to the last integrated cell.
 ---
 
 # Day to day
 
-Once your hive runs, your day is simple: you work with the queen. She is your main working session. You tell her what you want, in your own language, and she turns it into cells for the bees. You spend your attention on what to build and on reviewing the results, not on steering five agents at once.
+Once your hive runs, your day is simple: you work with the queen. She is your main working session. You tell her what you want, in your own language, and she turns it into cells for the bees. You focus on what to build. The queen reviews finished cells and integrates accepted work. You can check each result and decide what comes next.
 
 ## Giving work
 
@@ -52,7 +52,7 @@ The keeper checks each finished cell before anyone calls it done: one new commit
 
 > **Queen:** #31 is done: one commit on `dev`'s branch, `fix: reject empty names in signup`. #32 is done too. #33 is still running.
 
-Review the commits as you would any change, then merge the bee's branch. Or ask the queen to do the merge. Pushing stays your call: the bees cannot push, and the queen does not push unless you tell her to.
+The queen reviews the commits and integrates each accepted change into main. You can check the results and decide what to build next. Pushing stays your call: the bees cannot push, and the queen does not push unless you tell her to.
 
 When a cell gets stuck instead, the keeper reminds the bee twice and then blocks the cell. The queen tells you why and what she proposes: resume it, change it, or drop it.
 

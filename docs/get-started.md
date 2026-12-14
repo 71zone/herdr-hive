@@ -74,7 +74,7 @@ Switch to the `dev` tab if you are curious. You will see the bee read the cell, 
 
 > **Queen:** #1 is done. `dev` made one commit, `fix: show invoice dates as YYYY-MM-DD`, on branch `hive/dev-20261214-101500`. The tests pass. Do you want to look at it, or shall I queue the next thing?
 
-Review the commit like any other change and merge the branch when you are happy. Nothing was pushed. That part stays with you.
+The queen reviews the commit and integrates it into main. You can inspect the result and decide what to build next. Nothing is pushed. That part stays with you.
 
 ## If something does not start
 

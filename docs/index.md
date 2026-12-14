@@ -17,7 +17,7 @@ features:
   - title: One queen to talk to
     details: You give goals and answer questions in one chat, in your own words. The queen plans the cells, picks the bees and reports back. You never juggle five agent windows.
   - title: Every cell ends in exactly one commit
-    details: A cell is done only when its bee leaves exactly one new commit and a clean tree. If the bee stops early or makes three commits, hive sends it back. You review small, whole changes.
+    details: A cell is done only when its bee leaves one new commit and a clean tree. The queen reviews and integrates accepted work. You can inspect the result.
   - title: Bees stay in their own lane
     details: Each coding bee works in its own comb, a git worktree on its own branch, so it never steps on another bee's files. git push is blocked in every bee's tab. Nothing reaches your remote until you decide.
   - title: The keeper keeps watch
