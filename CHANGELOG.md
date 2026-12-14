@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/71zone/herdr-hive/compare/v0.16.0...v0.16.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* read the agent name field in hive queens ([eec5dad](https://github.com/71zone/herdr-hive/commit/eec5dada2780a0cb799e74f6b134926c6a46ffd5))
+
 ## [0.16.0](https://github.com/71zone/herdr-hive/compare/v0.15.0...v0.16.0) (2026-12-14)
 
 
