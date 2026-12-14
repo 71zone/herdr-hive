@@ -1,11 +1,28 @@
 ---
-title: Learn hive
-description: Guides for the person who owns a hive, in plain words.
+title: hive
+description: Guides and technical reference for hive.
+layout: home
+hero:
+  name: hive
+  text: A small orchestrator for coding agents
+  tagline: One queen coordinates focused work by bees, one cell at a time.
+  actions:
+    - theme: brand
+      text: Get started
+      link: /get-started
+    - theme: alt
+      text: Technical reference
+      link: /tech/
+features:
+  - title: A queen, many bees
+    details: Talk to one agent while worker agents handle their own cells.
+  - title: Small units of work
+    details: Each cell has a clear scope and ends in one commit.
+  - title: Keep work isolated
+    details: Give bees private combs so they can work without sharing a checkout.
+  - title: Understand the system
+    details: Read the architecture, concepts, components and command reference.
 ---
-
-# Learn hive
-
-Hive (`hive`) runs a team of coding agents in Herdr tabs for one project. You talk to one agent, and the other agents do the work, one small change at a time.
 
 ## Reading order
 

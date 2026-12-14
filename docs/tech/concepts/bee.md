@@ -86,5 +86,5 @@ stateDiagram-v2
 | `pending` | `pending` | rogue_commit while the gate is pending |
 <!-- END GENERATED context-gate-transitions -->
 
-[^spawn]: Spawn
+[^spawn]: The `Spawn` function in `spawn.go`.
 [^state]: Bee state

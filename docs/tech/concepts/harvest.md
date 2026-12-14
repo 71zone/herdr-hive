@@ -27,4 +27,4 @@ sources:
 
 Events come from `events.jsonl` ([files on disk](../reference/files-on-disk.md)); decisions and cells come from [state](../components/state.md).
 
-[^decide]: Harvest
+[^decide]: The `Harvest` function in `decide.go`.

@@ -1,0 +1,43 @@
+:root {
+  --vp-c-brand-1: #855300;
+  --vp-c-brand-2: #6f4500;
+  --vp-c-brand-3: #593700;
+  --vp-c-brand-soft: rgb(133 83 0 / 14%);
+}
+
+.dark {
+  --vp-c-brand-1: #f5b942;
+  --vp-c-brand-2: #ffc866;
+  --vp-c-brand-3: #ffda91;
+  --vp-c-brand-soft: rgb(245 185 66 / 16%);
+}
+
+.VPButton.brand {
+  --vp-button-brand-bg: #855300;
+  --vp-button-brand-hover-bg: #6f4500;
+  --vp-button-brand-active-bg: #593700;
+}
+
+.dark .VPButton.brand {
+  --vp-button-brand-bg: #855300;
+  --vp-button-brand-hover-bg: #6f4500;
+  --vp-button-brand-active-bg: #593700;
+}
+
+.vp-doc div[class*='language-'] pre,
+.vp-doc [class*='language-'] code {
+  font-size: 0.9rem;
+}
+
+.vp-doc table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .vp-doc table {
+    font-size: 0.875rem;
+  }
+}

@@ -35,4 +35,4 @@ sources:
 
 Other commands print a one-line notice when a newer version exists. It asks GitHub at most once per 24 hours with a 2 second timeout, and a failure counts as a check. `HIVE_NO_UPDATE_CHECK` turns it off. [^update]
 
-[^update]: updateNotice
+[^update]: The `updateNotice` function in `update.go`.

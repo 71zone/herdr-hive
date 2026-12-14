@@ -29,5 +29,5 @@ When `HIVE_PUSH_GUARD=1` is set, the pre-push guard prints `hive: git push is bl
 
 It stops accidents, not intent. An agent can unset the variables on purpose. The queen briefing also says "Never git push".
 
-[^spawn]: pushGuardEnv
-[^guard]: cmdGuard
+[^spawn]: The `pushGuardEnv` function in `spawn.go`.
+[^guard]: The `cmdGuard` function in `guard.go`.

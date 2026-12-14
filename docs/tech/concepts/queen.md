@@ -46,7 +46,7 @@ The queen delegates; when she does the work herself, the keeper reminds her. For
 - Only counters and bee names leave the keeper: no command, path or text from the transcript goes into a message, event or `hive doctor`.
 - A queen of another harness is not watched. A missing or unreadable transcript, or a line of unknown shape, turns the watch off without a message; `hive doctor` prints an `info queen_watch:` line with the state (on with the current streak, or off and why).
 
-[^watch]: queenwatch.go
+[^watch]: The queen watch implementation in `queenwatch.go`.
 
 [^brief]: Queen briefing
 [^adopt]: hive adopt
