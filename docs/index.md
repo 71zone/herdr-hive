@@ -9,6 +9,6 @@ okf_version: "0.2"
 
 # Subdirectories
 
-* [concepts](concepts/index.md) - The domain terms: queen, bee, comb, cell, reserve, swarm, forage, harvest, keeper.
+* [concepts](concepts/index.md) - The domain terms: queen, bee, comb, cell, reserve, swarm, forage, harvest, report, keeper.
 * [components](components/index.md) - The Go source files and what each one owns.
 * [reference](reference/index.md) - CLI commands, `hive.yaml`, files on disk, environment, release flow.

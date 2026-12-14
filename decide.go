@@ -199,12 +199,7 @@ func Harvest(st *State, evs []Event, since time.Time) string {
 			fmt.Fprintf(&b, "  #%d %s: %s\n", e.CellID, e.Bee, e.Msg)
 		}
 	}
-	var blocked []*Cell
-	for _, t := range st.Cells {
-		if t.Status == CellBlocked {
-			blocked = append(blocked, t)
-		}
-	}
+	blocked := blockedCells(st)
 	if section("CELLS BLOCKED", len(blocked)) {
 		for _, t := range blocked {
 			fmt.Fprintf(&b, "  #%d %s: %s\n      %s\n", t.ID, t.Bee, t.Title, t.Note)
@@ -223,4 +218,16 @@ func Harvest(st *State, evs []Event, since time.Time) string {
 		fmt.Fprintf(&b, "\n%d cell(s) still open.\n", running)
 	}
 	return b.String()
+}
+
+// blockedCells are the cells that are blocked now, in state order. Harvest
+// and hive report show them whatever the cut-off.
+func blockedCells(st *State) []*Cell {
+	var blocked []*Cell
+	for _, t := range st.Cells {
+		if t.Status == CellBlocked {
+			blocked = append(blocked, t)
+		}
+	}
+	return blocked
 }

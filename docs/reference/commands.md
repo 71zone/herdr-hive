@@ -116,7 +116,8 @@ See [hive dir](/concepts/hive-dir.md). Both commands find `.hive/` from hive.yam
 | `answer ID CHOICE [--note TEXT]` | Record the human's choice. |
 | `forage on\|off\|status` | Switch autopilot. |
 | `harvest [--since last\|all\|DURATION] [--peek]` | See [harvest](/concepts/harvest.md). |
-| `stats [--json] [--since DURATION] [--bee B]` | Per-bee and overall telemetry: cells done, median/p90 cycle minutes, nudges/cell, blocked, quota hits, and gate decisions. |
+| `stats [--json] [--since DURATION] [--bee B]` | Per-bee and overall telemetry: cells done, median/p90 cycle minutes, nudges/cell, blocked, cancelled, quota hits, and gate decisions. |
+| `report [--since DUR\|last-week\|all] [--md\|--json]` | Plain markdown (or JSON) summary of a window, default the last 7 days: cells done, blocked and cancelled per bee, median cell minutes, commits, git tags when readable, open signals, and blocked cells with notes. Changes no state. See [report](/concepts/report.md). |
 | `brief` | Print the queen briefing. |
 
 # Maintenance

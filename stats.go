@@ -26,6 +26,7 @@ type StatsSummary struct {
 	NudgeSamples  int       `json:"nudge_samples"`
 	NudgesPerCell *float64  `json:"nudges_per_cell"`
 	Blocked       int       `json:"blocked"`
+	Cancelled     int       `json:"cancelled"`
 	QuotaHits     int       `json:"quota_hits"`
 	Gate          GateStats `json:"gate"`
 }
@@ -48,6 +49,7 @@ type statsAccum struct {
 	nudgeSum     int
 	nudgeSamples int
 	blocked      int
+	cancelled    int
 	quotaHits    int
 	gate         GateStats
 }
@@ -65,6 +67,8 @@ func (a *statsAccum) add(e Event) {
 		}
 	case "blocked":
 		a.blocked++
+	case "cancelled":
+		a.cancelled++
 	case "quota_hit":
 		a.quotaHits++
 	case "gate_compact":
@@ -83,6 +87,7 @@ func (a *statsAccum) summarize() StatsSummary {
 		NudgeSamples: a.nudgeSamples,
 		Blocked:      a.blocked,
 		QuotaHits:    a.quotaHits,
+		Cancelled:    a.cancelled,
 		Gate:         a.gate,
 	}
 	if len(a.cyclesMin) > 0 {
@@ -173,15 +178,16 @@ func computeStats(evs []Event, since time.Duration, beeFilter string, now time.T
 
 func formatStats(w io.Writer, rep StatsReport) {
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "BEE\tDONE\tMED(m)\tP90(m)\tNUDGES/CELL\tBLOCKED\tQUOTA\tGATE(C/R/K)")
+	fmt.Fprintln(tw, "BEE\tDONE\tMED(m)\tP90(m)\tNUDGES/CELL\tBLOCKED\tCANCELLED\tQUOTA\tGATE(C/R/K)")
 	row := func(name string, s StatsSummary) {
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%d/%d/%d\n",
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%d\t%d/%d/%d\n",
 			name,
 			s.CellsDone,
 			fmtOptFloat(s.MedianMin),
 			fmtOptFloat(s.P90Min),
 			fmtOptFloat(s.NudgesPerCell),
 			s.Blocked,
+			s.Cancelled,
 			s.QuotaHits,
 			s.Gate.Compact, s.Gate.Reset, s.Gate.Keep,
 		)

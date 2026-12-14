@@ -374,20 +374,26 @@ func (k *tick) checkSignals() {
 	sort.Strings(fresh)
 	for _, name := range fresh {
 		p := filepath.Join(dir, name)
-		first := ""
-		if b, err := os.ReadFile(p); err == nil {
-			for _, l := range strings.Split(string(b), "\n") {
-				if l = strings.TrimSpace(l); l != "" {
-					first = l
-					break
-				}
+		k.emit(nil, "signal", fmt.Sprintf("%s: %s (%s)", name, signalFirstLine(p), p))
+	}
+}
+
+// signalFirstLine is the first non-blank line of the signal file at p, cut
+// to maxSignalLine runes; "" when the file cannot be read.
+func signalFirstLine(p string) string {
+	first := ""
+	if b, err := os.ReadFile(p); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				first = l
+				break
 			}
 		}
-		if r := []rune(first); len(r) > maxSignalLine {
-			first = string(r[:maxSignalLine]) + "…"
-		}
-		k.emit(nil, "signal", fmt.Sprintf("%s: %s (%s)", name, first, p))
 	}
+	if r := []rune(first); len(r) > maxSignalLine {
+		first = string(r[:maxSignalLine]) + "…"
+	}
+	return first
 }
 
 func signalFile(e fs.DirEntry) bool {

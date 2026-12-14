@@ -81,6 +81,7 @@ hive doctor --fix                          # also apply the safe fixes (keeper, 
 hive harvest                                # decisions made while you were away
 hive stats                                  # cycle time, nudges, quota hits, gate decisions
 hive stats --since 24h --bee dev --json     # filtered telemetry as JSON
+hive report                                 # markdown summary of the last 7 days (--since 14d|all, --json)
 ```
 
 Config schema: `hive config schema` (also `schema/hive.schema.json`).

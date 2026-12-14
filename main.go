@@ -161,6 +161,12 @@ Decisions:
   forage on|off|status
   harvest [--since last|all|DURATION] [--peek]
   stats [--json] [--since DURATION] [--bee B]
+  report [--since DUR|last-week|all] [--md|--json]
+                         plain markdown report (default: the last 7 days): cells done, blocked and cancelled per
+                         bee, median cell minutes and commits; git tags made in the window when readable; open
+                         signals; blocked cells with notes. Paths outside the project are cut to their base name.
+                         As a scheduled job: hive every 168h --when "hive report > .hive/reports/weekly.md"
+                         --tell queen "weekly report: .hive/reports/weekly.md"
   brief                  print the queen briefing
   help [COMMAND]         print this usage, or one command's usage (also: hive COMMAND --help)
 
@@ -267,6 +273,8 @@ func main() {
 		err = cmdHarvest(args)
 	case "stats":
 		err = cmdStats(args)
+	case "report":
+		err = cmdReport(args)
 	case "brief":
 		fmt.Print(briefText)
 	case "keeper":

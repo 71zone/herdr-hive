@@ -8,6 +8,7 @@
 * [Keeper](keeper.md) - The background loop that drives cells.
 * [Forage and decisions](forage.md) - Autopilot for choices.
 * [Harvest](harvest.md) - The summary for a human who was away.
+* [Report](report.md) - A markdown summary of a window of hive work, also as a scheduled job.
 * [Push guard](push-guard.md) - How bees are kept from pushing.
 * [Meta-workspace](meta-workspace.md) - A parent directory with child git repos.
 * [Hive dir](hive-dir.md) - The shared .hive/ directory for the log, specs, reports and signals, and the migration from .orca/.
