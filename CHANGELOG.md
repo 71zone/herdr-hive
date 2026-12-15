@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.5](https://github.com/71zone/herdr-hive/compare/v0.17.4...v0.17.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* install without a github token or the gh cli ([568ab9b](https://github.com/71zone/herdr-hive/commit/568ab9b750d48e1e291ea3075681d965d8cef423))
+
 ## [0.17.4](https://github.com/71zone/herdr-hive/compare/v0.17.3...v0.17.4) (2026-12-14)
 
 
