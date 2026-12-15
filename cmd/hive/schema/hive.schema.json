@@ -99,7 +99,7 @@
     "release": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How hive release ships commits of a release-please repo: sync main, pick, check, push, wait for CI, merge the release PR, update hive, close issues.",
+      "description": "How hive release ships commits of a release-please repo: sync main, pick, check, push, wait for CI, merge the release PR, update hive from the public release without a token, close issues.",
       "properties": {
         "check": {
           "type": "string",

@@ -22,13 +22,15 @@ A common mix is an `omp` queen and `omp` bees, with one dormant `agy` bee as a b
 
 ## Install hive
 
-Run this once in any terminal:
+You need `curl`, `tar` and either `sha256sum` or `shasum`. You do not need a GitHub account or the `gh` command. Run this once in any terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh -s -- --skill omp
 ```
 
 It puts `hive` in `~/.local/bin` (it tells you if that folder is not on your `PATH`) and installs the hive skill for `omp`. The skill is what teaches an agent session how to be a queen. You do not need to learn the `hive` commands: the queen runs them. You will see them scroll by in her tab, and that is all.
+
+The installer checks the download before it replaces `hive`. If the release is still building, try again in a few minutes.
 
 ## Promote a session to queen
 

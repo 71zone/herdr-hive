@@ -22,8 +22,7 @@ sources:
 | `HIVE_BEE` | Name that `hive log add` and `hive signal send` write (`queen` when unset). |
 | `XDG_STATE_HOME` | Fallback state root parent. |
 | `HIVE_NO_UPDATE_CHECK` | Any value turns off the daily update notice. |
-| `HIVE_UPDATE_API` | GitHub API root, for a mirror or tests. |
-| `GITHUB_TOKEN`, `GH_TOKEN` | Optional token for update calls. |
+| `HIVE_DOWNLOAD_BASE` | Trusted release mirror root for the installer, updater and daily check. Defaults to `https://github.com`. See the [release paths](release.md#install). |
 | `HERDR_BIN_PATH` | Path of the `herdr` binary. |
 | `HERDR_WORKSPACE_ID` | Default workspace for new tabs. |
 | `HERDR_PANE_ID` | The pane `hive adopt` turns into the queen. |
@@ -37,4 +36,4 @@ An adopted queen runs in a session that hive did not start, so it has no `HIVE_D
 
 # Installer only
 
-`HIVE_VERSION`, `HIVE_INSTALL_DIR`, `HIVE_REPO`, `HIVE_UPDATE_API` ([release](release.md)).
+`HIVE_VERSION` pins a release tag. `HIVE_INSTALL_DIR` sets the destination (default `~/.local/bin`). `HIVE_REPO` sets the repository (default `71zone/herdr-hive`). See [release](release.md#install).

@@ -53,6 +53,10 @@ The script runs `go test ./...` the way the runner sees the code, so a local pas
 curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh
 ```
 
+The installer and `hive update` follow `HEAD /71zone/herdr-hive/releases/latest` to `releases/tag/<tag>`. Neither uses the API, a token or `gh`. Set `HIVE_VERSION=v1.2.3` on the installer to skip this lookup. Use `--skill omp`, `--skill claude` or `--skill DIR` to install the skill too.
+
+Both clients download the archive and `checksums.txt` from `<base>/<repo>/releases/download/<tag>/`. The base defaults to `https://github.com`. Set `HIVE_DOWNLOAD_BASE` only for a trusted mirror: it supplies both the binary and its checksum. The installer also accepts `HIVE_REPO` (default `71zone/herdr-hive`) and `HIVE_INSTALL_DIR` (default `~/.local/bin`).
+
 # hive release
 
 `hive release` runs the whole flow from the queen's checkout (`repo`, or `--repo DIR` relative to it) in eight steps. It prints `[N/8] step` and the outcome of each, stops at the first failure, and prints `next: hive release ... --from N` to resume there.

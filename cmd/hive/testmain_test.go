@@ -13,7 +13,7 @@ import (
 // set it themselves.
 var hostEnvVars = []string{
 	"HIVE_BEE", "HIVE_CONFIG", "HIVE_DIR", "HIVE_STATE_DIR", "HIVE_PUSH_GUARD",
-	"HIVE_UPDATE_API", "HIVE_NO_UPDATE_CHECK",
+	"HIVE_DOWNLOAD_BASE", "HIVE_NO_UPDATE_CHECK",
 }
 
 // TestMain makes every test independent of the host: no herdr or hive

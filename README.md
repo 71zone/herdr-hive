@@ -22,7 +22,7 @@ macOS or Linux, [Herdr](https://herdr.dev), git, and an agent harness (hive work
 
 ## Quick start
 
-1. Install hive: `curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh` ([details](docs/get-started.md#install-hive)).
+1. Install hive without a GitHub token or `gh`: `curl -fsSL https://raw.githubusercontent.com/71zone/herdr-hive/main/install.sh | sh` ([details](docs/get-started.md#install-hive)).
 2. Install the hive skill: `hive skill install --to omp` ([details](docs/get-started.md#install-hive)).
 3. In an agent session in Herdr, say **make this session the queen**. Then give the queen your first goal. ([Get started](docs/get-started.md#promote-a-session-to-queen)).
 

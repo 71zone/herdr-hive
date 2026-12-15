@@ -28,7 +28,7 @@ sources:
 
 # update
 
-1. Ask the GitHub API for the latest release. A token from `GITHUB_TOKEN`, `GH_TOKEN` or `gh auth token` is optional and lifts the anonymous rate limit.
+1. Follow the public `releases/latest` redirect with a HEAD request. Read the tag from the final URL. No command reads a GitHub token for updates.
 2. Compare versions. A `dev` build refuses unless `--force`. `--check` only reports.
 3. Download `hive_<version>_<os>_<arch>.tar.gz` and `checksums.txt`. Refuse to install on a SHA-256 mismatch.
 4. Write the binary next to the current one and rename it over (atomic).

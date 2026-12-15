@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-12-15
+* **Public downloads**: `install.sh`, `hive update` and daily checks now use public release URLs without tokens or `gh`. For mirrors, replace `HIVE_UPDATE_API` with [`HIVE_DOWNLOAD_BASE`](reference/environment.md).
 * **Issue assignment**: GitHub now assigns new issues without an assignee to `8bu`. See [CI](reference/release.md#ci).
 * **Cancel and stop** (issue 69): `hive cell cancel ID` now sends Escape to a running cell's working bee. Use `--keep-running` to skip it, `--stop` to retry, or `hive stop BEE` to interrupt without cancelling. See [commands](reference/commands.md).
 * **Source layout**: moved the Go code and embedded files to `cmd/hive/`. Build with `go build ./cmd/hive`. `hive eval --capture` now saves screens in `cmd/hive/eval/screens/`.
