@@ -108,6 +108,9 @@ type Guards struct {
 	// QueenWatch warns the queen when she makes too many tool calls in a
 	// row without a cell (queenwatch.go).
 	QueenWatch *QueenWatchConfig `yaml:"queen_watch,omitempty"`
+	// BeeCommands is deny (the default) or allow: whether bee sessions may
+	// run the queen's commands (beeguard.go).
+	BeeCommands string `yaml:"bee_commands,omitempty"`
 }
 
 func (c *Config) CellTimeout() time.Duration {
@@ -569,6 +572,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.DigestS != nil && *c.Guards.DigestS < 0 {
 		add("guards.digest_s: must be >= 0, got %d", *c.Guards.DigestS)
+	}
+	if c.Guards.BeeCommands != "" && !contains(beeCommandModes, c.Guards.BeeCommands) {
+		add("guards.bee_commands: must be one of %v, got %q", beeCommandModes, c.Guards.BeeCommands)
 	}
 	if c.Guards.ContextDefault != "" && !contains(contextPolicies, c.Guards.ContextDefault) {
 		add("guards.context_default: must be one of %v, got %q", contextPolicies, c.Guards.ContextDefault)

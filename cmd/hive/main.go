@@ -229,6 +229,8 @@ Config:
 Flags:
   -c, --config FILE      hive.yaml (default: $HIVE_CONFIG, else the nearest one above the current directory)
   -p, --project NAME     use the config saved by hive up
+
+In a bee tab the commands that write or control are refused: they are the queen's (guards.bee_commands: deny|allow).
 `
 
 func main() {
@@ -240,6 +242,14 @@ func main() {
 	if len(args) > 0 && isHelpFlag(args[0]) {
 		fmt.Print(commandHelp(cmd))
 		return
+	}
+	if msg := refuseBee(os.Args[1:]); msg != "" {
+		if asksHelp(args) {
+			fmt.Print(commandHelp(cmd))
+			return
+		}
+		fmt.Fprintln(os.Stderr, msg)
+		os.Exit(1)
 	}
 	var err error
 	switch cmd {

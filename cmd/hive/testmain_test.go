@@ -12,7 +12,7 @@ import (
 // inside a herdr pane or a bee has them set; CI has none. Tests that need one
 // set it themselves.
 var hostEnvVars = []string{
-	"HIVE_BEE", "HIVE_CONFIG", "HIVE_DIR", "HIVE_STATE_DIR", "HIVE_PUSH_GUARD",
+	"HIVE_BEE", "HIVE_ROLE", "HIVE_BEE_CONFIG", "HIVE_CONFIG", "HIVE_DIR", "HIVE_STATE_DIR", "HIVE_PUSH_GUARD",
 	"HIVE_DOWNLOAD_BASE", "HIVE_NO_UPDATE_CHECK",
 }
 
@@ -20,6 +20,10 @@ var hostEnvVars = []string{
 // environment, and a git config with an identity and init.defaultBranch=main
 // instead of the user's global and system config.
 func TestMain(m *testing.M) {
+	if os.Getenv("HIVE_TEST_RUN_MAIN") == "1" { // runHive: this process is the hive CLI
+		main()
+		os.Exit(0)
+	}
 	os.Exit(runHermetic(m))
 }
 

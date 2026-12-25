@@ -110,7 +110,7 @@ func (realHost) Daemon(argv, env []string, logPath string) error {
 	}
 	defer func() { _ = log.Close() }() // the daemon keeps its own descriptor
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(withoutBeeIdentity(os.Environ()), env...)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

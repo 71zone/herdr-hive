@@ -25,6 +25,13 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 
 To retry, run `hive cell cancel ID --stop`. Hive will not interrupt a newer cell. Check `hive status` before you use `hive stop BEE`: it interrupts the bee's current work without cancelling a cell. Escape cannot undo earlier actions.
 
+## A command is refused in a bee's tab
+
+- **Symptom**: `hive COMMAND: this command is for the queen (you are bee BEE); ...`.
+- **Meaning**: the command ran in the tab of a bee. Only the queen can add cells, change `hive.yaml`, or start and stop bees. Nothing changed.
+- **What to do**: tell the queen what you want, or run the command in a tab that hive did not open for a bee. To let bees run these commands, run `hive config set guards.bee_commands allow`. This check stops mistakes. It does not stop an agent that wants to go around it.
+- **After an update**: a bee that was already open does not have this check. Run `hive rm BEE`, then `hive spawn BEE`, when the bee is idle.
+
 ## A comb is behind
 
 - **Symptom**: a `comb_behind` message.

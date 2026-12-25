@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-12-25
+* **Bee Command Guard** (issue 71): hive sets `HIVE_ROLE=bee` and `HIVE_BEE_CONFIG` in every bee tab and refuses the queen's commands there (every command that writes or controls, such as `cell add`, `config set`, `reset`, `spawn`) with exit 1 and a pointer to `hive signal send`, whichever project the command names. Read commands, `log add`, `signal send`, `eval`, `--help` and `--dry-run` stay open. New `guards.bee_commands: deny|allow`, default `deny`. A keeper started from a bee session does not inherit the bee's identity. Bees that already run when hive is updated do not have the variables until their tab is opened again (`hive rm BEE`, then `hive spawn BEE`; `hive reset` keeps the pane, so it is not enough). It stops mistakes and is not a security boundary ([bee command guard](concepts/bee-commands.md), [hive.yaml](reference/hive-yaml.md#guards), [environment](reference/environment.md)).
+
 ## 2026-12-15
 * **Public downloads**: `install.sh`, `hive update` and daily checks now use public release URLs without tokens or `gh`. For mirrors, replace `HIVE_UPDATE_API` with [`HIVE_DOWNLOAD_BASE`](reference/environment.md).
 * **Issue assignment**: GitHub now assigns new issues without an assignee to `8bu`. See [CI](reference/release.md#ci).

@@ -280,6 +280,11 @@
           "type": "boolean",
           "description": "Reject bee writes into .orca/ with a reminder to use .hive/ ($HIVE_DIR). Unset: on only once `hive migrate orca` ran (.orca/MOVED.md exists). false turns it off; true turns it on before a migration."
         },
+        "bee_commands": {
+          "enum": ["deny", "allow"],
+          "default": "deny",
+          "description": "Whether a bee session (HIVE_ROLE=bee) may run the queen's commands: every hive command that writes or controls, such as cell add, config set, reset, spawn or down. deny refuses them with exit 1; read commands, log add and signal send always work. Read from the hive.yaml of the hive that started the bee. A guard against mistakes, not a security boundary."
+        },
         "context_default": {
           "enum": ["keep", "compact", "reset", "auto"],
           "description": "Context policy after each cell when neither the cell (hive cell add --context) nor the bee (bees.<bee>.context) sets one. auto picks keep, compact or reset from the bee's next queued cell once the bee is idle: compact when it has --after the finished cell or shares its title topic (the word before the first ':') or spec directory, keep when the finished cell itself follows a cell of the same bee (mid-chain), reset when no cell is queued or the next one is unrelated; hive cell show prints the reason. Omit to have the queen decide."

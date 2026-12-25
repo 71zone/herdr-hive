@@ -27,6 +27,8 @@ Every command builds a `common` with `-c/--config` and `-p/--project`. Config lo
 
 Bees get `HIVE_CONFIG` and `HIVE_STATE_DIR` in their environment ([spawn](spawn.md)), so `hive` works inside any bee tab.
 
+Before dispatch, `refuseBee` (`cmd/hive/beeguard.go`) refuses the queen's commands in a bee session with exit 1 ([bee command guard](../concepts/bee-commands.md)). A new command needs an entry in its `beeCommands` table; `TestEveryCommandHasABeeDecision` fails without one.
+
 # Keeper loop
 
 `cmdRun` writes `keeper.pid`, then loops: lock and load state, run [`Tick`](engine.md), save, append events to `events.jsonl`, print them. It stops on SIGINT or SIGTERM and removes the pid file. `ensureKeeper` starts it detached ([keeper](../concepts/keeper.md)).

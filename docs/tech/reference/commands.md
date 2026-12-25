@@ -14,6 +14,8 @@ Global flags: `-c, --config FILE` and `-p, --project NAME` (see [main](../compon
 
 Help: `hive help COMMAND` or `hive COMMAND --help` (also `-h`) prints that command's usage lines and exits 0. An unknown or bad flag prints the error and the command's usage, and exits 2.
 
+In a bee session (`HIVE_ROLE=bee`) the commands that write or control are refused with exit 1; the list is in [bee command guard](../concepts/bee-commands.md).
+
 # Setup
 
 | Command | Effect |

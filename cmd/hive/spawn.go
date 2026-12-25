@@ -447,8 +447,13 @@ func pushGuardEnv(h Host, c *Config, bee string, subs []string, ext map[string]E
 
 // hiveEnv lets an agent run `hive` from its tab: the binary on PATH, the
 // config and state locations that this process uses, and the shared hive dir.
+// A bee, never the queen, also gets the role and the hive.yaml that the bee
+// command guard reads (beeguard.go).
 func hiveEnv(configPath, hiveDir, bee string) []string {
 	env := []string{"HIVE_STATE_DIR=" + stateRoot(), "HIVE_BEE=" + bee, "HIVE_DIR=" + hiveDir}
+	if bee != "queen" {
+		env = append(env, envRole+"="+roleBee, envBeeConfig+"="+configPath)
+	}
 	if configPath != "" {
 		env = append(env, "HIVE_CONFIG="+configPath)
 	}

@@ -66,5 +66,6 @@ Everything the engine needs from the outside goes through the `Host` interface, 
 
 - **One cell, one commit.** The commit is the unit of review and of undo ([cell](concepts/cell.md)).
 - **Bees never push.** A pre-push hook blocks it ([push guard](concepts/push-guard.md)).
+- **Bees do not run queen commands.** `hive` refuses write and control commands in a bee tab ([bee command guard](concepts/bee-commands.md)). Like the push guard, it stops mistakes, not intent.
 - **The human talks to one agent.** Choices pass through `hive decide` so a later [harvest](concepts/harvest.md) can show what was decided and how to undo it.
 - **State is plain files.** Everything under the [state directory](reference/files-on-disk.md) can be read with `cat`.
