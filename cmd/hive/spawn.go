@@ -109,7 +109,7 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 	if err != nil {
 		return "", "", nil, nil, err
 	}
-	stamp := time.Now().UTC().Format("20060102-150405")
+	stamp := time.Now().UTC().Format(combStamp)
 	branch = fmt.Sprintf("hive/%s-%s", bee, stamp)
 	path = filepath.Join(c.Combs.Root, fmt.Sprintf("%s--%s-%s", filepath.Base(c.Repo), bee, stamp))
 	if err := os.MkdirAll(c.Combs.Root, 0o755); err != nil {

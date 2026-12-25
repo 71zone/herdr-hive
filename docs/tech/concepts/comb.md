@@ -20,6 +20,7 @@ A comb is a git worktree that only one bee uses, so bees on the same repo do not
 
 - Path: `<combs.root>/<repo>--<bee>-<UTC yyyymmdd-hhmmss>`. The default root is `~/Projects/.combs`.
 - Branch: `hive/<bee>-<UTC stamp>`.
+- [`hive bee rename`](bee.md#rename) does not change the path or the branch: the comb keeps the old name and belongs to the renamed bee. `hive comb list` shows the bee's new name.
 - Start point: `combs.base` (default `HEAD`). A [reserve](swarm.md) bee starts from the failed bee's branch.
 - hive tries `git coworktree add` first (APFS copy-on-write clone) and falls back to `git worktree add`.
 

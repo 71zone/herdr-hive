@@ -20,7 +20,7 @@ The engine and the commands talk to the world only through `Host`. `realHost` ru
 | Method | Real implementation |
 |---|---|
 | `TabCreate` | `herdr tab create --workspace W --cwd D --label L --env K=V ...` |
-| `TabClose` | `herdr tab close` |
+| `TabClose`, `TabRename` | `herdr tab close`, `herdr tab rename` |
 | `AgentStart` | `herdr agent start NAME --kind K --pane P -- args` |
 | `AgentStatus` | `herdr agent get`, field `agent_status` |
 | `AgentPrompt` | `herdr agent prompt NAME TEXT` |

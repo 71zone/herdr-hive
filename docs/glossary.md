@@ -9,7 +9,7 @@ The words hive uses, in alphabetical order. [What is hive](what-is-hive.md) show
 
 - **Bee**: a worker agent in its own Herdr tab. It takes one cell at a time from the queen.
 - **Cell**: one small piece of work that ends in exactly one commit. Its status is `todo`, `running`, `done`, `blocked` or `cancelled`.
-- **Comb**: a bee's own copy of the project: a git worktree on its own branch, named `hive/<bee>-<time>`.
+- **Comb**: a bee's own copy of the project: a git worktree on its own branch, named `hive/<bee>-<time>`. When you rename a bee, its comb keeps the old name.
 - **Digest**: one message from the keeper that bundles several notes that arrived close together.
 - **Dormant**: a bee that does not start with the hive. It starts only when needed, for example as a reserve.
 - **Forage**: the autopilot. While it is on, the queen decides questions that are easy to undo, and logs them for you.

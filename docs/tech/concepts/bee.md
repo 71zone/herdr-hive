@@ -10,6 +10,8 @@ sources:
     resource: ../../../cmd/hive/spawn.go
   - id: state
     resource: ../../../cmd/hive/state.go
+  - id: beerename
+    resource: ../../../cmd/hive/beerename.go
 ---
 
 # Definition
@@ -34,6 +36,24 @@ A bee is one coding agent that does [cells](cell.md). It has a name (`^[a-z][a-z
 - A swarm starts a dormant reserve by itself ([swarm](swarm.md)).
 - `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb and its `hive/<bee>-<UTC>` branch in every repo. Dirty combs require `--force`. Without `--comb` the comb stays, and the next `hive spawn BEE` reuses it ([comb](comb.md)).
 - `hive down` closes every bee tab and stops the keeper. Combs and cells are kept.
+
+# Rename
+
+`hive bee rename OLD NEW [--dry-run]` gives a bee a new name and keeps everything else. The bee must be idle (or have no open tab) and have no running cell. [^beerename]
+
+| Place | What happens |
+|---|---|
+| hive.yaml | the `bees:` key, and each `reserve` and `routes` value that names the bee; comments and key order stay, and the file is validated before the write |
+| state | the bee record, `bee` and `from` of every cell (queued cells dispatch under the new name), questions, schedules, shared-tree marks; the rename itself is recorded in `renames` |
+| `events.jsonl` | one `bee_renamed` event; older events are not rewritten, but `hive stats`, `hive report` and `hive harvest` read them under the new name |
+| Herdr | the agent (`<project>-NEW`) and the tab label (`<project>/NEW`); the session keeps running |
+| comb | nothing moves. The directory and the `hive/OLD-<UTC>` branch keep the old name, because a running session works in that directory and it may hold uncommitted changes or unmerged commits. The state links the comb, and combs kept by `hive rm`, to the new name |
+| `HIVE_BEE` in the open tab | keeps the old name, because the environment of a running process cannot change. Signals and log lines from that tab carry the old name. The command says so and does not restart the bee; `hive rm NEW` and `hive spawn NEW` open a new tab (this ends the session; a comb with uncommitted changes is not [reused](comb.md#reuse), so commit first) |
+| free text | notes, signals, `log.md` lines and cell specs written before the rename keep the old name |
+
+The command holds the state lock from the first check to the last write, and the keeper reads hive.yaml under the same lock, so a running keeper never mixes the two names. The order is Herdr agent, hive.yaml, state. When a step fails, the steps before it are undone and the error says what is left. A tab label that Herdr refuses is only a warning.
+
+Without a state file (before the first `hive up`) only hive.yaml changes.
 
 # Harness flags
 
@@ -88,3 +108,4 @@ stateDiagram-v2
 
 [^spawn]: The `Spawn` function in `cmd/hive/spawn.go`.
 [^state]: Bee state
+[^beerename]: `beeRename` and `renameBee` in `cmd/hive/beerename.go`.

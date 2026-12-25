@@ -31,7 +31,7 @@ Before dispatch, `refuseBee` (`cmd/hive/beeguard.go`) refuses the queen's comman
 
 # Keeper loop
 
-`cmdRun` writes `keeper.pid`, then loops: lock and load state, run [`Tick`](engine.md), save, append events to `events.jsonl`, print them. It stops on SIGINT or SIGTERM and removes the pid file. `ensureKeeper` starts it detached ([keeper](../concepts/keeper.md)).
+`cmdRun` writes `keeper.pid`, then loops: lock and load state, reload hive.yaml under that lock (so both name the same bees after `hive bee rename`), run [`Tick`](engine.md), save, append events to `events.jsonl`, print them. It stops on SIGINT or SIGTERM and removes the pid file. `ensureKeeper` starts it detached ([keeper](../concepts/keeper.md)).
 
 # Status
 

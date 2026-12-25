@@ -83,6 +83,7 @@ Everything above also works from a terminal, if you like to see it directly:
 | `hive tell BEE "TEXT"` | Sends a bee a message. |
 | `hive cell cancel ID` | Cancels the cell. For a running cell, hive sends Escape to the working bee unless you add `--keep-running`. |
 | `hive stop BEE` | Sends Escape to a working bee without cancelling its cell. |
+| `hive bee rename OLD NEW` | Gives an idle bee a new name. Its cells, history, session and comb stay. The comb folder and branch keep the old name. |
 | `hive answer ID CHOICE` | Answers a decision that waits for you. |
 | `hive forage on` / `off` | Turns the autopilot on or off. |
 | `hive harvest` | What happened while you were away. |

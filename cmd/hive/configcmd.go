@@ -1,6 +1,6 @@
 package main
 
-// hive bee add|rm|list|set and hive config get|list|set|unset|add|remove|
+// hive bee add|rm|rename|list|set and hive config get|list|set|unset|add|remove|
 // path|answer: every change to hive.yaml goes through prepareConfigEdit.
 
 import (
@@ -27,7 +27,7 @@ type cio struct {
 
 func realIO() cio { return cio{h: realHost{}, in: os.Stdin, out: os.Stdout, err: os.Stderr} }
 
-const beeUsage = "usage: hive bee add|rm|list|set|sync (hive help bee)"
+const beeUsage = "usage: hive bee add|rm|rename|list|set|sync (hive help bee)"
 
 func cmdBee(args []string) error    { return realIO().bee(args) }
 func cmdConfig(args []string) error { return realIO().config(args) }
@@ -41,6 +41,8 @@ func (x cio) bee(args []string) error {
 		return x.beeAdd(args[1:])
 	case "rm":
 		return x.beeRm(args[1:])
+	case "rename":
+		return x.beeRename(args[1:])
 	case "list":
 		return x.beeList(args[1:])
 	case "set":

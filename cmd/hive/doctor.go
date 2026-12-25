@@ -308,7 +308,7 @@ func doctorCells(cfg *Config, st *State, add addFinding) {
 // doctorCombs reports orphan combs (comb list): fully merged and clean ones
 // are removed by the safe fix (comb gc without --force).
 func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
-	combs, err := findCombs(h, cfg)
+	combs, err := findCombs(h, cfg, st)
 	if err != nil {
 		add(sevWarn, "comb", fmt.Sprintf("cannot list combs: %v", err), "hive comb list")
 		return

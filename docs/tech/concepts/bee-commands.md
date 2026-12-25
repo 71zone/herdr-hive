@@ -43,7 +43,7 @@ One rule: commands that write or control are the queen's; commands that read, an
 | `eval real`, `eval run` | refused (they start real bees); open with `--dry-run` |
 | `cell add`, `cell cancel`, `cell resume`, `cell done` | refused |
 | `config set`, `config unset`, `config add`, `config remove`, `config answer add`, `config answer rm` | refused; open with `--dry-run` |
-| `bee add`, `bee rm`, `bee set` | refused; open with `--dry-run` |
+| `bee add`, `bee rename`, `bee rm`, `bee set` | refused; open with `--dry-run` |
 | `bee sync`, `up`, `down`, `spawn`, `rm`, `revive`, `reset`, `compact`, `keep`, `stop`, `comb gc`, `comb sync`, `keeper` | refused |
 | `tell` | refused; `tell --queens --dry-run` is open |
 | `answer`, `decide`, `forage on`, `forage off` | refused |

@@ -32,7 +32,10 @@ type fakeHost struct {
 	readErrs    map[string][]error    // agent -> queued errors for next AgentRead calls
 	infos       map[string]*agentInfo // pane id or name -> info
 	renames     []string
-	verifyRes   map[string]fakeVerifyResult // key: "dir|cmd" or cmd
+	renameFn    func(target, name string) error // runs before AgentRename; an error fails it
+	tabLabels   map[string]string               // tab -> label TabRename gave it
+	tabErr      error                           // TabRename fails with it
+	verifyRes   map[string]fakeVerifyResult     // key: "dir|cmd" or cmd
 	verifyRuns  map[string]*fakeVerifyRun
 	verifyCalls []string
 	statusFn    func(name string) (string, error)
@@ -70,6 +73,17 @@ func (f *fakeHost) TabClose(tab string) error {
 			delete(f.infos, k)
 		}
 	}
+	return nil
+}
+
+func (f *fakeHost) TabRename(tab, label string) error {
+	if f.tabErr != nil {
+		return f.tabErr
+	}
+	if f.tabLabels == nil {
+		f.tabLabels = map[string]string{}
+	}
+	f.tabLabels[tab] = label
 	return nil
 }
 
@@ -221,8 +235,18 @@ func (f *fakeHost) AgentRename(target, name string) error {
 	if existing, ok := f.infos[name]; ok && existing.PaneID != target {
 		return fmt.Errorf("herdr agent rename %s %s: agent_name_taken (pane_id=%s)", target, name, existing.PaneID)
 	}
+	if f.renameFn != nil {
+		if err := f.renameFn(target, name); err != nil {
+			return err
+		}
+	}
 	f.renames = append(f.renames, target+"="+name)
-	f.status[name] = "working"
+	if s, ok := f.status[target]; ok { // target is an agent name: it keeps its status
+		delete(f.status, target)
+		f.status[name] = s
+	} else {
+		f.status[name] = "working"
+	}
 	if a, ok := f.infos[target]; ok {
 		a.Name = name
 		f.infos[name] = a

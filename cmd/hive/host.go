@@ -20,6 +20,8 @@ import (
 type Host interface {
 	TabCreate(workspace, cwd, label string, env []string) (tab, pane string, err error)
 	TabClose(tab string) error
+	// TabRename gives a tab a new label.
+	TabRename(tab, label string) error
 	AgentStart(name, kind, pane string, args []string) error
 	// AgentStatus returns the Herdr agent_status, or an error when the agent is gone.
 	AgentStatus(name string) (string, error)
@@ -63,6 +65,8 @@ func (realHost) TabCreate(ws, cwd, label string, env []string) (string, string, 
 }
 
 func (realHost) TabClose(tab string) error { return herdr(nil, "tab", "close", tab) }
+
+func (realHost) TabRename(tab, label string) error { return herdr(nil, "tab", "rename", tab, label) }
 
 func (realHost) AgentStart(name, kind, pane string, args []string) error {
 	a := []string{"agent", "start", name, "--kind", kind, "--pane", pane}

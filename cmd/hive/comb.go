@@ -11,14 +11,18 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
+
+// combStamp is the UTC time in a comb's directory and branch name.
+const combStamp = "20060102-150405"
 
 // combBranchRe matches the branch createComb gives a comb: hive/<bee>-<utc>.
 var combBranchRe = regexp.MustCompile(`^hive/(.+)-(\d{8}-\d{6})$`)
 
 // combRef is one comb found on disk: its main worktree in the project repo.
 type combRef struct {
-	Dir, Bee, Branch, Stamp string
+	Dir, Bee, Branch, Stamp string // Bee is the bee's name now, also when the comb was made before a rename
 }
 
 // worktreeEntry is one record of `git worktree list --porcelain`.
@@ -51,8 +55,9 @@ func listWorktrees(h Host, repo string) ([]worktreeEntry, error) {
 
 // findCombs lists the combs of the project repo that are still on disk,
 // newest first: worktrees of c.Repo named <repo>--<bee>-<utc> on branch
-// hive/<bee>-<utc>, as createComb makes them.
-func findCombs(h Host, c *Config) ([]combRef, error) {
+// hive/<bee>-<utc>, as createComb makes them. st (nil for none) knows the
+// bees renamed since.
+func findCombs(h Host, c *Config, st *State) ([]combRef, error) {
 	wts, err := listWorktrees(h, c.Repo)
 	if err != nil {
 		return nil, err
@@ -73,7 +78,11 @@ func findCombs(h Host, c *Config) ([]combRef, error) {
 		if p := filepath.Join(c.Combs.Root, filepath.Base(wt.Path)); samePath(p, wt.Path) {
 			dir = p
 		}
-		out = append(out, combRef{Dir: dir, Bee: m[1], Branch: wt.Branch, Stamp: m[2]})
+		bee := m[1]
+		if made, err := time.Parse(combStamp, m[2]); err == nil && st != nil {
+			bee = currentName(st.Renames, bee, made)
+		}
+		out = append(out, combRef{Dir: dir, Bee: bee, Branch: wt.Branch, Stamp: m[2]})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Stamp > out[j].Stamp })
 	return out, nil
@@ -106,7 +115,7 @@ func combOwner(st *State, dir string) string {
 // clean, and holds a worktree on the comb branch for every child and
 // external repo with a commit. It reports each comb it passes over on log.
 func reusableComb(h Host, c *Config, st *State, bee string, log io.Writer) (path, branch string, subs []string, ext map[string]ExtRepo, ok bool) {
-	combs, err := findCombs(h, c)
+	combs, err := findCombs(h, c, st)
 	if err != nil {
 		return "", "", nil, nil, false
 	}
@@ -308,7 +317,7 @@ func partLabel(p combPart) string {
 // size on disk, the commits not reachable from the main branch of each repo,
 // and whether a bee in st records it (live) or not (orphan).
 func combList(h Host, c *Config, st *State, out io.Writer) error {
-	combs, err := findCombs(h, c)
+	combs, err := findCombs(h, c, st)
 	if err != nil {
 		return err
 	}
@@ -353,7 +362,7 @@ func combList(h Host, c *Config, st *State, out io.Writer) error {
 // (hive/<bee>-<utc>) that no worktree has checked out, no bee records, and
 // whose commits are all reachable from main.
 func combGC(h Host, c *Config, st *State, force bool, out io.Writer) error {
-	combs, err := findCombs(h, c)
+	combs, err := findCombs(h, c, st)
 	if err != nil {
 		return err
 	}

@@ -37,6 +37,7 @@ One file per project: `<state root>/<project>/state.json` ([files on disk](../re
 | `jobs` | list | [schedule](../concepts/schedule.md) jobs: `id, kind` (`every`, `at`, `cron`), `every_s, cron, when, dir, tell, text, cell` (`title, to, spec`), `next, paused, created, fired, runs, checking` (host key of a running `--when` command), `last_output` (dedupe), `sent` (deliveries of the last hour, for the cap), `pending, pending_n` (held message and fires merged into it), `capped_at, last_cell, error` |
 | `next_job_id` | int | last schedule job id given out |
 | `queen_watch` | object | [queen watch](../concepts/queen.md#queen-watch) cursor and streak: `path, ino, offset` of the queen's transcript, `primed, skip_partial`, `streak`, `warm_sent, burnt_sent` (this streak), `warm_at, burnt_at` (for the 5 minute gap), `checked_at` (last herdr lookup), `off` (why the watch is off; `""` on) |
+| `renames` | list | bee renames, oldest first: `from, to, at` ([rename](../concepts/bee.md#rename)). A comb made before `at` under the name `from` belongs to `to` |
 
 # Bee record
 

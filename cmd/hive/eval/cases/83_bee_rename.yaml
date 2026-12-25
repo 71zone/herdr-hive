@@ -1,0 +1,27 @@
+name: bee_rename
+description: The queen renames a bee while the keeper runs; its queued cell starts under the new name, and when it runs out of quota its cell goes to the reserve it had.
+tags: [config, regression, fault]
+fault_tick: 2
+fault_cell: 2
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true, reserve: bk}
+    bk: {harness: omp, permissions: yolo, comb: true, dormant: true}
+cells:
+  - {id: 1, title: first, bee: dev, status: done}
+  - {id: 2, title: second, bee: dev, status: todo}
+script:
+  - tick: 1
+    config_cmds:
+      - bee rename dev coder
+    status: {coder: idle}
+  - tick: 2
+    status: {coder: idle}
+    screens:
+      coder: "Individual quota reached."
+expect:
+  cells:
+    1: {status: done, bee: coder}
+    2: {status: todo, bee: bk, from: coder}
+  exhausted: {coder: true}
+  events: [bee_renamed, dispatched, quota_hit, swarm]

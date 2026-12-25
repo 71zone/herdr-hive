@@ -40,6 +40,10 @@ Setup (from a running agent session):
                          remove a bee from hive.yaml and close its pane (like hive rm; --comb removes its comb);
                          refused while it works or has running cells, and while another bee names it as
                          reserve unless --force (which clears that reserve)
+  bee rename OLD NEW [--dry-run]
+                         rename a bee in hive.yaml (its entry, reserves and routes) and in the state, so its cells,
+                         schedules and history follow; its comb keeps its directory and branch, and the session of
+                         an idle bee keeps running; refused while the bee works or has a running cell
   bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state; a line under the
                          table for each bee whose session runs another model than hive.yaml (json: running_model)
   bee sync [BEE]         compare the model each bee's session runs (omp transcript, else the launch flag) with
@@ -1827,23 +1831,19 @@ type keeper struct {
 	lastQueenErr string
 }
 
-// pass reloads the config, runs one Tick under the state lock, and records
-// any events. Invalid config reloads keep the last good config and log once
+// pass reloads the config and runs one Tick, both under the state lock, so
+// config and state name the same bees also right after hive bee rename. Then
+// it records any events. Invalid config reloads keep the last good config and log once
 // per distinct error message.
 func (k *keeper) pass(now time.Time) error {
-	if next, err := LoadConfig(k.path); err != nil {
-		msg := strings.ReplaceAll(err.Error(), "\n", "; ")
-		if msg != k.lastErr {
-			k.lastErr = msg
-			fmt.Fprintf(k.log, "hive keeper: config reload failed: %s (keeping last good config)\n", msg)
-		}
-	} else {
-		k.cfg = next
-		k.lastErr = ""
-	}
+	project := k.cfg.Project
 	var evs []Event
 	var queenIssue string
-	err := Mutate(k.cfg.Project, k.path, false, func(st *State) error {
+	err := Mutate(project, k.path, false, func(st *State) error {
+		k.reloadConfig()
+		if k.cfg.Project != project {
+			return nil // hive.yaml names another project now: the next pass runs on its state
+		}
 		evs, queenIssue = tickPass(k.h, k.cfg, st, now)
 		return nil
 	})
@@ -1865,6 +1865,19 @@ func (k *keeper) pass(now time.Time) error {
 		fmt.Fprintf(k.out, "%s #%d %s: %s\n", e.Type, e.CellID, e.Bee, e.Msg)
 	}
 	return nil
+}
+
+func (k *keeper) reloadConfig() {
+	if next, err := LoadConfig(k.path); err != nil {
+		msg := strings.ReplaceAll(err.Error(), "\n", "; ")
+		if msg != k.lastErr {
+			k.lastErr = msg
+			fmt.Fprintf(k.log, "hive keeper: config reload failed: %s (keeping last good config)\n", msg)
+		}
+	} else {
+		k.cfg = next
+		k.lastErr = ""
+	}
 }
 
 func appendEvents(path string, evs []Event) (err error) {
@@ -2155,6 +2168,7 @@ func cmdForage(args []string) error {
 	})
 }
 
+// readEvents reads events.jsonl. The events of a renamed bee carry its new name.
 func readEvents(path string) []Event {
 	f, err := os.Open(path)
 	if err != nil {
@@ -2166,6 +2180,7 @@ func readEvents(path string) []Event {
 	for {
 		var e Event
 		if err := dec.Decode(&e); err != nil {
+			renameInEvents(evs)
 			return evs
 		}
 		evs = append(evs, e)

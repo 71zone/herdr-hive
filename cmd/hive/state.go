@@ -282,6 +282,8 @@ type State struct {
 	// QueenWatch is the keeper's cursor and streak in the queen's omp
 	// transcript (guards.queen_watch).
 	QueenWatch *QueenWatch `json:"queen_watch,omitempty"`
+	// Renames are the bee renames, oldest first (hive bee rename).
+	Renames []BeeRename `json:"renames,omitempty"`
 }
 
 func stateRoot() string {

@@ -77,6 +77,7 @@ var beeCommands = map[string]beeAccess{
 	"answer":            queenOnly,
 	"at":                queenOnly,
 	"bee add":           queenDry,
+	"bee rename":        queenDry,
 	"bee rm":            queenDry,
 	"bee set":           queenDry,
 	"bee sync":          queenOnly,

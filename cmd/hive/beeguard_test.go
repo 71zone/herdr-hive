@@ -145,6 +145,7 @@ func TestRefuseBeeCommandLines(t *testing.T) {
 	t.Setenv("HIVE_BEE", "dev")
 	for line, refused := range map[string]bool{
 		"up": true, "keeper": true, "comb gc": true, "comb list": false,
+		"bee rename a b": true, "bee rename a b --dry-run": false,
 		"bee list": false, "config get guards.stall_min": false,
 		"config answer rm a": true, "config answer list": false,
 		"forage on": true, "forage status": false, "forage -c f status": true,
