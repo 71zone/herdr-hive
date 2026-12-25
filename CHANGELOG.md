@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.0](https://github.com/71zone/herdr-hive/compare/v0.17.5...v0.18.0) (2026-12-25)
+
+
+### Features
+
+* refuse queen commands from bee sessions ([02bdd22](https://github.com/71zone/herdr-hive/commit/02bdd22c94cae8fb2e1dc1701ba9508c907f7f08))
+* rename a bee with its history and comb ([48dbfee](https://github.com/71zone/herdr-hive/commit/48dbfeeacdd074e19466fe24f1b0c673a6b119eb))
+
 ## [0.17.5](https://github.com/71zone/herdr-hive/compare/v0.17.4...v0.17.5) (2026-12-15)
 
 
