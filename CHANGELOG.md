@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/71zone/herdr-hive/compare/v0.18.0...v0.19.0) (2026-12-30)
+
+
+### Features
+
+* deliver queen notices through a queue, not the chat ([e141808](https://github.com/71zone/herdr-hive/commit/e1418080be2095fadb4dad57c7384f084e0a32c4))
+
+
+### Bug Fixes
+
+* resend dropped queen notices and clear stale notice markers ([61ba403](https://github.com/71zone/herdr-hive/commit/61ba4036815c7d2be0783d689a98482cb1355648))
+
 ## [0.18.0](https://github.com/71zone/herdr-hive/compare/v0.17.5...v0.18.0) (2026-12-25)
 
 
