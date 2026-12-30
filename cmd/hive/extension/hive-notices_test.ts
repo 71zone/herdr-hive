@@ -12,16 +12,24 @@ type Sent = { message: { content: string; details: { ids: string[] } }; options:
 function session(history: unknown[] = []) {
 	const handlers: Record<string, Handler> = {};
 	const sent: Sent[] = [];
-	const s = { idle: true, poll: () => {}, typed: (_: string) => {} };
+	// queue stands for omp's follow-up queue: what waits there while a run is busy.
+	const s = { idle: true, queue: [] as Sent["message"][], poll: () => {}, typed: (_: string) => {} };
 	const ctx = {
 		mode: "tui",
 		agent: { kind: "main" },
 		isIdle: () => s.idle,
+		hasPendingMessages: () => s.queue.length > 0,
 		sessionManager: { getBranch: () => history },
 		ui: { onTerminalInput: (fn: (data: string) => void) => (s.typed = fn) },
 		setInterval: (fn: () => void) => (s.poll = fn),
 	};
-	load({ on: (name: string, fn: Handler) => (handlers[name] = fn), sendMessage: (message: Sent["message"], options: Sent["options"]) => sent.push({ message, options }) });
+	load({
+		on: (name: string, fn: Handler) => (handlers[name] = fn),
+		sendMessage: (message: Sent["message"], options: Sent["options"]) => {
+			sent.push({ message, options });
+			if (!s.idle) s.queue.push(message);
+		},
+	});
 	const emit = (name: string, event: unknown = {}) => handlers[name]?.(event, ctx);
 	emit("session_start");
 	const delivered = (ids: string[]) => emit("message_start", { message: { role: "custom", customType: "hive-notice", details: { ids } } });
@@ -80,3 +88,16 @@ b.delivered(["3"]);
 b.answered("toolUse");
 assert.ok(!there("3"));
 assert.ok(existsSync(join(dir, "consumer")), "heartbeat");
+
+// An abort that keeps omp's queue keeps the id: the message still arrives.
+put("4", "urgent");
+b.s.poll();
+b.emit("agent_end");
+b.s.poll();
+assert.equal(b.sent.length, 2, "not sent again while it waits in omp's queue");
+// Escape clears the queue, so message_start never fires: the notice goes out again.
+b.s.queue.length = 0;
+b.emit("agent_end");
+b.s.idle = true;
+b.s.poll();
+assert.deepEqual(b.sent[2]?.message.details.ids, ["4"], "a dropped follow-up is sent again");

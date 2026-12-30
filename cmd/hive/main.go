@@ -1206,7 +1206,9 @@ func cmdDown(args []string) error {
 			_ = syscall.Kill(pid, syscall.SIGTERM)
 			fmt.Println("stopped keeper")
 		}
-		return nil
+		// A later hive in the queen's pane must not find this queue.
+		st.NoticeLive, st.NoticeStaleSince = false, time.Time{}
+		return os.RemoveAll(noticesDir(cfg.Project))
 	})
 }
 
@@ -1790,6 +1792,7 @@ func cmdRun(args []string) (retErr error) {
 	var warned map[string]bool
 	if st, err := View(cfg.Project); err == nil {
 		warned = st.SharedTreeWarnedBees
+		claimNoticePane(realHost{}, cfg.Project, st.Bees["queen"])
 	}
 	for _, w := range sharedTreeWarningsFromConfig(cfg, true, warned) {
 		fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)

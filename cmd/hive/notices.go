@@ -180,6 +180,12 @@ func pendingNotices(project string) []Notice {
 	return out
 }
 
+// noticeMarker tells the extension in Pane that this queue is its own.
+type noticeMarker struct {
+	Pane   string `json:"pane"`
+	QuietS int    `json:"quiet_s"`
+}
+
 // noticeConsumer is the heartbeat the extension writes.
 type noticeConsumer struct {
 	Pane string `json:"pane"`
@@ -249,15 +255,42 @@ func (k *tick) checkNotices() {
 	k.typeQueued(lost)
 }
 
+// claimNoticePane removes the markers of other projects that name the pane of
+// project's queen, so that her extension reads this queue and no older one.
+// A queen who is not there claims nothing.
+func claimNoticePane(h Host, project string, q *Bee) {
+	if q == nil || q.Pane == "" {
+		return
+	}
+	if _, err := h.AgentStatus(q.Agent); err != nil {
+		return
+	}
+	entries, err := os.ReadDir(stateRoot())
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Name() == project {
+			continue
+		}
+		path := filepath.Join(noticesDir(e.Name()), noticeMarkerFile)
+		var m noticeMarker
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &m) == nil && m.Pane == q.Pane {
+			_ = os.Remove(path)
+		}
+	}
+}
+
 func (k *tick) writeNoticeMarker(path, pane string) {
-	b, err := json.Marshal(struct {
-		Pane   string `json:"pane"`
-		QuietS int    `json:"quiet_s"`
-	}{pane, k.cfg.NoticeQuietS()})
+	b, err := json.Marshal(noticeMarker{pane, k.cfg.NoticeQuietS()})
 	if err != nil {
 		return
 	}
 	if old, err := os.ReadFile(path); err == nil && string(old) == string(b) {
+		return
+	}
+	// A queen who left her pane to another hive gets no new marker there.
+	if _, err := k.h.AgentStatus(k.st.Bees["queen"].Agent); err != nil {
 		return
 	}
 	if os.MkdirAll(filepath.Dir(path), 0o755) == nil {

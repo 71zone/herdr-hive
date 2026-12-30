@@ -190,10 +190,10 @@ func TestNoticeExtensionDeliversOnce(t *testing.T) {
 	if err != nil {
 		t.Skip("bun is not installed")
 	}
-	_, cfg, st := noticeFixture(t)
+	f, cfg, st := noticeFixture(t)
 	now := time.Now()
 	heartbeat(t, "p", "w1:p1", now)
-	k := &tick{h: newFake(), cfg: cfg, st: st, now: now}
+	k := &tick{h: f, cfg: cfg, st: st, now: now}
 	k.writeNoticeMarker(filepath.Join(noticesDir("p"), noticeMarkerFile), "w1:p1")
 	ext, err := filepath.Abs("extension/hive-notices.ts")
 	if err != nil {
@@ -203,5 +203,62 @@ func TestNoticeExtensionDeliversOnce(t *testing.T) {
 	cmd.Env = append(os.Environ(), "HERDR_PANE_ID=w1:p1", "OMPCODE=")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// A pane that moves to another hive must not keep reading the old queue.
+func TestAnotherHivesMarkerForThePaneIsRemoved(t *testing.T) {
+	f, cfg, st := noticeFixture(t)
+	old := filepath.Join(noticesDir("old"), noticeMarkerFile)
+	elsewhere := filepath.Join(noticesDir("other"), noticeMarkerFile)
+	k := &tick{h: f, cfg: cfg, st: st, now: time.Now()}
+	k.writeNoticeMarker(old, "w1:p1")
+	k.writeNoticeMarker(elsewhere, "w2:p2")
+
+	claimNoticePane(f, "p", &Bee{Agent: "gone-queen", Pane: "w1:p1"})
+	if _, err := os.Stat(old); err != nil {
+		t.Fatalf("an absent queen claimed the pane: %v", err)
+	}
+	claimNoticePane(f, "p", st.Bees["queen"])
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("old marker left: %v", err)
+	}
+	if _, err := os.Stat(elsewhere); err != nil {
+		t.Fatalf("another pane's marker removed: %v", err)
+	}
+	// The old keeper still runs, but its queen's agent name is gone.
+	gone := newState("old")
+	gone.Bees["queen"] = &Bee{Bee: "queen", Agent: "old-queen", Harness: "omp", Pane: "w1:p1"}
+	(&tick{h: f, cfg: &Config{Project: "old"}, st: gone, now: time.Now()}).checkNotices()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("old keeper wrote its marker back: %v", err)
+	}
+}
+
+func TestDownRemovesTheNoticeQueue(t *testing.T) {
+	f, _, st := noticeFixture(t)
+	repo := t.TempDir()
+	path := filepath.Join(repo, "hive.yaml")
+	if err := os.WriteFile(path, []byte("version: 1\nproject: p\nrepo: "+repo+"\nqueen:\n  harness: omp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st.Bees["queen"].Adopted = true // released without closing a tab
+	st.NoticeLive = true
+	if err := Mutate("p", path, true, func(s *State) error { *s = *st; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	(&tick{h: f, cfg: &Config{Project: "p"}, st: st}).writeNoticeMarker(filepath.Join(noticesDir("p"), noticeMarkerFile), "w1:p1")
+	if err := enqueueNotice("p", "signal", "old", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdDown([]string{"-c", path}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(noticesDir("p")); !os.IsNotExist(err) {
+		t.Fatalf("notice queue left: %v", err)
+	}
+	after, err := View("p")
+	if err != nil || after.NoticeLive {
+		t.Fatalf("state: live=%v, %v", after != nil && after.NoticeLive, err)
 	}
 }

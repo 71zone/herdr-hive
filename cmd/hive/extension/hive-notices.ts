@@ -135,8 +135,12 @@ export default function hiveNotices(pi: ExtensionAPI) {
 	pi.on("input", e => {
 		if (e.source !== "extension") lastHuman = Date.now();
 	});
-	pi.on("agent_end", () => {
+	pi.on("agent_end", (_e, c) => {
 		lastHuman = Date.now(); // the human reads the answer
+		// Escape and hive stop clear omp's queue: a follow-up waiting there never
+		// reaches message_start. With nothing left pending it is gone, so the next
+		// poll or turn sends it again. An abort that keeps the queue keeps the id.
+		if (!c.hasPendingMessages()) queued.clear();
 	});
 	// The next turn, whoever starts it, takes everything that waits.
 	pi.on("before_agent_start", () => {
