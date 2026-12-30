@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | model_check | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch | bee_renamed
+	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | model_check | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch | bee_renamed | notice_channel | notice_fallback
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -85,6 +86,7 @@ type tick struct {
 	now        time.Time
 	evs        []Event
 	queenIssue string
+	channel    bool              // the queen's notice extension reads: queue, do not type
 	toldQueen  bool              // the queen got a prompt in this pass; scheduled messages wait for the next
 	trees      map[string]string // bee -> its working tree (treeOf), read once per tick
 }
@@ -99,6 +101,7 @@ func Tick(h Host, cfg *Config, st *State, now time.Time) []Event {
 
 func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k := &tick{h: h, cfg: cfg, st: st, now: now}
+	k.checkNotices()
 	k.checkQueen()
 	k.checkSharedTree()
 	k.checkSignals()
@@ -203,7 +206,12 @@ func (k *tick) emitDone(t *Cell, sha string) {
 	}
 	k.evs = append(k.evs, e)
 	label := fmt.Sprintf("[hive] cell #%d done (%s)", t.ID, t.Bee)
-	k.tellQueen("done", label+": "+e.Msg)
+	// Queued, a done cell that nothing waits for is the queen's to review.
+	kind := "done"
+	if k.channel && !slices.ContainsFunc(k.st.Cells, func(c *Cell) bool { return c.Status == CellTodo && slices.Contains(c.After, t.ID) }) {
+		kind = "review"
+	}
+	k.tellQueen(kind, label+": "+e.Msg)
 }
 
 // doneMsg is the text of a done event: the commit ids, then the title.

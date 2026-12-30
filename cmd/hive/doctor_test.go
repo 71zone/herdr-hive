@@ -88,7 +88,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		"orphan comb " + orphans["wip"].Comb + " (bee wip) holds 1 commit not on main",
 		"warn  skill: installed skill " + filepath.Join(skills, "herdr-hive", "SKILL.md") + " differs",
 		"info  queen_watch: on, mode warn, warm after 5, burnt after 20 (interrupt); the keeper has not read the queen transcript yet",
-		"doctor: 3 errors, 5 warnings, 1 info, 0 fixed",
+		"doctor: 3 errors, 5 warnings, 2 info, 0 fixed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
@@ -121,7 +121,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		"fixed skill: installed skill",
 		"error bee: the pane of old",
 		"fixed model: rev runs model-a; hive.yaml: model-b; did: restarted rev on model model-b (was model-a)",
-		"doctor: 2 errors, 2 warnings, 1 info, 4 fixed",
+		"doctor: 2 errors, 2 warnings, 2 info, 4 fixed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--fix output misses %q:\n%s", want, out)
@@ -152,14 +152,15 @@ func TestDoctorHealthyHive(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWriteFile(t, pidPath(cfg.Project), []byte(strconv.Itoa(os.Getpid())), 0o644)
-	skills := t.TempDir()
-	if _, err := installSkill(skills); err != nil {
+	skills := filepath.Join(t.TempDir(), "skills")
+	if _, err := installSkillFor("omp", skills); err != nil {
 		t.Fatal(err)
 	}
 	env.skills = []skillTarget{{To: "omp", Dir: skills}}
 	out, err := runDoctorOut(t, env, true, false)
 	want := "info  queen_watch: on, mode warn, warm after 5, burnt after 20 (interrupt); the keeper has not read the queen transcript yet\n" +
-		"doctor: 0 errors, 0 warnings, 1 info, 0 fixed\n"
+		"info  notices: not loaded in the queen session: notices are typed into the queen chat (hive skill install --to omp, then restart the queen session)\n" +
+		"doctor: 0 errors, 0 warnings, 2 info, 0 fixed\n"
 	if err != nil || out != want {
 		t.Fatalf("err %v\n%s", err, out)
 	}

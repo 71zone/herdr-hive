@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 // queenSuffix ends the Herdr agent name of every hive queen (<project>-queen).
@@ -94,6 +95,12 @@ func tellQueens(h Host, cfg *Config, selfPane, text string, dryRun bool, w io.Wr
 			fmt.Fprintf(w, "%s: would prompt (pane %s, %s)\n", q.Name, q.Pane, q.State)
 			continue
 		}
+		if queued, err := queueForQueen(cfg.Project, q, text, time.Now()); queued {
+			fmt.Fprintf(w, "%s: queued\n", q.Name)
+			continue
+		} else if err != nil {
+			fmt.Fprintf(w, "%s: not queued (%v), prompting\n", q.Name, err)
+		}
 		switch err := h.AgentPrompt(q.Name, text); {
 		case err == nil:
 			fmt.Fprintf(w, "%s: prompted\n", q.Name)
@@ -108,6 +115,20 @@ func tellQueens(h Host, cfg *Config, selfPane, text string, dryRun bool, w io.Wr
 		return fmt.Errorf("%d of %d queens not prompted", failed, len(qs))
 	}
 	return nil
+}
+
+// queueForQueen puts text in q's notice queue when its notice extension is
+// reading (that queen's hive shares this state dir).
+func queueForQueen(from string, q otherQueen, text string, now time.Time) (bool, error) {
+	project := strings.TrimSuffix(q.Name, queenSuffix)
+	if !nameRe.MatchString(project) {
+		return false, nil
+	}
+	if _, fresh, _ := consumerState(project, q.Pane, now); !fresh {
+		return false, nil
+	}
+	err := enqueueNotice(project, "tell", "[hive] message from "+from+queenSuffix+": "+text, now)
+	return err == nil, err
 }
 
 func isNotFound(err error) bool {

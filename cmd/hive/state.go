@@ -272,6 +272,10 @@ type State struct {
 	// (guards.digest_s); QueenDigestSince is when its oldest line came.
 	QueenDigest      []DigestLine `json:"queen_digest,omitempty"`
 	QueenDigestSince time.Time    `json:"queen_digest_since,omitempty"`
+	// NoticeLive is set while the queen's notice extension reads the queue;
+	// NoticeStaleSince is when its heartbeat was first found stale.
+	NoticeLive       bool      `json:"notice_live,omitempty"`
+	NoticeStaleSince time.Time `json:"notice_stale_since,omitempty"`
 	// SignalsPrimed is when the keeper first read .hive/signals; files older
 	// than that are never announced. SignalsSeen are the files it has read.
 	SignalsPrimed time.Time       `json:"signals_primed,omitempty"`

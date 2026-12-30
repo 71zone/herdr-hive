@@ -5,7 +5,15 @@ description: What each message from hive means, and what to do.
 
 # Messages
 
-The keeper sends its messages to the queen's tab. Each message starts with `[hive]`. Usually the queen acts on them. You read them to see what happens. Some messages also show as a desktop notice that starts with `hive:`.
+The keeper sends its messages to the queen. Each message starts with `[hive]`.
+
+With an `omp` queen, the messages do not show as text that you typed. They wait in a queue, and the queen gets them in a box named `hive-notice`. Text that you did not send stays in your input line.
+
+- A message that needs no action (a finished cell that another cell waits for, a warning) waits for the next turn.
+- A message that needs action (a finished cell to review, a signal) starts a turn after you are quiet for 60 seconds. Change the time with `hive config set guards.notice_quiet_s SECONDS`.
+- An urgent message (a bee question, a blocked cell, a bee out of quota) starts a turn at once, or waits for the end of the current one.
+
+`hive inbox` shows the messages that wait. To install this, run `hive skill install --to omp`, then start the queen session again. To turn it off, run `hive config set guards.notices prompt`. If the queen does not read the queue, hive types the messages into the chat, as it does for other queens. Usually the queen acts on them. You read them to see what happens. Some messages also show as a desktop notice that starts with `hive:`.
 
 In the list below, `#N` is a cell number and `BEE` is a bee name.
 

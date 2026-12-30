@@ -24,7 +24,7 @@ sources:
 
 # skill
 
-`hive skill install [--to omp|claude|DIR]` writes `<dir>/herdr-hive/SKILL.md`. Targets: `omp` is `~/.omp/agent/skills`, `claude` is `~/.claude/skills`. `hive skill print` prints it. The skill text is embedded from `cmd/hive/skills/herdr-hive/SKILL.md`.
+`hive skill install [--to omp|claude|DIR]` writes `<dir>/herdr-hive/SKILL.md`. Targets: `omp` is `~/.omp/agent/skills`, `claude` is `~/.claude/skills`. `--to omp` also writes `hive-notices.ts` into `extensions/` beside that skills directory. `hive skill print` prints it. The skill text is embedded from `cmd/hive/skills/herdr-hive/SKILL.md`.
 
 # update
 

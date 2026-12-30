@@ -444,7 +444,7 @@ func (k *tick) queenWatchFire(level string, n int) {
 			interrupted, note = true, "; interrupted with Escape"
 		}
 	}
-	k.sendQueen(queenWatchMessage(level, n, interrupted, k.idleBees()))
+	k.toQueen("queen_watch", queenWatchMessage(level, n, interrupted, k.idleBees()))
 	k.emit(nil, "queen_watch", what+"; told the queen"+note)
 }
 

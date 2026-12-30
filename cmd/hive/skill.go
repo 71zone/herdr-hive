@@ -34,7 +34,7 @@ func cmdSkill(args []string) error {
 		if d, ok := skillDirs[dir]; ok {
 			dir = d
 		}
-		p, err := installSkill(expandHome(dir))
+		p, err := installSkillFor(*to, expandHome(dir))
 		if err != nil {
 			return err
 		}
@@ -52,4 +52,30 @@ func installSkill(skillsDir string) (string, error) {
 	}
 	p := filepath.Join(d, "SKILL.md")
 	return p, os.WriteFile(p, []byte(skillText), 0o644)
+}
+
+// noticeExtensionPath is where `skill install --to to` puts the omp notice
+// extension, beside the skills directory; "" for a target that gets none.
+func noticeExtensionPath(to, skillsDir string) string {
+	if to != "omp" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(skillsDir), "extensions", "hive-notices.ts")
+}
+
+// installSkillFor installs the skill into skillsDir and, for omp, the notice
+// extension; it returns the paths it wrote.
+func installSkillFor(to, skillsDir string) (string, error) {
+	p, err := installSkill(skillsDir)
+	ext := noticeExtensionPath(to, skillsDir)
+	if err != nil || ext == "" {
+		return p, err
+	}
+	if err := os.MkdirAll(filepath.Dir(ext), 0o755); err != nil {
+		return "", err
+	}
+	if err := writeFileAtomic(ext, []byte(noticeExtension)); err != nil {
+		return "", err
+	}
+	return p + " and " + ext, nil
 }

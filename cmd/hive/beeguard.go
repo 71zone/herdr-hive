@@ -61,6 +61,7 @@ var beeCommands = map[string]beeAccess{
 	"forage status":      beeOpen,
 	"guard status":       beeOpen,
 	"help":               beeOpen,
+	"inbox":              beeOpen,
 	"log add":            beeOpen,
 	"queens":             beeOpen,
 	"read":               beeOpen,

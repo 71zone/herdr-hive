@@ -258,6 +258,10 @@ func (k *tick) deliverSchedules() {
 	}
 	for _, to := range sortedKeys(byTarget) {
 		jobs := byTarget[to]
+		if to == "queen" && k.channel {
+			k.queueSchedules(jobs)
+			continue
+		}
 		w := k.st.Bees[to]
 		switch {
 		case w == nil:
@@ -273,15 +277,36 @@ func (k *tick) deliverSchedules() {
 		if err := k.h.AgentPrompt(w.Agent, scheduleMessage(jobs)); err != nil {
 			continue
 		}
-		for _, j := range jobs {
-			k.emit(nil, "schedule_sent", fmt.Sprintf("schedule #%d to %s: %s", j.ID, to, oneLine(j.Pending)))
-			j.Sent = append(j.Sent, k.now)
-			j.Pending, j.PendingN = "", 0
-		}
+		k.sentSchedules(to, jobs)
 	}
 	k.st.Jobs = slices.DeleteFunc(k.st.Jobs, func(j *Job) bool {
 		return j.Fired && j.Checking == "" && j.Pending == ""
 	})
+}
+
+func (k *tick) sentSchedules(to string, jobs []*Job) {
+	for _, j := range jobs {
+		k.emit(nil, "schedule_sent", fmt.Sprintf("schedule #%d to %s: %s", j.ID, to, oneLine(j.Pending)))
+		j.Sent = append(j.Sent, k.now)
+		j.Pending, j.PendingN = "", 0
+	}
+}
+
+// queueSchedules queues the held messages of jobs for the queen. A job whose
+// last message still waits in the queue keeps holding, so fires do not pile up.
+func (k *tick) queueSchedules(jobs []*Job) {
+	pending := pendingNotices(k.st.Project)
+	var free []*Job
+	var ids []int
+	for _, j := range jobs {
+		if !jobQueued(pending, j.ID) {
+			free, ids = append(free, j), append(ids, j.ID)
+		}
+	}
+	if len(free) == 0 || enqueueNotice(k.st.Project, "schedule", scheduleMessage(free), k.now, ids...) != nil {
+		return
+	}
+	k.sentSchedules("queen", free)
 }
 
 // scheduleMessage is the one prompt that carries the held messages of jobs.

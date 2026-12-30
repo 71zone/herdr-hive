@@ -22,12 +22,13 @@ var urgentKinds = map[string]bool{
 	"rogue_commit": true,
 }
 
-// tellQueen sends msg to the queen. With guards.digest_s on, it holds the
-// line for the digest that flushDigest sends; kind groups it there and
-// decides whether it is urgent.
+// tellQueen sends msg to the queen. When her notice extension reads, it is
+// queued at the level of kind (notices.go). Else, with guards.digest_s on, it
+// holds the line for the digest that flushDigest sends; kind groups it there
+// and decides whether it is urgent.
 func (k *tick) tellQueen(kind, msg string) {
-	if k.cfg.DigestWindow() <= 0 {
-		k.sendQueen(msg)
+	if k.channel || k.cfg.DigestWindow() <= 0 {
+		k.toQueen(kind, msg)
 		return
 	}
 	if len(k.st.QueenDigest) == 0 {

@@ -295,6 +295,17 @@
           "default": 20,
           "description": "Seconds the keeper merges its notices for the queen (cell done, comb_behind, gate, signal, ...) into one message, one line each grouped by kind with counts. 0 sends each notice at once. ask, asking, blocked, exhausted and rogue_commit go at once, with the lines already held."
         },
+        "notices": {
+          "enum": ["queue", "prompt"],
+          "default": "queue",
+          "description": "How notices reach an omp queen. queue: the keeper writes them to the project's notice queue and the hive omp extension (hive skill install --to omp) delivers them without typing into the chat; when the extension is not reading they are typed as before. prompt: always typed with herdr agent prompt. Other queen harnesses are always prompted."
+        },
+        "notice_quiet_s": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 60,
+          "description": "Seconds without a keypress, a message or a finished turn before a queued notice that needs action (review, signal, gate, schedule) starts a turn in the queen session. Urgent notices do not wait; routine ones never start a turn."
+        },
         "schedule_max_per_hour": {
           "type": "integer",
           "minimum": 1,

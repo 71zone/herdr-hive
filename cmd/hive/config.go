@@ -53,6 +53,7 @@ const (
 	defaultAutoAnswerMaxPerCell = 2
 	defaultScheduleMaxPerHour   = 6
 	defaultDigestS              = 20
+	defaultNoticeQuietS         = 60
 	defaultSlowFactor           = 3.0
 )
 
@@ -98,6 +99,12 @@ type Guards struct {
 	// DigestS is the window in seconds that merges keeper notices for the
 	// queen into one message (0 turns merging off).
 	DigestS *int `yaml:"digest_s,omitempty"`
+	// Notices is how notices reach an omp queen: queue (the default, through
+	// the hive omp extension) or prompt (typed into her chat).
+	Notices string `yaml:"notices,omitempty"`
+	// NoticeQuietS is how long the human must be quiet before a notice that
+	// needs action starts a turn.
+	NoticeQuietS *int `yaml:"notice_quiet_s,omitempty"`
 	// ContextDefault is the context policy after a cell when neither the cell
 	// (--context) nor the bee (bees.<bee>.context) sets one: keep, compact,
 	// reset or auto. "" leaves the decision to the queen.
@@ -179,6 +186,29 @@ func (c *Config) DigestWindow() time.Duration {
 		return 0
 	}
 	return time.Duration(s) * time.Second
+}
+
+const (
+	noticeQueue  = "queue"
+	noticePrompt = "prompt"
+)
+
+var noticeModes = []string{noticeQueue, noticePrompt}
+
+// NoticeMode is guards.notices, default queue.
+func (c *Config) NoticeMode() string {
+	if c != nil && c.Guards.Notices != "" {
+		return c.Guards.Notices
+	}
+	return noticeQueue
+}
+
+// NoticeQuietS is guards.notice_quiet_s, default 60.
+func (c *Config) NoticeQuietS() int {
+	if c != nil && c.Guards.NoticeQuietS != nil {
+		return *c.Guards.NoticeQuietS
+	}
+	return defaultNoticeQuietS
 }
 
 func (c *Config) SharedTreeEnabled() bool {
@@ -569,6 +599,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Guards.AskAfterS != nil && *c.Guards.AskAfterS < 0 {
 		add("guards.ask_after_s: must be >= 0, got %d", *c.Guards.AskAfterS)
+	}
+	if n := c.Guards.Notices; n != "" && !contains(noticeModes, n) {
+		add("guards.notices: must be one of %v, got %q", noticeModes, n)
+	}
+	if c.Guards.NoticeQuietS != nil && *c.Guards.NoticeQuietS < 0 {
+		add("guards.notice_quiet_s: must be >= 0, got %d", *c.Guards.NoticeQuietS)
 	}
 	if c.Guards.DigestS != nil && *c.Guards.DigestS < 0 {
 		add("guards.digest_s: must be >= 0, got %d", *c.Guards.DigestS)

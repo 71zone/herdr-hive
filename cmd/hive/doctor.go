@@ -168,6 +168,11 @@ func doctorChecks(env doctorEnv) []*finding {
 			doctorBees(env.h, cfg, st, add)
 			doctorCells(cfg, st, add)
 			add(sevInfo, "queen_watch", queenWatchStatus(cfg, st), "")
+			if status, ok := noticeStatus(cfg, st, time.Now()); ok {
+				add(sevInfo, "notices", status, "")
+			} else {
+				add(sevWarn, "notices", status, "restart the queen session")
+			}
 		}
 		doctorCombs(env.h, cfg, st, add)
 		if warns, err := guardWarnings(env.h, cfg); err == nil {
@@ -407,14 +412,20 @@ func doctorSkills(targets []skillTarget, add addFinding) {
 			continue
 		}
 		installed++
-		if string(b) == skillText {
+		ext := noticeExtensionPath(t.To, t.Dir)
+		e, extErr := os.ReadFile(ext)
+		if string(b) == skillText && (ext == "" || (extErr == nil && string(e) == noticeExtension)) {
 			continue
 		}
-		f := add(sevWarn, "skill", fmt.Sprintf("installed skill %s differs from the skill of this hive binary (%s)", p, version), "hive skill install --to "+t.To)
+		stale := "installed skill " + p + " differs from the skill"
+		if string(b) == skillText {
+			stale = "notice extension " + ext + " is missing or differs from the one"
+		}
+		f := add(sevWarn, "skill", fmt.Sprintf("%s of this hive binary (%s)", stale, version), "hive skill install --to "+t.To)
 		f.Safe = true
 		dir := t.Dir
 		f.apply = func() (string, error) {
-			p, err := installSkill(dir)
+			p, err := installSkillFor(t.To, dir)
 			if err != nil {
 				return "", err
 			}

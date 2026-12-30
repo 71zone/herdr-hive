@@ -30,9 +30,23 @@ The queen is a coding agent (harness `omp` or `agy`) that runs in a Herdr tab. T
 - "queen" is a reserved name: no [bee](bee.md) can use it.
 - The keeper sends the queen a prompt for every `done`, `blocked` and `swarm` event. Within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held.
 
+# Notice queue
+
+For an `omp` queen, keeper notices, signals, schedule messages, guard warnings, `forage` and `shared_tree` messages and another hive's `tell --queens` are files in `<state>/<project>/notices/`, not prompts typed into her chat. The extension `~/.omp/agent/extensions/hive-notices.ts` (written by `hive skill install --to omp`; a queen session that already runs must be restarted) finds the queue whose marker names its Herdr pane and delivers each notice by level:
+
+| Level | Kinds | Delivery |
+|---|---|---|
+| routine | `done` (another cell waits for it), `comb_behind`, `model`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear` | added to the next turn; starts none |
+| action | `review` (a done cell nothing else waits for), `signal`, `gate`, `schedule`, `tell`, `forage`, and any kind not listed | one merged turn once the queen is idle and the human has been quiet for `guards.notice_quiet_s` |
+| urgent | `ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`, `queen_watch` | at once; behind the current run when she is working |
+
+A turn that any level starts, or that you start, takes every waiting notice. Nothing is typed into the composer and unsent text stays there. A notice file is removed only after the model answered with the notice in context, so `/new`, a reload, an aborted turn or a keeper restart does not lose it, and a conversation that already holds it does not get it again.
+
+The extension writes a heartbeat (`notices/consumer`) every 2 s. When it is older than 30 s (10 s more for a channel that was just reading), or was never written for the queen's pane, the keeper types the notices as before; queued ones go as one message that says so, with a `notice_fallback` event. `hive inbox` lists what waits and says whether the extension reads; `hive doctor` prints the same line (a warning when it stopped reading). `guards.notices: prompt` turns the queue off.
+
 # Other queens
 
-Several hives can run in one Herdr, each with its own queen named `<project>-queen`. `hive queens` lists the other ones (every agent in `herdr agent list` whose name ends in `-queen`, except this hive's queen and the agent in the caller's pane): name, pane, state and the base name of its working directory. `hive tell --queens TEXT` prompts each of them and prints one line per queen (`prompted`, `not found`, `error: ...`); `--dry-run` lists the targets only. `queens.ignore` in hive.yaml (`hive config add queens.ignore NAME`) skips queens by name. No queen name is built in.
+Several hives can run in one Herdr, each with its own queen named `<project>-queen`. `hive queens` lists the other ones (every agent in `herdr agent list` whose name ends in `-queen`, except this hive's queen and the agent in the caller's pane): name, pane, state and the base name of its working directory. `hive tell --queens TEXT` queues the message for a queen whose [notice extension](#notice-queue) reads (same state directory), else prompts it, and prints one line per queen (`queued`, `prompted`, `not found`, `error: ...`); `--dry-run` lists the targets only. `queens.ignore` in hive.yaml (`hive config add queens.ignore NAME`) skips queens by name. No queen name is built in.
 
 # Queen watch
 
@@ -42,7 +56,7 @@ The queen delegates; when she does the work herself, the keeper reminds her. For
 - A real user turn resets the streak too. A user message that starts with `[hive`, `[issue-ping]`, `[sched` or a prefix in `guards.queen_watch.automation_prefixes` is automation, not a user turn.
 - **warm**: at call `warm_after + 1` (default the 6th) she gets one reminder of the cell protocol: delegate with `hive cell add "TITLE" --text "..." --kind KIND` (or `--to BEE`), and the names of idle bees.
 - **burnt**: at call `burnt_after + 1` (default the 21st) she gets one warning that she is overworking and must stop and delegate. With `burnt_action: interrupt` (default) the keeper first sends her Escape, as `hive stop BEE` does to a working bee; `notify` only warns.
-- Each level fires once per streak and at most once per 5 minutes; a reset re-arms both. The messages skip the digest window and the idle hold of scheduled messages, so they reach a working queen. Each one is also a `queen_watch` event; `mode: log` writes only the event.
+- Each level fires once per streak and at most once per 5 minutes; a reset re-arms both. Queued, they are urgent notices. Typed, they skip the digest window and the idle hold of scheduled messages, so they reach a working queen. Each one is also a `queen_watch` event; `mode: log` writes only the event.
 - Only counters and bee names leave the keeper: no command, path or text from the transcript goes into a message, event or `hive doctor`.
 - A queen of another harness is not watched. A missing or unreadable transcript, or a line of unknown shape, turns the watch off without a message; `hive doctor` prints an `info queen_watch:` line with the state (on with the current streak, or off and why).
 

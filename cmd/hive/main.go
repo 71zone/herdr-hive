@@ -54,7 +54,8 @@ Setup (from a running agent session):
                          verify, shared_tree, budget, harness); KEY= removes the key; args takes [a, b] or a,b;
                          thinking=LEVEL sets omp --thinking in args; budget.cells_per_day=N sets one budget
                          key, budget={cells_per_day: N, minutes_per_day: M} sets both
-  skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow
+  skill install [--to omp|claude|DIR]   install the herdr-hive skill so agents learn this flow; omp: also the
+                         notice extension ~/.omp/agent/extensions/hive-notices.ts
   skill print            print the skill
 
 Bees:
@@ -73,8 +74,10 @@ Bees:
   stop BEE               send Escape to a working bee without changing its cell
   tell --queens [--dry-run] TEXT...
                          send a prompt to the queen of every other hive in herdr (agents named *-queen, not
-                         this hive's queen, not queens.ignore); one line per queen: prompted, not found or
-                         error; --dry-run: list the targets and send nothing
+                         this hive's queen, not queens.ignore); one line per queen: queued (its notice queue,
+                         see inbox), prompted, not found or error; --dry-run: list the targets and send nothing
+  inbox [--json]         the notices that wait for the queen (queued, not typed: omp queens with the hive
+                         extension, guards.notices), and whether that extension is reading
   queens [--json]        the queens of other hives in herdr: name, pane, state, cwd base name
   answer BEE (TEXT | --decision ID | --keys KEY...)
                          answer a bee's pending question (status asking)
@@ -283,6 +286,8 @@ func main() {
 		err = realIO().stop(args)
 	case "queens":
 		err = cmdQueens(args)
+	case "inbox":
+		err = cmdInbox(args)
 	case "read":
 		err = cmdRead(args)
 	case "rm":
@@ -516,9 +521,7 @@ func cmdUp(args []string) error {
 					Type: "shared_tree",
 					Msg:  joined,
 				}})
-				if q, ok := st.Bees["queen"]; ok {
-					_ = realHost{}.AgentPrompt(q.Agent, "[hive] shared_tree warning: "+joined)
-				}
+				_ = notifyQueen(realHost{}, cfg, st, "shared_tree", "[hive] shared_tree warning: "+joined)
 			}
 		}
 		return nil
@@ -2158,10 +2161,8 @@ func cmdForage(args []string) error {
 		if on {
 			msg = "[hive] forage is ON. `hive decide --reversible` now answers itself. Irreversible decisions still wait for the human. The human may be away: keep working, and log every choice with `hive decide`."
 		}
-		if o, ok := st.Bees["queen"]; ok {
-			if err := (realHost{}).AgentPrompt(o.Agent, msg); err != nil {
-				fmt.Fprintln(os.Stderr, "hive: warning: could not tell the queen:", err)
-			}
+		if err := notifyQueen(realHost{}, cfg, st, "forage", msg); err != nil {
+			fmt.Fprintln(os.Stderr, "hive: warning: could not tell the queen:", err)
 		}
 		fmt.Println("forage", pos[0])
 		return nil

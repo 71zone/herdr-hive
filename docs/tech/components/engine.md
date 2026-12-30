@@ -56,6 +56,8 @@ Events are appended to `events.jsonl`; the [harvest](../concepts/harvest.md) rea
 
 # Queen digest
 
+Each pass starts with `checkNotices` (`notices.go`): while the queen's notice extension reads, `tellQueen` writes to the [notice queue](../concepts/queen.md#notice-queue) and the rest of this section does not apply; else queued files are typed as one prompt.
+
 `tellQueen(kind, msg)` holds each queen notice in `queen_digest` while `guards.digest_s` is on (default 20 s). At the end of the pass, before held schedule messages, `flushDigest` sends the held lines as one prompt once the oldest is `digest_s` old, or at once when one of them is urgent (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`; a swarm is `exhausted`). Kinds are the event types (`done`, `comb_behind`, `signal`, `late_commit`, ...), `gate` for context-gate prompts and `ask_auto` for auto-answers. The message is `[hive] digest: N notices (counts per kind)` and one `- <notice>` line per notice, urgent groups first; a lone notice goes as it is. A queen that is missing or cannot be reached gets the digest through `queen_queue`. With `digest_s: 0` each notice goes at once.
 
 # Queen watch
