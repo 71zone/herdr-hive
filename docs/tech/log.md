@@ -1,5 +1,8 @@
 # Update Log
 
+## 2027-01-02
+* **Broadcast Replies** (issue 63): a `hive tell --queens` message ends with `reply: hive reply ID TEXT`; `hive reply` stores the answer and `hive tell --queens --collect [ID]` prints the answers per queen ([queen](concepts/queen.md#other-queens)).
+
 ## 2027-01-01
 * **Timeout, Harvest and Queen Escape** (issue 101): the `verify` and `--when` timeout stops every process of a compound command; `hive harvest` no longer loses a cell that finishes while it runs; a burnt queen who already ended her turn gets the warning without Escape ([cell](concepts/cell.md#verify-command), [queen watch](concepts/queen.md#queen-watch)). Closing a foreground keeper's pane also stops its running checks; a just-prompted bee's previous answer is no longer read as a quota screen; a one-shot `--cell` job that cannot add its cell is kept and retried instead of dropped with its spec ([swarm](concepts/swarm.md#detection), [schedule](concepts/schedule.md)).
 * **Schedule Fixes** (issue 100): a scheduled `--cell` cell gets the shared preamble; a one-shot `--when` job whose check a keeper restart lost runs it again; `hive schedule pause` keeps a held message and an unchecked one-shot for `resume`; cron jobs no longer get a past time in the hour a DST fall-back repeats ([schedule](concepts/schedule.md)).

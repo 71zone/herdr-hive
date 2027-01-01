@@ -46,6 +46,7 @@ One rule: commands that write or control are the queen's; commands that read, an
 | `bee add`, `bee rename`, `bee rm`, `bee set` | refused; open with `--dry-run` |
 | `bee sync`, `up`, `down`, `spawn`, `rm`, `revive`, `reset`, `compact`, `keep`, `stop`, `comb gc`, `comb sync`, `keeper` | refused |
 | `tell` | refused; `tell --queens --dry-run` is open |
+| `reply` | refused |
 | `answer`, `decide`, `forage on`, `forage off` | refused |
 | `harvest` | refused, because it moves the harvest mark; open with `--peek` |
 | `every`, `at`, `schedule rm`, `schedule pause`, `schedule resume` | refused |

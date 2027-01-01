@@ -78,6 +78,9 @@ Bees:
                          send a prompt to the queen of every other hive in herdr (agents named *-queen, not
                          this hive's queen, not queens.ignore); one line per queen: queued (its notice queue,
                          see inbox), prompted, not found or error; --dry-run: list the targets and send nothing
+  tell --queens --collect [ID]
+                         print the answers to a broadcast, per queen (the latest one without ID)
+  reply ID TEXT...       answer a broadcast of another queen (her message names the ID)
   inbox [--json]         the notices that wait for the queen (queued, not typed: omp queens with the hive
                          extension, guards.notices), and whether that extension is reading
   queens [--json]        the queens of other hives in herdr: name, pane, state, cwd base name
@@ -291,6 +294,8 @@ func main() {
 		err = realIO().tell(args)
 	case "stop":
 		err = realIO().stop(args)
+	case "reply":
+		err = cmdReply(args)
 	case "queens":
 		err = cmdQueens(args)
 	case "inbox":
@@ -854,9 +859,20 @@ func (x cio) tell(args []string) error {
 	c := newCommon("tell")
 	queens := c.fs.Bool("queens", false, "")
 	dryRun := c.fs.Bool("dry-run", false, "")
+	collect := c.fs.Bool("collect", false, "")
 	pos, err := c.parse(args)
 	if err != nil {
 		return err
+	}
+	if *collect {
+		if !*queens || *dryRun || len(pos) > 1 {
+			return fmt.Errorf("usage: hive tell --queens --collect [ID]")
+		}
+		cfg, _, err := c.load()
+		if err != nil {
+			return err
+		}
+		return collectReplies(cfg.Project, strings.Join(pos, ""), x.out)
 	}
 	if *queens {
 		if len(pos) == 0 {

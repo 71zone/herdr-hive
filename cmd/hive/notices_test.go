@@ -178,7 +178,7 @@ func TestTellQueensUsesTheTargetsQueueOnlyWhenItReads(t *testing.T) {
 	if len(f.prompts) != 1 || f.prompts[0].agent != "deaf-queen" {
 		t.Fatalf("prompts %v", f.prompts)
 	}
-	if got := queued("live"); len(got) != 1 || got[0] != "action [hive] message from p-queen: hello" {
+	if got := queued("live"); len(got) != 1 || !strings.HasPrefix(got[0], "action [hive] message from p-queen: hello\nreply: hive reply ") {
 		t.Fatalf("queue %q", got)
 	}
 }

@@ -89,6 +89,15 @@ func tellQueens(h Host, cfg *Config, selfPane, text string, dryRun bool, w io.Wr
 		fmt.Fprintln(w, "no other queens in herdr")
 		return nil
 	}
+	id := ""
+	if !dryRun {
+		// Recorded before the first prompt, so a fast reply finds it.
+		if id, err = newBroadcast(cfg.Project, qs, time.Now()); err != nil {
+			return err
+		}
+		text += "\nreply: hive reply " + id + " TEXT"
+		defer fmt.Fprintf(w, "answers: hive tell --queens --collect %s\n", id)
+	}
 	failed := 0
 	for _, q := range qs {
 		if dryRun {

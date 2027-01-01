@@ -16,6 +16,7 @@ import (
 // Each prompt is logged to the returned file.
 func fakeHerdrQueens(t *testing.T) (logFile string) {
 	t.Helper()
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
 	logFile = filepath.Join(t.TempDir(), "prompts.log")
 	list := `{"result":{"type":"agent_list","agents":[
 {"agent":"omp","name":"proj-queen","agent_status":"idle","pane_id":"w1:p1","cwd":"/work/proj"},

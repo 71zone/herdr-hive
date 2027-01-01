@@ -109,6 +109,7 @@ var beeCommands = map[string]beeAccess{
 	"keeper":            queenOnly,
 	"migrate":           queenDry,
 	"release":           queenDry,
+	"reply":             queenOnly,
 	"reset":             queenOnly,
 	"revive":            queenOnly,
 	"rm":                queenOnly,
@@ -177,7 +178,7 @@ func beeCommandsAllowed() bool {
 }
 
 // valuelessFlags are the boolean flags of the commands with a readFlag.
-var valuelessFlags = []string{"adaptive", "check", "comb", "dormant", "dry-run", "force", "json", "peek", "queens", "yes"}
+var valuelessFlags = []string{"adaptive", "check", "collect", "comb", "dormant", "dry-run", "force", "json", "peek", "queens", "yes"}
 
 // boolFlagSet reports whether args surely turn on the boolean flag name. It
 // says no when the word may be the value of the flag before it
