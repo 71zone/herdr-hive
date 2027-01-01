@@ -582,10 +582,7 @@ func (k *tick) finishVerified(w *Bee, t *Cell) {
 func (k *tick) headMoved(w *Bee, t *Cell) (bool, error) {
 	checked := map[string]string{} // repo ("" = main) -> short HEAD
 	for _, id := range strings.Fields(t.Commit) {
-		rel, sha, ok := strings.Cut(id, ":")
-		if !ok {
-			rel, sha = "", id
-		}
+		rel, sha := splitCommitID(id)
 		checked[rel] = sha
 	}
 	addCombChildren(k.cfg, w)
@@ -871,6 +868,11 @@ func (k *tick) delivered(w *Bee, t *Cell) bool {
 // no usable reserve the cells are blocked.
 func (k *tick) swarm(bee, why string) {
 	to, err := k.reserveFor(bee)
+	from := k.st.Bees[bee]
+	var carry, lost []string
+	if err == nil {
+		carry, lost = k.carriedCommits(from)
+	}
 	for _, t := range k.st.Cells {
 		if t.Bee != bee || (t.Status != CellTodo && t.Status != CellRunning) {
 			continue
@@ -889,6 +891,17 @@ func (k *tick) swarm(bee, why string) {
 		t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
 		clearAskState(k.st, bee, t, k.now)
 		t.RemoteRefs, t.SubRemoteRefs, t.RemoteRefsCaptured = nil, nil, false
+		// The branch of a comb bee the cell ran on holds what it carried before.
+		if !t.Dispatched.IsZero() && from != nil && from.Comb != "" && len(lost) == 0 {
+			t.Carried = nil
+		}
+		for _, id := range carry {
+			if !slices.Contains(t.Carried, id) {
+				t.Carried = append(t.Carried, id)
+			}
+		}
+		// The reserve has not run it: nothing of the old dispatch holds there.
+		t.Dispatched, t.GraceSince, t.Base, t.SubBases, t.SharedWith = time.Time{}, time.Time{}, "", nil, nil
 		t.Note = "moved from " + bee + ": " + why
 	}
 	if err != nil {
@@ -896,6 +909,12 @@ func (k *tick) swarm(bee, why string) {
 		return
 	}
 	msg := fmt.Sprintf("%s is %s; its cells go to %s", bee, why, to)
+	if len(carry) > 0 && k.st.Bees[to].Comb == "" {
+		msg += fmt.Sprintf("; %s has no comb and does not get %s of branch %s", to, nCommits(len(carry)), from.Branch)
+	}
+	if len(lost) > 0 {
+		msg += "; cannot read the commits of branch " + from.Branch + " (" + strings.Join(lost, "; ") + ")"
+	}
 	e := Event{Time: k.now, Type: "swarm", From: bee, To: to, Msg: msg}
 	k.evs = append(k.evs, e)
 	k.tellQueen("exhausted", "[hive] swarm: "+msg)

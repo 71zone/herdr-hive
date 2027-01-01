@@ -77,7 +77,7 @@ func TestDispatchImportsCrossBeeAfterCommits(t *testing.T) {
 	if len(h.prompts) != 1 {
 		t.Fatalf("prompts = %d, want 1", len(h.prompts))
 	}
-	if show := cellDetails(two, b); !strings.Contains(show, "imported:   1 from --after cells of other bees: #1 .:") {
+	if show := cellDetails(two, b); !strings.Contains(show, "imported:   1 commit of other bees: #1 .:") {
 		t.Fatalf("cell show lacks the imported line:\n%s", show)
 	}
 

@@ -77,11 +77,11 @@ A comb bee's branch does not hold the commits of another bee's comb. So before t
 
 - A commit the comb already holds is skipped: `HEAD` reaches it, a commit of the branch has the same patch id, a commit carries the line `cherry picked from commit <sha>` (a pick by hand with `git cherry-pick -x`), or merging it (or a later dependency built on it) would change nothing, as after a squash.
 - A commit the comb lacks is fetched from the comb of the bee that made it, else from the project repo, then applied with `git cherry-pick`. A child repo the bee does not work in is skipped.
-- Each pick writes an `imported` event; `hive cell show ID` prints `imported: N from --after cells of other bees: #1 .:abc1234 as 9f8e7d6, ...`.
+- Each pick writes an `imported` event; `hive cell show ID` prints `imported: N commits of other bees: #1 .:abc1234 as 9f8e7d6, ...` (a commit a [swarm](swarm.md) carried over names its bee instead of a cell: `dev .:abc1234 as 9f8e7d6`).
 - `base` is read after the picks, so the imported commits are never counted as the cell's commit.
 - On a dirty tree in that repo or a conflict, the keeper runs `git cherry-pick --abort`, does not send the cell and blocks it with a note that names the dependency, the repo and the files (`cannot import #1 (.:abc1234, bee a) into the comb of b: cherry-pick conflicts in src/app.go; ...`). Commits picked before stay. Fix the comb (commit or stash the changes; or `git cherry-pick -x <sha>`, resolve and commit; or rebase the comb onto the other bee's branch), then `hive cell resume ID`: the next dispatch picks only what is still missing.
 
-Cells of the same bee and bees without a comb (they work in the project repo, where nothing is picked) get nothing. The import runs only when the cell is dispatched, so it still waits while another cell runs in the same tree ([shared tree](#shared-tree)).
+Cells of the same bee and bees without a comb (they work in the project repo, where nothing is picked) get nothing. The import runs only when the cell is dispatched, so it still waits while another cell runs in the same tree ([shared tree](#shared-tree)). A cell that a [swarm](swarm.md) moved also brings the commits of the failed bee's branch this way, before those of `after` cells.
 
 # Verification
 

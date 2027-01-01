@@ -34,11 +34,13 @@ Add patterns per harness with the `quota:` map in [hive.yaml](../reference/hive-
 # The swarm
 
 For every `todo` or `running` cell of the exhausted bee the keeper:
-1. starts the reserve through `SpawnFrom`, with the failed bee's branch as comb base, so the reserve continues from its commits;
-2. sets the cell back to `todo`, resets nudges, sets `from` and a note;
+1. starts the reserve through `SpawnFrom`, with the failed bee's branch as comb base, so a new reserve comb continues from its commits;
+2. sets the cell back to `todo`, resets nudges and the state of the old dispatch (`base`, dispatch time, shared-tree marks), sets `from` and a note;
 3. emits a `swarm` event: the queen gets a prompt and the desktop gets a notice.
 
 With no reserve, a reserve that is also exhausted, or a start error, the cells become `blocked` with the reason. [^engine]
+
+A reserve that already runs, or reuses a kept comb, does not start from that branch. So the swarm also records the commits of the failed bee's comb branch that its main branch lacks (`carried` in the [state](../components/state.md)), and the keeper cherry-picks the missing ones into the reserve's comb when it dispatches the cell, like [commits of `--after` cells](cell.md#commits-of---after-cells-of-other-bees): a dirty tree or a conflict blocks the cell with a note. A reserve without a comb works in the project repo, where nothing is picked: the swarm message says how many commits stay on the failed bee's branch. Uncommitted work stays in the failed bee's comb.
 
 # Limits
 

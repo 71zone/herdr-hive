@@ -22,21 +22,61 @@ func (c cellCommit) String() string {
 func recordedCommits(commit string) []cellCommit {
 	var out []cellCommit
 	for _, id := range strings.Fields(commit) {
-		rel, sha, ok := strings.Cut(id, ":")
-		if !ok {
-			rel, sha = "", id
-		}
+		rel, sha := splitCommitID(id)
 		out = append(out, cellCommit{rel, sha})
 	}
 	return out
 }
 
-// depCommit is one commit an --after dependency of another bee produced, in
-// one repo: rel "" is the bee's own repo, else a child or external repo.
+// depCommit is one commit of another bee, in one repo: rel "" is the bee's own
+// repo, else a child or external repo.
 type depCommit struct {
-	Dep *Cell
+	Dep *Cell // the --after cell that made it; nil for a commit carried by a swarm
+	Bee string
 	Rel string
 	SHA string
+}
+
+// splitCommitID splits a commit id, "sha" or "repo:sha".
+func splitCommitID(id string) (rel, sha string) {
+	if rel, sha, ok := strings.Cut(id, ":"); ok {
+		return rel, sha
+	}
+	return "", id
+}
+
+// carriedCommits lists the commits on the comb branch of w that its main
+// branch lacks, oldest first per repo, as ids like Cell.Commit. lost says for
+// which repos they could not be read.
+func (k *tick) carriedCommits(w *Bee) (ids, lost []string) {
+	if w == nil || w.Comb == "" {
+		return nil, nil
+	}
+	for _, p := range combParts(k.h, k.cfg, w.Comb, w.Branch) {
+		if p.Err != "" && len(p.Unmerged) == 0 {
+			lost = append(lost, repoName(p.Name)+": "+p.Err)
+			continue
+		}
+		for _, l := range p.Unmerged { // "<sha> <subject>" (unportedCommits)
+			sha, _, _ := strings.Cut(l, " ")
+			if p.Name != "" {
+				sha = p.Name + ":" + sha
+			}
+			ids = append(ids, sha)
+		}
+	}
+	return ids, lost
+}
+
+// incomingCommits lists what dispatch brings into the comb for t: the commits
+// a swarm carried over, then those of its --after cells of other bees.
+func incomingCommits(st *State, t *Cell) []depCommit {
+	var out []depCommit
+	for _, id := range t.Carried {
+		rel, sha := splitCommitID(id)
+		out = append(out, depCommit{Bee: t.From, Rel: rel, SHA: sha})
+	}
+	return append(out, crossBeeDeps(st, t)...)
 }
 
 // crossBeeDeps lists the commits of every cell t waits on with --after,
@@ -70,7 +110,7 @@ func crossBeeDeps(st *State, t *Cell) []depCommit {
 	var out []depCommit
 	for _, d := range cells {
 		for _, c := range recordedCommits(d.Commit) {
-			out = append(out, depCommit{Dep: d, Rel: c.Rel, SHA: c.SHA})
+			out = append(out, depCommit{Dep: d, Bee: d.Bee, Rel: c.Rel, SHA: c.SHA})
 		}
 	}
 	return out
@@ -84,8 +124,8 @@ func repoName(rel string) string {
 	return rel
 }
 
-// importDeps brings into w's comb every commit of a cross-bee --after
-// dependency of t that the comb branch does not hold yet (by ancestry, patch
+// importDeps brings into w's comb every incoming commit of t (see
+// incomingCommits) that the comb branch does not hold yet (by ancestry, patch
 // id, a `cherry picked from commit` line, or content), oldest first, with git
 // cherry-pick. A commit the comb lacks is fetched from the comb of the bee
 // that made it, else from the project repo. A bee without a comb works in
@@ -96,7 +136,7 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 	if w.Comb == "" {
 		return ""
 	}
-	deps := crossBeeDeps(k.st, t)
+	deps := incomingCommits(k.st, t)
 	if len(deps) == 0 {
 		return ""
 	}
@@ -115,9 +155,18 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 		if d.Rel != "" {
 			dir = w.SubDir(d.Rel)
 		}
+		// ref names the source: the --after cell, else the bee it was swarmed from.
+		ref, sha := d.Bee, d.SHA
+		what := ""
+		if d.Dep != nil {
+			ref = "#" + strconv.Itoa(d.Dep.ID)
+			what = fmt.Sprintf("%s (%s:%s, bee %s)", ref, repoName(d.Rel), sha, d.Bee)
+		} else {
+			sha = shortSHA(sha)
+			what = fmt.Sprintf("%s:%s of bee %s", repoName(d.Rel), sha, d.Bee)
+		}
 		fail := func(why string) string {
-			return fmt.Sprintf("cannot import #%d (%s:%s, bee %s) into the comb of %s: %s; then `hive cell resume %d`",
-				d.Dep.ID, repoName(d.Rel), d.SHA, d.Dep.Bee, w.Bee, why, t.ID)
+			return fmt.Sprintf("cannot import %s into the comb of %s: %s; then `hive cell resume %d`", what, w.Bee, why, t.ID)
 		}
 		full, err := k.depObject(dir, d)
 		if err != nil {
@@ -153,11 +202,11 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 			if files := nonEmptyLines(conflicts); len(files) > 0 {
 				why = "cherry-pick conflicts in " + strings.Join(files, ", ")
 			}
-			return fail(why + "; fix it in " + dir + " (`git cherry-pick -x " + d.SHA + "`, resolve, commit, or rebase the comb onto " + d.Dep.Bee + "'s branch)")
+			return fail(why + "; fix it in " + dir + " (`git cherry-pick -x " + sha + "`, resolve, commit, or rebase the comb onto " + d.Bee + "'s branch)")
 		}
 		picked = true
 		to, _ := k.h.Git(dir, "rev-parse", "--short", "HEAD")
-		entry := fmt.Sprintf("#%d %s:%s as %s", d.Dep.ID, repoName(d.Rel), d.SHA, to)
+		entry := fmt.Sprintf("%s %s:%s as %s", ref, repoName(d.Rel), sha, to)
 		t.Imported = append(t.Imported, entry)
 		k.emit(t, "imported", entry+" into the comb of "+w.Bee)
 	}
@@ -194,7 +243,7 @@ func (k *tick) depObject(dir string, d depCommit) (string, error) {
 		return full, nil
 	}
 	var srcs []string
-	if src := k.st.Bees[d.Dep.Bee]; src != nil {
+	if src := k.st.Bees[d.Bee]; src != nil {
 		if d.Rel == "" {
 			srcs = append(srcs, src.CWD)
 		} else {
@@ -235,5 +284,5 @@ func importedText(t *Cell) string {
 	if len(t.Imported) == 0 {
 		return ""
 	}
-	return strconv.Itoa(len(t.Imported)) + " from --after cells of other bees: " + strings.Join(t.Imported, ", ")
+	return nCommits(len(t.Imported)) + " of other bees: " + strings.Join(t.Imported, ", ")
 }

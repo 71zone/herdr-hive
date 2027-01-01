@@ -197,7 +197,8 @@ type Cell struct {
 	Parallel           bool                         `json:"parallel,omitempty"`      // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off
 	RequireFresh       bool                         `json:"require_fresh,omitempty"` // hive cell add --require-fresh: block instead of starting on a comb behind main that cannot sync
 	SharedWith         []int                        `json:"shared_with,omitempty"`   // cells that ran in the same tree at the same time; commit-count and scope checks off
-	Imported           []string                     `json:"imported,omitempty"`      // commits of --after cells of other bees cherry-picked into the comb at dispatch
+	Imported           []string                     `json:"imported,omitempty"`      // commits of other bees cherry-picked into the comb at dispatch
+	Carried            []string                     `json:"carried,omitempty"`       // commits a swarm moved with the cell, "sha" or "repo:sha", imported at dispatch
 	PreDirty           map[string][]string          `json:"pre_dirty,omitempty"`     // bee without a comb: per repo, paths with changes before the cell started
 	Note               string                       `json:"note,omitempty"`          // why blocked, or last nudge
 	Hold               string                       `json:"hold,omitempty"`          // running cell the keeper leaves open: paused, stopped or stopped_idle
