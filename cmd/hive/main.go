@@ -972,13 +972,19 @@ func cmdRead(args []string) error {
 // searches for the last answer.
 const lastMessageLines = 200
 
+// bee is the record of a bee of this hive.yaml, for tell, stop and read. The
+// state of another hive with the same project name is refused: they would
+// reach its panes.
 func (c *common) bee(bee string) (*Bee, error) {
-	cfg, _, err := c.load()
+	cfg, path, err := c.load()
 	if err != nil {
 		return nil, err
 	}
 	st, err := View(cfg.Project)
 	if err != nil {
+		return nil, err
+	}
+	if err := ownState(st, path); err != nil {
 		return nil, err
 	}
 	return beeOf(st, bee)
@@ -1939,6 +1945,12 @@ func cmdRun(args []string) (retErr error) {
 			logKeeperLine(logPath, msg)
 		}
 	}()
+	// A keeper of another hive with this name must not claim or notify it.
+	if st, err := View(cfg.Project); err == nil {
+		if err := ownState(st, path); err != nil {
+			return err
+		}
+	}
 	// Catch signals before the claim: whoever sees this keeper can stop it.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

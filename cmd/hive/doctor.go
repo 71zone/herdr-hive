@@ -213,6 +213,10 @@ func doctorConfig(env doctorEnv, add addFinding) (*Config, *State) {
 		add(sevError, "state", fmt.Sprintf("cannot read the state: %v", err), "")
 		return cfg, nil
 	}
+	if err := ownState(st, env.configPath); err != nil {
+		add(sevError, "state", err.Error(), "") // a --fix would change the other hive
+		return cfg, nil
+	}
 	return cfg, st
 }
 

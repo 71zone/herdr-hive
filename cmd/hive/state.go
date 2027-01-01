@@ -380,8 +380,43 @@ func lockProject(project string) (unlock func(), err error) {
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); _ = f.Close() }, nil
 }
 
+// otherHive refuses s to the hive.yaml at path, for repo, when s is the state
+// of another hive with the same project name: state is kept by that name
+// alone. A copy that names the same repo (a worktree) is the same hive, and so
+// is a moved hive.yaml (the recorded one is gone).
+func otherHive(s *State, path, repo string) error {
+	if s.ConfigPath == "" || samePath(s.ConfigPath, path) {
+		return nil
+	}
+	owner, err := readRawConfig(s.ConfigPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	repo = expandHome(repo)
+	if owner.Project != s.Project || samePath(expandHome(owner.Repo), repo) {
+		return nil
+	}
+	return fmt.Errorf("project name %q is taken by the hive of %s, and hive keeps state by project name: give the hive of %s another name (project: in its hive.yaml, or hive adopt --name NAME when it has none); if the other hive is gone, delete its hive.yaml", s.Project, s.ConfigPath, repo)
+}
+
+// ownState is otherHive for the hive.yaml file at path.
+func ownState(s *State, path string) error {
+	if s.ConfigPath == "" || samePath(s.ConfigPath, path) {
+		return nil
+	}
+	c, err := readRawConfig(path)
+	if err != nil {
+		return err
+	}
+	return otherHive(s, path, c.Repo)
+}
+
 // Mutate loads the state under the lock, runs fn, and saves. A missing state
-// is created when create is true. fn's error aborts the save.
+// is created when create is true. fn's error aborts the save. The configPath
+// of another hive with the same project name is refused before fn runs.
 func Mutate(project, configPath string, create bool, fn func(*State) error) error {
 	unlock, err := lockProject(project)
 	if err != nil {
@@ -399,6 +434,9 @@ func Mutate(project, configPath string, create bool, fn func(*State) error) erro
 		return err
 	}
 	if configPath != "" {
+		if err := ownState(s, configPath); err != nil {
+			return err
+		}
 		s.ConfigPath = configPath
 	}
 	if err := fn(s); err != nil {

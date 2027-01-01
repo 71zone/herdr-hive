@@ -172,6 +172,9 @@ func (x cio) beeRename(args []string) error {
 	var w *Bee
 	alive := false
 	if st != nil {
+		if err := ownState(st, path); err != nil {
+			return err
+		}
 		if st.Bees[name] != nil {
 			return fmt.Errorf("a bee %q is still in the state although hive.yaml does not list it; close it first (hive rm %s) or give another name", name, name)
 		}

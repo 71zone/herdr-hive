@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,14 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 			return "", fmt.Errorf("--name %q is not a valid project name: %s; for example --name %s", name, nameRule, defaultProjectName(name))
 		}
 		raw := &Config{Version: 1, Project: name, Repo: repo, Workspace: info.WorkspaceID, Queen: BeeSpec{Harness: kind}}
+		// Refuse a taken name before a hive.yaml with it is written.
+		if st, err := loadState(name); err == nil {
+			if err := otherHive(st, path, repo); err != nil {
+				return "", err
+			}
+		} else if !errors.Is(err, errNotUp) {
+			return "", err
+		}
 		if kids, _ := (&Config{Repo: repo, Repos: []string{"auto"}}).SubRepos(); len(kids) > 0 {
 			raw.Repos = []string{"auto"} // a meta-workspace: its child repos are gitignored
 		}
@@ -67,6 +76,12 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 	cfg, err := LoadConfig(path)
 	if err != nil {
 		return "", err
+	}
+	if o.Name != "" && o.Name != cfg.Project {
+		return "", fmt.Errorf("%s says project %s, not --name %s: change project: there, or drop --name", path, cfg.Project, o.Name)
+	}
+	if o.Repo != "" && !samePath(cfg.Repo, repo) {
+		return "", fmt.Errorf("%s says repo %s, not --repo %s: change repo: there, or drop --repo", path, cfg.Repo, repo)
 	}
 	if cfg.Queen.Harness != kind {
 		return "", fmt.Errorf("%s says the queen runs %s, but this session runs %s", path, cfg.Queen.Harness, kind)

@@ -166,8 +166,8 @@ func (x cio) driftNote(path, name string) {
 
 // withState runs fn under the project lock with the state, or with nil when
 // the project is not up, and saves the state fn changed.
-func withState(project string, fn func(st *State) error) error {
-	err := Mutate(project, "", false, fn)
+func withState(project, configPath string, fn func(st *State) error) error {
+	err := Mutate(project, configPath, false, fn)
 	if !errors.Is(err, errNotUp) {
 		return err
 	}
@@ -233,7 +233,7 @@ func (x cio) beeRm(args []string) error {
 		}
 		return nil
 	}
-	return withState(cfg.Project, func(st *State) error {
+	return withState(cfg.Project, path, func(st *State) error {
 		var w *Bee
 		var open []string
 		if st != nil {

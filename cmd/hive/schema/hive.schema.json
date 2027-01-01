@@ -13,7 +13,7 @@
     },
     "project": {
       "$ref": "#/$defs/name",
-      "description": "Short project id. Used for the state directory and agent names (<project>-<bee>)."
+      "description": "Short project id. Used for the state directory and agent names (<project>-<bee>), so each hive on this machine needs its own."
     },
     "repo": {
       "type": "string",

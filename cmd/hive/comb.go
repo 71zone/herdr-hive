@@ -769,7 +769,7 @@ func cmdComb(args []string) error {
 	if (args[0] == "sync") != (len(pos) == 1) || len(pos) > 1 {
 		return errors.New(combUsage)
 	}
-	cfg, _, err := c.load()
+	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
@@ -791,6 +791,9 @@ func cmdComb(args []string) error {
 		st, err = newState(cfg.Project), nil
 	}
 	if err != nil {
+		return err
+	}
+	if err := ownState(st, path); err != nil {
 		return err
 	}
 	switch args[0] {
