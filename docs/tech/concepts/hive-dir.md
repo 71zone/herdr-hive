@@ -25,6 +25,7 @@ sources:
 | `.hive/reports/` | Reports of `--no-commit` cells. Without `--report FILE` a no-commit cell writes to `.hive/reports/cell-<id>.md`; `hive cell show ID` prints the path. |
 | `.hive/signals/` | Notes from a bee to the queen. `hive signal send "text"` writes `.hive/signals/<UTC yyyymmddThhmmssZ>-<bee>.md`. |
 | `.hive/out/` | Other files and artifacts. |
+| `.hive/commits/<bee>` | Commits a bee without a comb made, appended by the git hooks of its tab ([a checkout the bee shares](cell.md#a-checkout-the-bee-shares)). |
 
 # Who creates it
 

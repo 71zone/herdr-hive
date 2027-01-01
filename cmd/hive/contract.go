@@ -94,13 +94,15 @@ func splitLines(out string) []string {
 	return lines
 }
 
-func changedFiles(h Host, dir, base string) ([]string, error) {
+// changedFiles lists the files base..head changed, or head alone when base
+// is "".
+func changedFiles(h Host, dir, base, head string) ([]string, error) {
 	var out string
 	var err error
 	if base == "" {
-		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")
+		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "-r", head)
 	} else {
-		out, err = h.Git(dir, "diff", "--name-only", base+"..HEAD")
+		out, err = h.Git(dir, "diff", "--name-only", base+".."+head)
 	}
 	if err != nil {
 		return nil, err
@@ -108,13 +110,13 @@ func changedFiles(h Host, dir, base string) ([]string, error) {
 	return splitLines(out), nil
 }
 
-func addedFiles(h Host, dir, base string) ([]string, error) {
+func addedFiles(h Host, dir, base, head string) ([]string, error) {
 	var out string
 	var err error
 	if base == "" {
-		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "--diff-filter=A", "-r", "HEAD")
+		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "--diff-filter=A", "-r", head)
 	} else {
-		out, err = h.Git(dir, "diff", "--name-only", "--diff-filter=A", base+"..HEAD")
+		out, err = h.Git(dir, "diff", "--name-only", "--diff-filter=A", base+".."+head)
 	}
 	if err != nil {
 		return nil, err
@@ -122,13 +124,13 @@ func addedFiles(h Host, dir, base string) ([]string, error) {
 	return splitLines(out), nil
 }
 
-func nonDeletedFiles(h Host, dir, base string) ([]string, error) {
+func nonDeletedFiles(h Host, dir, base, head string) ([]string, error) {
 	var out string
 	var err error
 	if base == "" {
-		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "--diff-filter=d", "-r", "HEAD")
+		out, err = h.Git(dir, "diff-tree", "--no-commit-id", "--name-only", "--diff-filter=d", "-r", head)
 	} else {
-		out, err = h.Git(dir, "diff", "--name-only", "--diff-filter=d", base+"..HEAD")
+		out, err = h.Git(dir, "diff", "--name-only", "--diff-filter=d", base+".."+head)
 	}
 	if err != nil {
 		return nil, err
@@ -136,62 +138,81 @@ func nonDeletedFiles(h Host, dir, base string) ([]string, error) {
 	return splitLines(out), nil
 }
 
-// checkContractGuards runs the contract guards on every repo the cell touched.
-// For a cell whose tree another cell shared (shared), the scope guard is off
-// and the findings carry no fix: an amend could rewrite the other cell's
-// commit, so they go to the queen instead of the bee.
-func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []touchedRepo, shared bool) (string, error) {
-	var problems []string
+// checkContractGuards runs the contract guards on every repo the cell
+// touched. toBee holds the findings the bee is asked to fix. The findings of
+// a cell whose tree another cell shared (shared), or of a buried commit, carry
+// no fix and go to the queen (toQueen): an amend could rewrite commits of
+// others. In a shared tree the scope guard is off as well.
+func checkContractGuards(h Host, cfg *Config, w *Bee, t *Cell, touched []touchedRepo, shared bool) (toBee, toQueen string, err error) {
+	var bee, queen []string
 	for _, tr := range touched {
-		rel, dir, base := tr.Rel, w.CWD, tr.Base
+		rel, dir, base, head := tr.Rel, w.CWD, tr.Base, tr.Head
 		if rel != "" {
 			dir = w.SubDir(rel)
 		}
+		fix := !shared && !tr.Buried
+		var found []string
+		add := func(p string, err error) error {
+			if p != "" {
+				found = append(found, p)
+			}
+			return err
+		}
 		if !shared {
-			if p, err := checkScope(h, cfg, t, rel, dir, base); err != nil {
-				return "", err
-			} else if p != "" {
-				problems = append(problems, p)
+			hint := ""
+			switch {
+			case !fix:
+			case w.Comb == "":
+				hint = "Take those files out of your commit and leave their content in the working tree (`git reset HEAD^ -- FILE && git commit --amend`), so the cell still ends as one commit."
+			default:
+				hint = "Revert or remove those changes and amend your commit (`git commit --amend`) so the cell still ends as one commit."
+			}
+			if err := add(checkScope(h, cfg, t, rel, dir, base, head, hint)); err != nil {
+				return "", "", err
 			}
 		}
-		if p, err := checkCommitFormat(h, cfg, rel, dir, !shared); err != nil {
-			return "", err
-		} else if p != "" {
-			problems = append(problems, p)
+		if err := add(checkCommitFormat(h, cfg, rel, dir, head, fix)); err != nil {
+			return "", "", err
 		}
-		if p, err := checkDiffSize(h, cfg, rel, dir, base, !shared); err != nil {
-			return "", err
-		} else if p != "" {
-			problems = append(problems, p)
+		if err := add(checkDiffSize(h, cfg, rel, dir, base, head, fix)); err != nil {
+			return "", "", err
 		}
-		if p, err := checkDiffSecrets(h, cfg, rel, dir, base, !shared); err != nil {
-			return "", err
-		} else if p != "" {
-			problems = append(problems, p)
+		if err := add(checkDiffSecrets(h, cfg, rel, dir, base, head, fix)); err != nil {
+			return "", "", err
+		}
+		if fix {
+			bee = append(bee, found...)
+		} else {
+			queen = append(queen, found...)
 		}
 	}
-	return strings.Join(problems, " "), nil
+	return strings.Join(bee, " "), strings.Join(queen, " "), nil
 }
 
-func checkScope(h Host, cfg *Config, t *Cell, rel, dir, base string) (string, error) {
-	var allow []string
-	if len(t.Allow) > 0 {
-		allow = t.Allow
-	} else if cfg != nil {
-		allow = cfg.Guards.Allow
-	}
+// denyGlobs lists the files cell t may not commit.
+func denyGlobs(cfg *Config, t *Cell) []string {
 	var deny []string
 	if cfg != nil {
 		deny = append(deny, cfg.GuardDeny()...)
 	} else {
 		deny = append(deny, defaultGuardDeny...)
 	}
-	deny = append(deny, t.Deny...)
+	return append(deny, t.Deny...)
+}
+
+func checkScope(h Host, cfg *Config, t *Cell, rel, dir, base, head, hint string) (string, error) {
+	var allow []string
+	if len(t.Allow) > 0 {
+		allow = t.Allow
+	} else if cfg != nil {
+		allow = cfg.Guards.Allow
+	}
+	deny := denyGlobs(cfg, t)
 
 	if len(allow) == 0 && len(deny) == 0 {
 		return "", nil
 	}
-	files, err := changedFiles(h, dir, base)
+	files, err := changedFiles(h, dir, base, head)
 	if err != nil {
 		return "", err
 	}
@@ -213,12 +234,14 @@ func checkScope(h Host, cfg *Config, t *Cell, rel, dir, base string) (string, er
 	if rel != "" {
 		msgs = append(msgs, fmt.Sprintf("File paths and globs are relative to the workspace root, so a file of child repo %s starts with %s/.", rel, rel))
 	}
-	msgs = append(msgs, "Revert or remove those changes and amend your commit (`git commit --amend`) so the cell still ends as one commit.")
+	if hint != "" {
+		msgs = append(msgs, hint)
+	}
 	return strings.Join(msgs, " "), nil
 }
 
-// checkCommitFormat checks the subject of HEAD; fix adds how to amend it.
-func checkCommitFormat(h Host, cfg *Config, rel, dir string, fix bool) (string, error) {
+// checkCommitFormat checks the subject of head; fix adds how to amend it.
+func checkCommitFormat(h Host, cfg *Config, rel, dir, head string, fix bool) (string, error) {
 	pat := cfg.CommitFormatPattern()
 	if pat == "" {
 		return "", nil
@@ -227,7 +250,7 @@ func checkCommitFormat(h Host, cfg *Config, rel, dir string, fix bool) (string, 
 	if err != nil {
 		return "", fmt.Errorf("commit_format: %w", err)
 	}
-	subject, err := h.Git(dir, "log", "-1", "--format=%s", "HEAD")
+	subject, err := h.Git(dir, "log", "-1", "--format=%s", head)
 	if err != nil {
 		return "", err
 	}
@@ -249,19 +272,19 @@ func checkCommitFormat(h Host, cfg *Config, rel, dir string, fix bool) (string, 
 	return "", nil
 }
 
-func checkDiffSize(h Host, cfg *Config, rel, dir, base string, fix bool) (string, error) {
+func checkDiffSize(h Host, cfg *Config, rel, dir, base, head string, fix bool) (string, error) {
 	maxBytes := cfg.MaxFileBytes()
 	if maxBytes <= 0 {
 		return "", nil
 	}
-	added, err := addedFiles(h, dir, base)
+	added, err := addedFiles(h, dir, base, head)
 	if err != nil {
 		return "", err
 	}
 	if len(added) == 0 {
 		return "", nil
 	}
-	treeOut, err := h.Git(dir, "ls-tree", "-r", "-l", "HEAD")
+	treeOut, err := h.Git(dir, "ls-tree", "-r", "-l", head)
 	if err != nil {
 		return "", err
 	}
@@ -308,7 +331,7 @@ func parseTreeSizes(out string) map[string]int64 {
 	return sizes
 }
 
-func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string, fix bool) (string, error) {
+func checkDiffSecrets(h Host, cfg *Config, rel, dir, base, head string, fix bool) (string, error) {
 	if !cfg.SecretsEnabled() {
 		return "", nil
 	}
@@ -327,7 +350,7 @@ func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string, fix bool) (str
 		findings = append(findings, fmt.Sprintf("secret guard: file %q matched rule %q.", displayPath(rel, file), rule))
 	}
 
-	files, err := nonDeletedFiles(h, dir, base)
+	files, err := nonDeletedFiles(h, dir, base, head)
 	if err != nil {
 		return "", err
 	}
@@ -343,9 +366,9 @@ func checkDiffSecrets(h Host, cfg *Config, rel, dir, base string, fix bool) (str
 
 	var diffOut string
 	if base == "" {
-		diffOut, err = h.Git(dir, "show", "--format=", "-U0", "--no-color", "HEAD")
+		diffOut, err = h.Git(dir, "show", "--format=", "-U0", "--no-color", head)
 	} else {
-		diffOut, err = h.Git(dir, "diff", "-U0", "--no-color", base+"..HEAD")
+		diffOut, err = h.Git(dir, "diff", "-U0", "--no-color", base+".."+head)
 	}
 	if err != nil {
 		return "", err

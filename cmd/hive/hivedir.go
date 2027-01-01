@@ -126,16 +126,25 @@ func appendIgnoreLine(path, line string) (bool, error) {
 // committed its .gitignore line yet (and has no exclude for it) lists as
 // untracked.
 func treeDirty(porcelain string) bool {
-	for _, l := range strings.Split(porcelain, "\n") {
-		if strings.TrimSpace(l) == "" {
-			continue
+	return len(dirtyPaths(porcelain)) > 0
+}
+
+// dirtyPaths lists the changed paths of `git status --porcelain` output, the
+// hive dir left out; a rename counts as its new path.
+func dirtyPaths(porcelain string) []string {
+	var paths []string
+	for _, l := range splitLines(porcelain) {
+		// l is trimmed, so the status is its first field, one or two letters.
+		_, p, _ := strings.Cut(l, " ")
+		if _, to, renamed := strings.Cut(p, " -> "); renamed {
+			p = to
 		}
-		p := strings.Trim(strings.TrimSpace(l[min(3, len(l)):]), `"`)
+		p = strings.Trim(strings.TrimSpace(p), `"`)
 		if p != hiveDirName && !strings.HasPrefix(p, hiveDirName+"/") {
-			return true
+			paths = append(paths, p)
 		}
 	}
-	return false
+	return paths
 }
 
 // linkHiveDir makes <comb>/.hive a symlink to the hive dir of repo, so a bee

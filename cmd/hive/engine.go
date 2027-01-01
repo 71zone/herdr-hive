@@ -293,6 +293,7 @@ func (k *tick) dispatch(t *Cell) {
 	if t.NoCommit {
 		before = reportStamp(reportPath(w, t))
 	}
+	preDirty := dirtSnapshot(k.h, w) // before the bee can change anything
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w, hiveDir)); err != nil {
 		return // retry next tick
 	}
@@ -309,7 +310,7 @@ func (k *tick) dispatch(t *Cell) {
 		t.SubBases[r] = sb
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
-	t.Hold, t.ReportBefore = "", before
+	t.Hold, t.ReportBefore, t.PreDirty = "", before, preDirty
 	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
@@ -398,24 +399,26 @@ func (k *tick) check(t *Cell) {
 		k.finishCell(w, t, "") // idle after its turn, report written; nothing to count
 		return
 	}
-	problem, sha, touched, err := k.verifyCell(w, t)
+	problem, sha, touched, warning, err := k.verifyCell(w, t)
 	if err != nil {
 		k.block(t, err.Error())
 		return
 	}
 	if problem != "" {
-		k.nudgeOrBlock(w, t, problem)
+		k.nudgeOrBlock(w, t, problem+fixCaveat(w, t))
 		return
 	}
-	shared := t.checksOff()
-	if guardProblem, err := checkContractGuards(k.h, k.cfg, w, t, touched, shared); err != nil {
+	guardProblem, forQueen, err := checkContractGuards(k.h, k.cfg, w, t, touched, t.checksOff())
+	if err != nil {
 		k.block(t, err.Error())
 		return
-	} else if guardProblem != "" && shared {
-		k.sharedGuardWarning(t, guardProblem)
-	} else if guardProblem != "" {
-		k.nudgeOrBlock(w, t, guardProblem)
+	}
+	if guardProblem != "" {
+		k.nudgeOrBlock(w, t, guardProblem+fixCaveat(w, t))
 		return
+	}
+	if warning = strings.TrimSpace(warning + " " + forQueen); warning != "" {
+		k.guardWarning(t, warning)
 	}
 	if cmd := resolveVerifyCmd(k.cfg, w.Bee, t); cmd != "" {
 		t.Commit = sha
@@ -450,6 +453,15 @@ func reportStamp(path string) time.Time {
 		return time.Time{}
 	}
 	return fi.ModTime().UTC()
+}
+
+// fixCaveat ends a fix asked of a bee that shares its checkout; a cell whose
+// checks are off already gets no fix that rewrites history.
+func fixCaveat(w *Bee, t *Cell) string {
+	if w.Comb != "" || t.checksOff() {
+		return ""
+	}
+	return sharedCheckoutCaveat
 }
 
 func verifyJobKey(t *Cell) string {
@@ -503,7 +515,7 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	if t.checksOff() {
 		problem += "\nFix that in a new commit. Do not amend, squash or revert: another cell may work in this tree at the same time, and its commits may be mixed with yours."
 	} else {
-		problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit."
+		problem += "\nFix that and amend your commit (`git commit --amend`) so the cell still ends as one commit." + fixCaveat(w, t)
 	}
 	t.Commit = ""
 	if t.Nudges >= maxNudges { // this failure blocks the cell: tell the queen the way out
@@ -780,17 +792,21 @@ func (k *tick) reserveFor(bee string) (string, error) {
 	return to, nil
 }
 
-// touchedRepo is a repo the cell touched and the base its one commit is
-// diffed against for the contract guards.
+// touchedRepo is a repo the cell touched: the cell's commit (Head) and the
+// base it is diffed against for the contract guards. Buried marks a commit
+// that cannot be amended without rewriting commits of others.
 type touchedRepo struct {
-	Rel, Base string
+	Rel, Base, Head string
+	Buried          bool
 }
 
 // verifyCell checks the bee's repo and every child repo it works in. A repo
 // the cell touched (a commit or uncommitted changes) must hold exactly one
-// commit and a clean tree; at least one repo must be touched. It returns the
-// problem text ("" when fine) and the commit ids.
-func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touchedRepo, err error) {
+// commit and a clean tree; at least one repo must be touched. For a bee
+// without a comb only its own commits and changes count (owncommits.go). It
+// returns the problem text ("" when fine), the commit ids, and a warning for
+// the queen.
+func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touchedRepo, warning string, err error) {
 	addCombChildren(k.cfg, w)
 	subs := append([]string(nil), w.Subs...)
 	if k.cfg != nil && w.Comb == "" {
@@ -811,16 +827,16 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 	}
 	var problems, ids []string
 	var root repoCount
-	shared := t.checksOff()
+	shared, mine := t.checksOff(), beeCommits(w)
 	for _, rel := range append([]string{""}, subs...) {
 		dir, base := w.CWD, t.Base
 		if rel != "" {
 			base = t.SubBases[rel] // "" if child repo was added/created after dispatch
 			dir = w.SubDir(rel)
 		}
-		rc, err := verify(k.h, dir, base)
+		rc, err := verify(k.h, dir, base, mine, k.dirtCheck(w, t, rel))
 		if err != nil {
-			return "", "", nil, err
+			return "", "", nil, "", err
 		}
 		if rel == "" {
 			root = rc
@@ -835,31 +851,61 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 				head = rel + ":" + head
 			}
 			ids = append(ids, head)
-			touched = append(touched, touchedRepo{Rel: rel, Base: base})
+			touched = append(touched, touchedRepo{Rel: rel, Base: base, Head: "HEAD"})
 		case shared:
 		case rc.commits == 0 && !rc.dirty:
 		case rc.commits == 1 && !rc.dirty:
-			diffBase := base
+			tr := touchedRepo{Rel: rel, Base: base, Head: "HEAD"}
 			if rc.fromMain > 0 { // HEAD is the cell's commit, on top of the commits from main
-				diffBase = rc.head + "^"
+				tr.Base = rc.head + "^"
+			}
+			if rc.others > 0 {
+				if base != "" {
+					tr.Base = rc.mine[0] + "^"
+				}
+				if !rc.onTop {
+					tr.Head, tr.Buried = rc.mine[0], true
+				}
 			}
 			head := rc.head
 			if rel != "" {
 				head = rel + ":" + head
 			}
 			ids = append(ids, head)
-			touched = append(touched, touchedRepo{Rel: rel, Base: diffBase})
+			touched = append(touched, tr)
+		case rc.others > 0 && rc.commits > 1 && rc.reset == "" && !rc.dirty:
+			// No squash is safe here: each commit is checked and kept.
+			var own []string
+			for _, sha := range rc.mine {
+				short, err := k.h.Git(dir, "rev-parse", "--short", sha)
+				if err != nil {
+					return "", "", nil, "", err
+				}
+				own = append(own, short)
+				tr := touchedRepo{Rel: rel, Head: sha, Buried: true}
+				if base != "" {
+					tr.Base = sha + "^"
+				}
+				touched = append(touched, tr)
+			}
+			warning = strings.TrimSpace(warning + " " + unsquashedWarning(rel, w.Bee, own))
+			if rel != "" {
+				for i := range own {
+					own[i] = rel + ":" + own[i]
+				}
+			}
+			ids = append(ids, own...)
 		default:
-			problems = append(problems, describe(rel, rc, base))
+			problems = append(problems, describe(rel, rc, base, w.Comb == ""))
 		}
 	}
 	if shared && len(ids) == 0 {
 		problems = append(problems, "No commit was made since the cell started. Commit only your own files: another cell may work in this tree at the same time.")
 	}
 	if len(problems) == 0 && len(ids) == 0 {
-		problems = append(problems, describe("", root, t.Base))
+		problems = append(problems, describe("", root, t.Base, w.Comb == ""))
 	}
-	return strings.Join(problems, " "), strings.Join(ids, " "), touched, nil
+	return strings.Join(problems, " "), strings.Join(ids, " "), touched, warning, nil
 }
 
 // addCombChildren adds to w.Subs every child repo of repos: that is now a
@@ -930,9 +976,10 @@ func (k *tick) dropGoneChildren(w *Bee) {
 }
 
 // describe tells the bee what is wrong in one repo (rel "" is the main one).
-// Commits that came from the main branch are never part of a squash hint:
-// `git reset --soft <base>` would fold them into the cell's commit.
-func describe(rel string, rc repoCount, base string) string {
+// Commits that came from the main branch, or that someone else made in a
+// checkout the bee shares (shared), are never part of a squash hint: `git
+// reset --soft` would fold them into the cell's commit.
+func describe(rel string, rc repoCount, base string, shared bool) string {
 	where := ""
 	if rel != "" {
 		where = "In `" + rel + "`: "
@@ -946,18 +993,27 @@ func describe(rel string, rc repoCount, base string) string {
 	}
 	var p []string
 	switch {
+	case rc.commits == 0 && rc.others > 0:
+		p = append(p, "No commit of yours was found; the "+strconv.Itoa(rc.others)+" commit(s) made in this checkout since the cell started are not yours, so leave them as they are.")
 	case rc.commits == 0 && fromMain != "":
 		p = append(p, "No commit was made; "+fromMain+".")
 	case rc.commits == 0:
 		p = append(p, "No commit was made.")
 	case rc.commits > 1 && fromMain != "":
 		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one ("+fromMain+"). Squash only your own commits into one and keep the commits from "+rc.main+" as they are.")
+	case rc.commits > 1 && rc.attributed && rc.reset != "":
+		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits of yours; the cell needs exactly one. Squash them: `git reset --soft "+rc.reset+" && git commit`.")
+	case rc.commits > 1 && shared && !rc.attributed:
+		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one. Squash only your own commits into one.")
 	case rc.commits > 1 && base == "":
 		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one. Squash them into one.")
 	case rc.commits > 1:
 		p = append(p, "There are "+strconv.Itoa(rc.commits)+" commits; the cell needs exactly one. Squash them: `git reset --soft "+base+" && git commit`.")
 	}
-	if rc.dirty {
+	switch {
+	case rc.dirty && shared:
+		p = append(p, "The working tree has uncommitted changes; commit the ones you made.")
+	case rc.dirty:
 		p = append(p, "The working tree has uncommitted changes; commit them (or delete them).")
 	}
 	return where + strings.Join(p, " ")
@@ -968,27 +1024,41 @@ type repoCount struct {
 	commits  int    // the cell's commits: since base and not reachable from main
 	fromMain int    // commits since base that main reaches: the bee brought main in
 	main     string // the main branch, short name, when fromMain > 0
-	head     string // short HEAD
+	head     string // short id of the cell's newest commit, else of HEAD
 	dirty    bool
+
+	// Set when the bee's commits are recorded (countOwn).
+	attributed bool
+	mine       []string // full ids of the cell's commits, newest first
+	others     int      // commits since base that someone else made
+	onTop      bool     // HEAD is the cell's newest commit
+	reset      string   // `git reset --soft` target that squashes only mine
 }
 
 // verify counts the commits since base and reports a dirty tree. When the
 // repo is not on its main branch, commits the main branch reaches at check
 // time do not count: a bee that fast-forwarded or merged main into its
-// branch did not make them.
-func verify(h Host, dir, base string) (rc repoCount, err error) {
+// branch did not make them. With mine (beeCommits), only commits in it count.
+func verify(h Host, dir, base string, mine map[string]bool, isDirty func(string) bool) (rc repoCount, err error) {
 	rng := base + "..HEAD"
 	if base == "" { // the repo had no commit when the cell started
 		rng = "HEAD"
 		if _, err := h.Git(dir, "rev-parse", "--verify", "HEAD"); err != nil {
 			out, err := h.Git(dir, "status", "--porcelain")
-			return repoCount{dirty: treeDirty(out)}, err
+			return repoCount{dirty: isDirty(out)}, err
 		}
 	}
-	if rc.commits, err = revCount(h, dir, "rev-list", "--count", rng); err != nil {
+	at := "HEAD"
+	if mine != nil {
+		if err := rc.countOwn(h, dir, base, rng, mine); err != nil {
+			return repoCount{}, err
+		}
+		if rc.commits > 0 {
+			at = rc.mine[0]
+		}
+	} else if rc.commits, err = revCount(h, dir, "rev-list", "--count", rng); err != nil {
 		return repoCount{}, err
-	}
-	if rc.commits > 0 {
+	} else if rc.commits > 0 {
 		if main := otherMainBranch(h, dir); main != "" {
 			args := []string{"rev-list", "--count", "HEAD", "^" + main}
 			if base != "" {
@@ -1001,14 +1071,14 @@ func verify(h Host, dir, base string) (rc repoCount, err error) {
 			rc.fromMain, rc.commits, rc.main = rc.commits-own, own, shortRef(main)
 		}
 	}
-	if rc.head, err = h.Git(dir, "rev-parse", "--short", "HEAD"); err != nil {
+	if rc.head, err = h.Git(dir, "rev-parse", "--short", at); err != nil {
 		return repoCount{}, err
 	}
 	st, err := h.Git(dir, "status", "--porcelain")
 	if err != nil {
 		return repoCount{}, err
 	}
-	rc.dirty = treeDirty(st)
+	rc.dirty = isDirty(st)
 	return rc, nil
 }
 

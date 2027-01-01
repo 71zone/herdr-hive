@@ -116,7 +116,7 @@ func TestRealCombWithExternalRepo(t *testing.T) {
 	commitAt(t, extWT, "2026-01-02T00:00:00Z", "feat: add lib")
 	cell := &Cell{ID: 1, Bee: "dev", Status: CellRunning, Base: mainBase, SubBases: map[string]string{"shared": extBase}}
 	k := &tick{h: h, cfg: cfg, st: newState("p"), now: time.Now()}
-	problem, shas, touched, err := k.verifyCell(w, cell)
+	problem, shas, touched, _, err := k.verifyCell(w, cell)
 	if err != nil || problem != "" || !strings.HasPrefix(shas, "shared:") || len(touched) != 1 || touched[0].Rel != "shared" || touched[0].Base != extBase {
 		t.Fatalf("problem %q shas %q touched %v err %v", problem, shas, touched, err)
 	}

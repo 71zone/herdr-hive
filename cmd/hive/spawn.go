@@ -383,6 +383,22 @@ func ensureCombLefthookGuard(h Host, combDir string) error {
 
 const chainHookScript = `#!/bin/sh
 hook=$(basename "$0")
+made=
+case "$hook" in
+post-commit | post-applypatch) made=1 ;;
+post-merge)
+  # Only a merge commit made now: not a fast-forward, which may land on the
+  # queen's merge commit, and not a squash, which leaves HEAD where it was.
+  if [ "$1" = 0 ]; then
+    case $(git log -g -1 --format=%gs HEAD 2>/dev/null) in
+    *": Merge made by "*) made=1 ;;
+    esac
+  fi
+  ;;
+esac
+if [ -n "$made" ] && [ -n "${HIVE_COMMIT_LOG:-}" ]; then
+  git rev-parse HEAD >>"$HIVE_COMMIT_LOG" 2>/dev/null || true
+fi
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 orig_hooks=$(git config --get core.hooksPath 2>/dev/null || true)
 if [ -n "$orig_hooks" ]; then
@@ -414,7 +430,7 @@ func ensurePlainPrePushHook() (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, "pre-push"), []byte(prePushHook), 0o755); err != nil {
 		return "", err
 	}
-	for _, hook := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"} {
+	for _, hook := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "post-applypatch", "post-merge"} {
 		if err := os.WriteFile(filepath.Join(dir, hook), []byte(chainHookScript), 0o755); err != nil {
 			return "", err
 		}
@@ -662,6 +678,17 @@ func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee,
 		undoWT()
 		return nil, false, err
 	}
+	// A bee without a comb shares the checkout: the git hooks of its tab (set up
+	// by the GIT_CONFIG_* env) records which commits are its own.
+	commitLog := ""
+	if wtPath == "" && bee != "queen" && slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "GIT_CONFIG_COUNT=") }) {
+		commitLog = commitLogPath(c.Repo, bee)
+		if err := os.MkdirAll(filepath.Dir(commitLog), 0o755); err != nil {
+			undoWT()
+			return nil, false, err
+		}
+		env = append(env, commitLogEnv+"="+commitLog)
+	}
 	tab, pane, err := h.TabCreate(ws, cwd, c.Project+"/"+bee, append(env, hiveEnv(s.ConfigPath, hiveDirOf(c.Repo), bee)...))
 	if err != nil {
 		undoWT()
@@ -685,7 +712,7 @@ func startBee(h Host, c *Config, s *State, r BeeSpec, bee, base string) (w *Bee,
 		Bee: bee, Agent: name, Harness: r.Harness,
 		Pane: pane, Tab: tab, CWD: cwd,
 		Comb: wtPath, Branch: branch, Subs: subs, Ext: ext, Started: time.Now().UTC(),
-		Launch: &BeeLaunch{Model: r.Model, Args: args},
+		Launch: &BeeLaunch{Model: r.Model, Args: args}, CommitLog: commitLog,
 	}
 	s.Bees[bee] = w
 	return w, true, nil
@@ -768,7 +795,7 @@ func restartBee(h Host, c *Config, s *State, w *Bee) error {
 	}
 	w.Agent, w.Harness, w.Pane, w.Tab, w.CWD = nw.Agent, nw.Harness, nw.Pane, nw.Tab, nw.CWD
 	w.Comb, w.Branch, w.Subs, w.Ext = nw.Comb, nw.Branch, nw.Subs, nw.Ext
-	w.Started, w.Launch = nw.Started, nw.Launch
+	w.Started, w.Launch, w.CommitLog = nw.Started, nw.Launch, nw.CommitLog
 	w.ResetCheck = nil // a new process runs the configured model
 	return nil
 }

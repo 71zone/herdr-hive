@@ -546,7 +546,7 @@ func TestScopeErrorShowsChildRepoPathInGlobForm(t *testing.T) {
 	cell := &Cell{Allow: []string{"child-repo/dir/*.md"}}
 	cfg := &Config{}
 	cfg.Guards.Deny = []string{}
-	msg, err := checkScope(h, cfg, cell, "child-repo", "/meta/child-repo", "b0")
+	msg, err := checkScope(h, cfg, cell, "child-repo", "/meta/child-repo", "b0", "HEAD", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -421,11 +421,11 @@ func TestMetaWorkspaceCombsShareHiveDir(t *testing.T) {
 	gitIn(t, a.Comb, "add", "-A")
 	gitIn(t, a.Comb, "commit", "-q", "-m", "docs: add notes")
 	h := realHost{}
-	rc, err := verify(h, a.Comb, base)
+	rc, err := verify(h, a.Comb, base, nil, treeDirty)
 	if err != nil || rc.commits != 1 || rc.dirty {
 		t.Fatalf("verify: %+v %v", rc, err)
 	}
-	if files, err := changedFiles(h, a.Comb, base); err != nil || !slices.Equal(files, []string{"notes.md"}) {
+	if files, err := changedFiles(h, a.Comb, base, "HEAD"); err != nil || !slices.Equal(files, []string{"notes.md"}) {
 		t.Fatalf("changed files %v %v", files, err)
 	}
 

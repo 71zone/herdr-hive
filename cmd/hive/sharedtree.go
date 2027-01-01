@@ -116,11 +116,15 @@ func (k *tick) markSharedTrees() {
 	}
 }
 
-// sharedGuardWarning reports contract guard findings of a cell whose tree
-// another cell shared. They go to the queen, not the bee: the findings may
-// be the other cell's, and their fix (an amend) could rewrite its commit.
-func (k *tick) sharedGuardWarning(t *Cell, findings string) {
-	msg := findings + " (not sent to the bee: another cell ran in this tree, so the finding may be its, and an amend could rewrite its commit)"
+// guardWarning reports contract guard findings the bee is not asked to fix.
+// They go to the queen: in a tree another cell shared they may be that
+// cell's, and in a checkout others commit in, an amend could rewrite theirs.
+func (k *tick) guardWarning(t *Cell, findings string) {
+	why := "others committed in this checkout after or between the bee's commits, so a fix could rewrite theirs"
+	if t.checksOff() {
+		why = "another cell ran in this tree, so the finding may be its, and an amend could rewrite its commit"
+	}
+	msg := findings + " (not sent to the bee: " + why + ")"
 	k.emit(t, "guard_warning", msg)
 	k.tellQueen("guard_warning", fmt.Sprintf("[hive] cell #%d guard_warning (%s): %s", t.ID, t.Bee, msg))
 }

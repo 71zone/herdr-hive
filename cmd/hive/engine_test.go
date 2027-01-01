@@ -112,7 +112,7 @@ func TestNudgeCases(t *testing.T) {
 		name, commits, porcelain, want string
 	}{
 		{"no commit", "0", "", "No commit was made"},
-		{"two commits", "2", "", "git reset --soft base111"},
+		{"two commits", "2", "", "Squash only your own commits into one"},
 		{"dirty tree", "1", " M a.go", "uncommitted changes"},
 	}
 	for _, c := range cases {

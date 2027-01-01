@@ -675,8 +675,10 @@ func remoteRefUpdates(h Host, dir, ref, from string) (subjects []string, known b
 //     shares with the queen or another bee, the keeper cannot tell who
 //     pushed, so it is unclear, unless the cell's base already reaches the
 //     pushed commit: then the push holds nothing made during the cell, like
-//     the queen pushing her earlier commits from the same checkout.
-func classifyRemoteMove(h Host, dir, base string, ownTree bool, m remoteRefMove) pushVerdict {
+//     the queen pushing her earlier commits from the same checkout. It is
+//     nothing either when hive records the bee's commits (mine, beeCommits)
+//     and the pushed commit holds none made during the cell.
+func classifyRemoteMove(h Host, dir, base string, ownTree bool, mine map[string]bool, m remoteRefMove) pushVerdict {
 	rest, ok := strings.CutPrefix(m.ref, "refs/remotes/")
 	if !ok {
 		return pushNone
@@ -698,6 +700,9 @@ func classifyRemoteMove(h Host, dir, base string, ownTree bool, m remoteRefMove)
 		if _, err := h.Git(dir, "merge-base", "--is-ancestor", m.to, base); err == nil {
 			return pushNone
 		}
+	}
+	if mine != nil && !reachesBeeCommit(h, dir, base, m.to, mine) {
+		return pushNone
 	}
 	return pushUnclear
 }
@@ -737,7 +742,7 @@ func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 	if !t.RemoteRefsCaptured || t.NoCommit {
 		return false
 	}
-	ownTree := w.Comb != ""
+	ownTree, mine := w.Comb != "", beeCommits(w)
 	var detected string
 	var unclear []PushNotice
 	scan := func(label, dir, base string, old map[string]string) map[string]string {
@@ -746,7 +751,7 @@ func (k *tick) checkPushDetected(w *Bee, t *Cell) bool {
 			return nil
 		}
 		for _, m := range changedRemoteRefs(old, cur) {
-			switch classifyRemoteMove(k.h, dir, base, ownTree, m) {
+			switch classifyRemoteMove(k.h, dir, base, ownTree, mine, m) {
 			case pushByBee:
 				detected = m.String() + " in " + label
 				return nil

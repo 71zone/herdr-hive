@@ -96,6 +96,17 @@ After the bee stops working the keeper checks the main repo and each child repo 
 
 A cell commit is one since `base` that the repo's main branch (`main`, else `master`, else `origin/HEAD`), read at check time, does not reach. Commits a bee brought in from main during the cell (`git merge --ff-only main`, or a merge after the queen merged its last cell) do not count, and the contract guards diff only the cell's commit. A repo checked out on its main branch itself counts every commit since `base`. When commits from main were left out the problem text says how many (`3 commits from main are not counted`) and asks the bee to squash only its own commits; it never suggests `git reset --soft <base>`, which would fold main's commits into the cell's commit.
 
+## A checkout the bee shares
+
+A bee without a comb works in the checkout the queen and you commit in too, so what the keeper finds there is not the bee's by itself. The tab of such a bee has `HIVE_COMMIT_LOG` (`.hive/commits/<bee>`), and hive's `post-commit`, `post-applypatch` (`git am`) and `post-merge` hooks append every commit the bee makes to it; a fast-forward or `git merge --squash` records nothing. The keeper then judges only the bee's own work:
+
+- **Commits.** Only recorded commits count and are checked by the contract guards and the push detection. Commits of the queen or of you never count, are never part of a squash hint, and never fail the scope guard.
+- **Fixes that would touch others' commits.** A squash hint names `git reset --soft` only down to the last commit that is not the bee's. When others committed between the bee's commits, the cell is done with all of the bee's commits and the queen gets a `guard_warning`. A guard finding on a commit with others' commits on top goes to the queen as a `guard_warning`, not to the bee.
+- **Uncommitted changes.** Paths that had changes before the cell started do not count, nor do paths that match a deny glob (`hive.yaml`, which `hive config set` and `hive bee add` write).
+- **Wording.** Every fix asked of such a bee ends with: amend, reset, revert or delete only what you made yourself.
+
+Hive records no commits in a workspace that uses lefthook (hive sets no hooks path there), or for a tab started by an older hive (restart the bee). All commits since `base` then count for the cell, and the squash hint names no `git reset` command.
+
 ## Verify command
 
 `--verify CMD` on `hive cell add` (else `bees.<bee>.verify`, else `guards.verify`) runs last:
@@ -119,7 +130,7 @@ Bees without a comb, or bees that work in the same comb, share one working tree:
 - **`--parallel`.** `hive cell add --parallel` is the opt-in: the cell is dispatched while another cell runs in its tree. `cell add` prints a warning. The commit-count and scope checks are off for that cell, and for every cell that runs in the tree at the same time; a `tree_shared` event (also sent to the queen) names each pair, and each cell records the other in `shared_with` (`hive cell show` prints `parallel:` and `shared:`). A blocked cell resumed while another cell runs in its tree is marked the same way.
 - **Checks off.** Such a cell is done once the bee is idle and at least one repo has a commit since `base`: the count, the clean-tree rule and the scope guard are skipped, and the stored commit is `HEAD` (it may hold the other cell's commits). The commit-format, size and secret guards still run, but their findings go to the queen as a `guard_warning` event, never to the bee. A failed `verify` tells the bee to fix it in a new commit. No message to a bee in a shared tree says to squash, amend, revert or delete.
 
-- **Pushes.** Remote-tracking refs are shared by the tree, so a push the queen makes from her pane in the same checkout looks like a push of the bee. When a push moves the bee's branch, or carries commits made during the cell, the keeper writes a `push_unclear` event (once per repo, ref and commit) and never blocks the cell. The queen gets one `[hive] cell #N push_unclear (BEE)` message per cell, listing the repos and pushes, when the cell stops running. It means: someone pushed while the cell ran; if it was not you, check what the bee pushed. A push of commits the cell's base already holds (the queen's earlier work) is ignored, and a `--no-commit` cell gets no push detection.
+- **Pushes.** Remote-tracking refs are shared by the tree, so a push the queen makes from her pane in the same checkout looks like a push of the bee. When a push moves the bee's branch, or carries commits made during the cell, the keeper writes a `push_unclear` event (once per repo, ref and commit) and never blocks the cell. The queen gets one `[hive] cell #N push_unclear (BEE)` message per cell, listing the repos and pushes, when the cell stops running. It means: someone pushed while the cell ran; if it was not you, check what the bee pushed. A push of commits the cell's base already holds (the queen's earlier work) is ignored, as is a push that holds none of the bee's [recorded commits](#a-checkout-the-bee-shares), and a `--no-commit` cell gets no push detection.
 
 Give each bee its own comb (`comb: true`) when cells must run in parallel and still be checked. [^sharedtree]
 

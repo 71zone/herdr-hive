@@ -12,7 +12,7 @@ import (
 // inside a herdr pane or a bee has them set; CI has none. Tests that need one
 // set it themselves.
 var hostEnvVars = []string{
-	"HIVE_BEE", "HIVE_ROLE", "HIVE_BEE_CONFIG", "HIVE_CONFIG", "HIVE_DIR", "HIVE_STATE_DIR", "HIVE_PUSH_GUARD",
+	"HIVE_BEE", "HIVE_ROLE", "HIVE_BEE_CONFIG", "HIVE_CONFIG", "HIVE_DIR", "HIVE_STATE_DIR", "HIVE_PUSH_GUARD", "HIVE_COMMIT_LOG",
 	"HIVE_DOWNLOAD_BASE", "HIVE_NO_UPDATE_CHECK",
 }
 

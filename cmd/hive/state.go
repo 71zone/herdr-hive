@@ -35,6 +35,7 @@ type Bee struct {
 	IdleHEAD        string            `json:"idle_head,omitempty"`
 	IdleSubHEADs    map[string]string `json:"idle_sub_heads,omitempty"`
 	RogueWarned     bool              `json:"rogue_warned,omitempty"`
+	CommitLog       string            `json:"commit_log,omitempty"`  // file the git hooks of the bee's tab record its commits in (no comb)
 	FinishedAt      time.Time         `json:"finished_at,omitempty"` // when its last cell finished; starts the late_commit window
 	// CancelledWorking is the cell cancelled while this bee was working on it:
 	// a commit the bee makes after that is cancelled_commit, not rogue_commit.
@@ -197,6 +198,7 @@ type Cell struct {
 	RequireFresh       bool                         `json:"require_fresh,omitempty"` // hive cell add --require-fresh: block instead of starting on a comb behind main that cannot sync
 	SharedWith         []int                        `json:"shared_with,omitempty"`   // cells that ran in the same tree at the same time; commit-count and scope checks off
 	Imported           []string                     `json:"imported,omitempty"`      // commits of --after cells of other bees cherry-picked into the comb at dispatch
+	PreDirty           map[string][]string          `json:"pre_dirty,omitempty"`     // bee without a comb: per repo, paths with changes before the cell started
 	Note               string                       `json:"note,omitempty"`          // why blocked, or last nudge
 	Hold               string                       `json:"hold,omitempty"`          // running cell the keeper leaves open: paused, stopped or stopped_idle
 	ReportBefore       time.Time                    `json:"report_before,omitempty"` // mtime of the report file at dispatch; zero when there was none
