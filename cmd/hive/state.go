@@ -87,6 +87,13 @@ const (
 	CellCancelled = "cancelled"
 )
 
+// Cell.Hold: why the keeper does not finish, nudge or verify a running cell.
+const (
+	holdPaused       = "paused"       // hive cell pause: until hive cell resume
+	holdStopped      = "stopped"      // hive stop sent Escape; the bee was not seen quiet since
+	holdStoppedQuiet = "stopped_idle" // ... seen quiet: its next work or hive tell ends the hold
+)
+
 // cellTransitions is every allowed cell status change: from -> to -> what
 // causes it. From "" is a cell that is not in the state yet. done and
 // cancelled are final. docs/tech/concepts/cell.md is generated from this table
@@ -104,7 +111,7 @@ var cellTransitions = map[string]map[string]string{
 	},
 	CellRunning: {
 		CellTodo:      "swarm to the reserve bee",                                                                          // tick.swarm
-		CellDone:      "keeper verifies the commit (or a `--no-commit` cell reports done), `hive cell done`",               // tick.finishCell, doneCell
+		CellDone:      "keeper verifies the commit (or a `--no-commit` cell has its report), `hive cell done`",             // tick.finishCell, doneCell
 		CellBlocked:   "3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve", // tick.block
 		CellCancelled: "`hive cell cancel`",                                                                                // cancelCell
 	},
@@ -191,6 +198,8 @@ type Cell struct {
 	SharedWith         []int                        `json:"shared_with,omitempty"`   // cells that ran in the same tree at the same time; commit-count and scope checks off
 	Imported           []string                     `json:"imported,omitempty"`      // commits of --after cells of other bees cherry-picked into the comb at dispatch
 	Note               string                       `json:"note,omitempty"`          // why blocked, or last nudge
+	Hold               string                       `json:"hold,omitempty"`          // running cell the keeper leaves open: paused, stopped or stopped_idle
+	ReportBefore       time.Time                    `json:"report_before,omitempty"` // mtime of the report file at dispatch; zero when there was none
 	From               string                       `json:"from,omitempty"`          // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`
 	SawWorking         bool                         `json:"saw_working,omitempty"`

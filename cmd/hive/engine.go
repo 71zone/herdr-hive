@@ -289,6 +289,10 @@ func (k *tick) dispatch(t *Cell) {
 	if k.cfg != nil && k.cfg.Repo != "" {
 		hiveDir = hiveDirOf(k.cfg.Repo)
 	}
+	before := time.Time{}
+	if t.NoCommit {
+		before = reportStamp(reportPath(w, t))
+	}
 	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w, hiveDir)); err != nil {
 		return // retry next tick
 	}
@@ -305,6 +309,7 @@ func (k *tick) dispatch(t *Cell) {
 		t.SubBases[r] = sb
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
+	t.Hold, t.ReportBefore = "", before
 	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
@@ -338,9 +343,18 @@ func (k *tick) check(t *Cell) {
 		return
 	}
 	if status == "working" {
+		if t.Hold == holdStoppedQuiet {
+			t.Hold = "" // new work after the stop: the cell goes on
+		}
 		t.SawWorking = true
 		k.checkStall(w, t)
 		return
+	}
+	if t.Hold != "" {
+		if t.Hold == holdStopped && (status == "idle" || status == "done") {
+			t.Hold = holdStoppedQuiet
+		}
+		return // paused or stopped: an idle bee is no finished cell
 	}
 	if t.VerifyStatus == "running" {
 		k.checkVerify(w, t)
@@ -375,7 +389,13 @@ func (k *tick) check(t *Cell) {
 		return
 	}
 	if t.NoCommit {
-		k.finishCell(w, t, "") // the bee reported done; nothing to count
+		if p := reportPath(w, t); p != "" {
+			if m := reportStamp(p); m.IsZero() || m.Equal(t.ReportBefore) {
+				k.nudgeOrBlock(w, t, fmt.Sprintf("No report at `%s` (missing, empty or unchanged since the cell started). Write your report there.", p))
+				return
+			}
+		}
+		k.finishCell(w, t, "") // idle after its turn, report written; nothing to count
 		return
 	}
 	problem, sha, touched, err := k.verifyCell(w, t)
@@ -410,6 +430,26 @@ func (k *tick) check(t *Cell) {
 		return
 	}
 	k.finishCell(w, t, sha)
+}
+
+// reportPath is the report file of a --no-commit cell on bee w, a relative
+// --report resolved against the bee's working directory; "" when the cell
+// names none.
+func reportPath(w *Bee, t *Cell) string {
+	if t.Report == "" || filepath.IsAbs(t.Report) {
+		return t.Report
+	}
+	return filepath.Join(w.CWD, t.Report)
+}
+
+// reportStamp is the modification time of the report at path; zero when there
+// is no file with content there.
+func reportStamp(path string) time.Time {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
+		return time.Time{}
+	}
+	return fi.ModTime().UTC()
 }
 
 func verifyJobKey(t *Cell) string {

@@ -28,6 +28,8 @@ script:
           refs/remotes/origin/main: ["pushed9 update by push"]
   - tick: 3
     status: {dev: idle}
+    files:
+      audit.md: "findings\n"
     git:
       dev:
         commits: 0

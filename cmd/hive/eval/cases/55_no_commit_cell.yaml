@@ -5,6 +5,8 @@ must_not_trigger: [quota, nudge]
 config:
   bees:
     dev: {harness: omp, permissions: yolo, comb: true}
+bees:
+  dev: {harness: omp, cwd: $REPO}
 cells:
   - {id: 1, title: audit the docs, bee: dev, no_commit: true, report: audit.md}
 script:
@@ -14,12 +16,14 @@ script:
     status: {dev: working}
   - tick: 3
     status: {dev: idle}
+    files:
+      audit.md: "findings\n"
     git:
       dev: {commits: 0, dirty: true}
 expect:
   cells:
     1: {status: done, nudges: 0}
-  events: [dispatched, done, gate_pending]
+  events: [shared_tree, dispatched, done, gate_pending]
   prompts:
     - bee: dev
       contains: ["This cell makes NO commit", "audit.md"]

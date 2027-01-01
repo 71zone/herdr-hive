@@ -23,7 +23,11 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 
 `hive cell cancel ID` sends Escape to a working bee only when the cell is running. `--keep-running` skips that step.
 
-To retry, run `hive cell cancel ID --stop`. Hive will not interrupt a newer cell. Check `hive status` before you use `hive stop BEE`: it interrupts the bee's current work without cancelling a cell. Escape cannot undo earlier actions.
+To retry, run `hive cell cancel ID --stop`. Hive will not interrupt a newer cell. Check `hive status` before you use `hive stop BEE`: it interrupts the bee's current work without cancelling a cell. The cell stays running, not done, until the bee works again, for example after `hive tell BEE "TEXT"`. Escape cannot undo earlier actions.
+
+## You need a bee to pause
+
+For example, before you restart the machine. Run `hive cell pause ID`, then ask the bee to stop. The cell stays running, not done. To continue, run `hive cell resume ID`, then tell the bee to go on.
 
 ## A command is refused in a bee's tab
 

@@ -84,6 +84,7 @@ var beeCommands = map[string]beeAccess{
 	"bee sync":          queenOnly,
 	"cell add":          queenOnly,
 	"cell cancel":       queenOnly,
+	"cell pause":        queenOnly,
 	"cell done":         queenOnly,
 	"cell resume":       queenOnly,
 	"comb gc":           queenOnly,

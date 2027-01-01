@@ -16,7 +16,7 @@ sources:
 
 # Definition
 
-A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. The spec comes from `--spec FILE|NAME` or inline from `--text` (`-` reads stdin); the shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it unless `--no-preamble`. The bee is `--to BEE`, or `routes.KIND` of hive.yaml for `--kind KIND`. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. A cell added with `--no-commit` (a read-only audit, a report) is the exception: it makes no commit and is done when the bee reports done. [^engine]
+A cell has an id, a title, an optional spec, a target bee and optional `after` dependencies. The spec comes from `--spec FILE|NAME` or inline from `--text` (`-` reads stdin); the shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it unless `--no-preamble`. The bee is `--to BEE`, or `routes.KIND` of hive.yaml for `--kind KIND`. It ends in **exactly one new commit** and a clean working tree, in every repo it touched. The bee is told not to push. A cell added with `--no-commit` (a read-only audit, a report) is the exception: it makes no commit and is done when the bee is idle and has written its report. [^engine]
 
 # Status
 
@@ -32,7 +32,7 @@ stateDiagram-v2
   todo --> cancelled: hive cell cancel
   running --> todo: swarm to the reserve bee
   running --> blocked: 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve
-  running --> done: keeper verifies the commit (or a --no-commit cell reports done), hive cell done
+  running --> done: keeper verifies the commit (or a --no-commit cell has its report), hive cell done
   running --> cancelled: hive cell cancel
   blocked --> todo: hive cell resume (never dispatched)
   blocked --> running: hive cell resume (dispatched before)
@@ -49,7 +49,7 @@ stateDiagram-v2
 | `todo` | `cancelled` | `hive cell cancel` |
 | `running` | `todo` | swarm to the reserve bee |
 | `running` | `blocked` | 3rd failure, bee or agent gone, git or guard error, timeout, push detected, swarm with no reserve |
-| `running` | `done` | keeper verifies the commit (or a `--no-commit` cell reports done), `hive cell done` |
+| `running` | `done` | keeper verifies the commit (or a `--no-commit` cell has its report), `hive cell done` |
 | `running` | `cancelled` | `hive cell cancel` |
 | `blocked` | `todo` | `hive cell resume` (never dispatched) |
 | `blocked` | `running` | `hive cell resume` (dispatched before) |
@@ -85,7 +85,7 @@ Cells of the same bee and bees without a comb (they work in the project repo, wh
 
 # Verification
 
-After the bee stops working the keeper checks the main repo and each child repo in `subs` (children found in the comb since dispatch are added, as above). A `--no-commit` cell skips this check and the contract guards and `verify`: it is `done` as soon as the bee is idle after its turn.
+After the bee stops working the keeper checks the main repo and each child repo in `subs` (children found in the comb since dispatch are added, as above). A `--no-commit` cell skips this check and the contract guards and `verify`: it is `done` when the bee is idle after its turn and its report file is there, not empty, and written since the cell was dispatched. Without that the bee is reminded like for a missing commit, and after 2 reminders the cell is blocked.
 
 | Cell commits since base | Tree | Result for that repo |
 |---|---|---|
@@ -123,6 +123,13 @@ Bees without a comb, or bees that work in the same comb, share one working tree:
 
 Give each bee its own comb (`comb: true`) when cells must run in parallel and still be checked. [^sharedtree]
 
+# Holds
+
+A held cell stays `running`: its bee gets no other cell, and the keeper does not finish, nudge or verify it. `hive cell show`, `hive cell list` and `hive status` say why.
+
+- `hive cell pause ID` holds the cell until `hive cell resume ID`, whatever the bee does. Use it before you ask a bee to pause, for example before a machine restart.
+- `hive stop BEE` holds the cell while the interrupted bee is quiet. The hold ends when `hive tell BEE` prompts it, when the keeper sees it work again after it was quiet, or with `hive cell resume ID`.
+
 # Timing rules
 
 - A bee that is idle and never showed `working` is given 45 seconds after dispatch before the keeper treats it as finished.
@@ -131,7 +138,7 @@ Give each bee its own comb (`comb: true`) when cells must run in parallel and st
 - Cell timeout: `guards.cell_timeout_min` (default 30), or `hive cell add --timeout MIN` for one cell. At 80% the queen gets one notice. Past the limit the keeper does not block a bee that reads `working`; it blocks the cell only when the stall guard has fired or the bee is idle without a good commit (no nudge then). A finished cell past the limit is still verified and marked `done`.
 - Slow cell: a running cell past `guards.slow_factor` (default 3) times the median duration of its bee's last 10 done cells gives the queen one `slow` notice (needs 5 done cells of the bee; never blocks).
 - Bee budget: when a bee has used its `budget` for the day (cells dispatched or cell minutes), its new cells stay `todo` with a `budget:` note until local midnight, a raised budget, or `hive cell resume ID`. The queen hears at 80% and again when a cell is held.
-- `hive cell resume ID` undoes a block: the note clears, the timeout clock restarts, the stall, slow, busy, hook and nudge state resets, and the push snapshot is taken again. On a todo cell held by its bee's budget it lets that cell start anyway. It refuses a cell that is neither blocked nor held, or whose bee is gone, dead, exhausted, or runs another cell.
+- `hive cell resume ID` undoes a block or a hold: the note clears, the timeout clock restarts, the stall, slow, busy, hook and nudge state resets, and the push snapshot is taken again. On a todo cell held by its bee's budget it lets that cell start anyway. It refuses a cell that is neither blocked, paused, stopped nor held by a budget, or whose bee is gone, dead, exhausted, or runs another cell.
 - `hive cell done ID [--commit SHA|REPO:SHA]` closes a running or blocked cell as `done` by hand and records the commit ids you give (several ids: quote them, space-separated). Its note reads `done by hand (was <status>)`, the bee's HEADs are recorded for the cancel lock, and a `done` event is written. Cells that wait on it with `after` are dispatched on the next tick, as after a normal finish. No context gate is set.
 
 # Fields

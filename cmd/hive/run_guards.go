@@ -119,14 +119,50 @@ func cancelWorkingNote(h Host, w *Bee, id int, stop bool) string {
 	return fmt.Sprintf("sent Escape to bee %s to interrupt cell #%d; %s", w.Bee, id, after)
 }
 
-// resumeCell undoes a block. A cell blocked after dispatch goes back to
-// running on its bee; one blocked before dispatch goes back to todo. It
-// clears the block note and the guard state that raised it: the timeout
-// clock restarts, the stall, slow, busy, hook and nudge counters reset, and
-// the push snapshot is taken again so remote refs that already moved do not
-// block the cell again. A todo cell held by its bee's budget stays todo and
-// may start on the next tick anyway (BudgetOverride). It returns the bee and
-// the old note.
+// holdText says why running cell t is held open, "" when it is not.
+func holdText(t *Cell) string {
+	switch {
+	case t.Status != CellRunning || t.Hold == "":
+		return ""
+	case t.Hold == holdPaused:
+		return fmt.Sprintf("paused: `hive cell resume %d` releases it", t.ID)
+	}
+	return "stopped by `hive stop`: held until the bee works again"
+}
+
+// pauseCell holds a running cell: it stays running, so its bee gets no other
+// cell, and the keeper does not finish, nudge or verify it until resumeCell.
+func pauseCell(st *State, id int) (bee string, err error) {
+	t := st.cell(id)
+	if t == nil {
+		return "", fmt.Errorf("cell #%d: not found", id)
+	}
+	if t.Status != CellRunning {
+		return "", fmt.Errorf("cell #%d is %s; only a running cell can be paused", id, t.Status)
+	}
+	t.Hold = holdPaused
+	return t.Bee, nil
+}
+
+// releaseStop ends the hold hive stop put on the bee's cell, as a new prompt
+// to the bee starts its work again. A paused cell stays paused.
+func releaseStop(st *State, bee string, now time.Time) {
+	for _, t := range st.Cells {
+		if t.Bee == bee && t.Status == CellRunning && (t.Hold == holdStopped || t.Hold == holdStoppedQuiet) {
+			t.Hold, t.SawWorking, t.GraceSince = "", false, now
+		}
+	}
+}
+
+// resumeCell undoes a block or a hold. A cell blocked after dispatch goes back
+// to running on its bee; one blocked before dispatch goes back to todo; a
+// paused or stopped cell stays running. It clears the note and the guard state
+// that raised a block: the timeout clock restarts, the stall, slow, busy,
+// hook and nudge counters reset, and the push snapshot is taken again so
+// remote refs that already moved do not block the cell again. A todo cell held
+// by its bee's budget stays todo and may start on the next tick anyway
+// (BudgetOverride). It returns the bee and what the cell was blocked or held
+// for.
 func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err error) {
 	t := st.cell(id)
 	if t == nil {
@@ -136,8 +172,9 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 		was, t.Note, t.BudgetOverride = t.Note, "", true
 		return t.Bee, was, nil
 	}
-	if t.Status != CellBlocked {
-		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked cell, or a todo cell held by its bee's budget, can resume", id, t.Status)
+	held := holdText(t)
+	if t.Status != CellBlocked && held == "" {
+		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked, paused or stopped cell, or a todo cell held by its bee's budget, can resume", id, t.Status)
 	}
 	w, ok := st.Bees[t.Bee]
 	if !ok {
@@ -151,19 +188,23 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 		return "", "", fmt.Errorf("cell #%d: bee %q is dead (agent %s: %v); cancel the cell", id, t.Bee, w.Agent, err)
 	}
 	for _, c := range st.Cells {
-		if c.Bee == t.Bee && c.Status == CellRunning {
+		if c.Bee == t.Bee && c.ID != t.ID && c.Status == CellRunning {
 			return "", "", fmt.Errorf("cell #%d: bee %q already runs cell #%d", id, t.Bee, c.ID)
 		}
 	}
+	was = t.Note
 	to := CellRunning
-	if t.Dispatched.IsZero() {
+	if held != "" {
+		was = held
+	} else if t.Dispatched.IsZero() {
 		to = CellTodo
 	}
-	if err := t.transition(to); err != nil {
-		return "", "", err
+	if t.Status != to {
+		if err := t.transition(to); err != nil {
+			return "", "", err
+		}
 	}
-	was = t.Note
-	t.Note = ""
+	t.Note, t.Hold = "", ""
 	t.Nudges = 0
 	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.BusyWarned, t.HookWarned = false, false, false, false, false
 	t.LastScreen, t.LastScreenAt = "", time.Time{}

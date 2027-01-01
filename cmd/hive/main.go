@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -102,8 +103,8 @@ Cells:
                          --kind: the bee is routes.KIND of hive.yaml (--to wins when both are given)
                          the file cells.preamble names (default .hive/specs/_common.md, when it exists) goes before
                          the spec; --no-preamble leaves it out. cell show prints the final spec
-                         --no-commit: the cell makes no commit (audit, report); done when the bee reports done;
-                         its report goes to .hive/reports/cell-<id>.md unless --report FILE
+                         --no-commit: the cell makes no commit (audit, report); done when the bee is idle and has
+                         written its report: .hive/reports/cell-<id>.md unless --report FILE
                          --context: compact, reset or keep the bee after the cell without asking the queen; auto picks
                          one from the bee's next queued cell (cell show prints the reason)
                          --json: print {"id":N,"bee":"BEE"}
@@ -122,8 +123,10 @@ Cells:
   cell cancel ID [--note TEXT] [--keep-running | --stop]
                          send Escape to a running cell's working bee unless --keep-running;
                          --stop is the default and can retry an interrupt after cancellation
+  cell pause ID          hold a running cell: it stays running, not done, and the keeper sends its bee nothing;
+                         use it before you ask a bee to pause (hive stop BEE holds the cell until the bee works again)
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched);
-                         a todo cell held by its bee's daily budget starts anyway
+                         or release a paused or stopped cell; a todo cell held by its bee's daily budget starts anyway
   cell done ID [--commit SHA|REPO:SHA]
                          close a running or blocked cell as done by hand; cells --after it then run
   cell show ID           print every field of one cell
@@ -281,7 +284,7 @@ func main() {
 	case "status":
 		err = cmdStatus(args)
 	case "tell":
-		err = cmdTell(args)
+		err = realIO().tell(args)
 	case "stop":
 		err = realIO().stop(args)
 	case "queens":
@@ -732,6 +735,9 @@ func printCells(st *State, cells []*Cell, live map[string]beeLive) {
 		} else if t.Note != "" {
 			notes = append(notes, t.Note)
 		}
+		if h := holdText(t); h != "" {
+			notes = append(notes, h)
+		}
 		if len(notes) > 0 {
 			title += "  [" + strings.Join(notes, "; ") + "]"
 		}
@@ -761,7 +767,7 @@ func cancelledAfter(st *State, after []int) []string {
 	return notes
 }
 
-func cmdTell(args []string) error {
+func (x cio) tell(args []string) error {
 	c := newCommon("tell")
 	queens := c.fs.Bool("queens", false, "")
 	dryRun := c.fs.Bool("dry-run", false, "")
@@ -777,7 +783,7 @@ func cmdTell(args []string) error {
 		if err != nil {
 			return err
 		}
-		return tellQueens(realHost{}, cfg, os.Getenv("HERDR_PANE_ID"), strings.Join(pos, " "), *dryRun, os.Stdout)
+		return tellQueens(x.h, cfg, os.Getenv("HERDR_PANE_ID"), strings.Join(pos, " "), *dryRun, x.out)
 	}
 	if *dryRun {
 		return fmt.Errorf("--dry-run needs --queens")
@@ -785,11 +791,28 @@ func cmdTell(args []string) error {
 	if len(pos) < 2 {
 		return fmt.Errorf("usage: hive tell BEE TEXT [TEXT ...]")
 	}
-	w, err := c.bee(pos[0])
+	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
-	return realHost{}.AgentPrompt(w.Agent, strings.Join(pos[1:], " "))
+	st, err := View(cfg.Project)
+	if err != nil {
+		return err
+	}
+	w, err := beeOf(st, pos[0])
+	if err != nil {
+		return err
+	}
+	if err := x.h.AgentPrompt(w.Agent, strings.Join(pos[1:], " ")); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(st.Cells, func(t *Cell) bool { return t.Bee == w.Bee && holdText(t) != "" }) {
+		return nil // nothing held: leave the state alone
+	}
+	return Mutate(cfg.Project, path, false, func(st *State) error {
+		releaseStop(st, w.Bee, time.Now().UTC())
+		return nil
+	})
 }
 
 func (x cio) stop(args []string) error {
@@ -801,14 +824,37 @@ func (x cio) stop(args []string) error {
 	if len(pos) != 1 {
 		return fmt.Errorf("usage: hive stop BEE")
 	}
-	w, err := c.bee(pos[0])
+	cfg, path, err := c.load()
 	if err != nil {
 		return err
 	}
-	if err := interruptBee(x.h, w); err != nil {
+	var bee string
+	var held []int
+	// The project lock is held through the key send, so the keeper cannot see
+	// the bee idle before its cell is held.
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		w, err := beeOf(st, pos[0])
+		if err != nil {
+			return err
+		}
+		if err := interruptBee(x.h, w); err != nil {
+			return err
+		}
+		bee = w.Bee
+		for _, t := range st.Cells {
+			if t.Bee == w.Bee && t.Status == CellRunning && t.Hold != holdPaused {
+				t.Hold = holdStopped
+				held = append(held, t.ID)
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
-	fmt.Fprintf(x.out, "sent Escape to bee %s\n", w.Bee)
+	fmt.Fprintf(x.out, "sent Escape to bee %s\n", bee)
+	for _, id := range held {
+		fmt.Fprintf(x.out, "cell #%d stays running until the bee works again (`hive tell %s TEXT`); `hive cell done %d` or `hive cell cancel %d` closes it\n", id, bee, id, id)
+	}
 	return nil
 }
 
@@ -1242,6 +1288,8 @@ func cmdCell(args []string) error {
 		return realIO().cellAdd(args[1:])
 	case "cancel":
 		return realIO().cellCancel(args[1:])
+	case "pause":
+		return realIO().cellPause(args[1:])
 	case "resume":
 		return cmdCellResume(args[1:])
 	case "done":
@@ -1329,6 +1377,41 @@ func (x cio) cellCancel(args []string) error {
 	return nil
 }
 
+func (x cio) cellPause(args []string) error {
+	c := newCommon("cell pause")
+	pos, err := c.parse(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return fmt.Errorf("usage: hive cell pause ID")
+	}
+	id, err := strconv.Atoi(pos[0])
+	if err != nil {
+		return fmt.Errorf("cell id %q: %w", pos[0], err)
+	}
+	cfg, path, err := c.load()
+	if err != nil {
+		return err
+	}
+	var bee string
+	if err := Mutate(cfg.Project, path, false, func(st *State) (err error) {
+		bee, err = pauseCell(st, id)
+		return err
+	}); err != nil {
+		return err
+	}
+	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
+		Time:   time.Now().UTC(),
+		Type:   "paused",
+		CellID: id,
+		Bee:    bee,
+		Msg:    "paused",
+	}})
+	fmt.Fprintf(x.out, "cell #%d paused (%s); it stays running, not done, until `hive cell resume %d`\n", id, bee, id)
+	return nil
+}
+
 func cmdCellResume(args []string) error {
 	c := newCommon("cell resume")
 	pos, err := c.parse(args)
@@ -1348,8 +1431,12 @@ func cmdCellResume(args []string) error {
 	}
 	var bee, was, status string
 	var waits []string
+	var held string
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
+		if t := st.cell(id); t != nil {
+			held = holdText(t)
+		}
 		bee, was, err = resumeCell(realHost{}, st, id, time.Now().UTC())
 		if err == nil {
 			t := st.cell(id)
@@ -1366,8 +1453,11 @@ func cmdCellResume(args []string) error {
 		fmt.Fprintf(os.Stderr, "hive: warning: cell #%d is %s: a cancelled cell never satisfies --after\n", id, w)
 	}
 	how := "was blocked: " + was
-	if strings.HasPrefix(was, budgetNotePrefix) {
+	switch {
+	case strings.HasPrefix(was, budgetNotePrefix):
 		how = "starts despite its bee's budget; was held: " + strings.TrimPrefix(was, budgetNotePrefix)
+	case held != "":
+		how = "was " + held
 	}
 	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 		Time:   time.Now().UTC(),
@@ -1464,7 +1554,7 @@ func cellDetails(t *Cell, w *Bee) string {
 	line("gate", t.Gate)
 	line("spec-dir", t.SpecDir)
 	if t.NoCommit {
-		line("no-commit", "yes (done when the bee reports done)")
+		line("no-commit", "yes (done when the bee is idle and the report is written)")
 	}
 	if t.Report != "" {
 		report := t.Report
@@ -1484,6 +1574,7 @@ func cellDetails(t *Cell, w *Bee) string {
 		line("shared", "ran in the same tree as "+strings.Join(ids, " ")+" at the same time; commit-count and scope checks off")
 	}
 	line("imported", importedText(t))
+	line("hold", holdText(t))
 	line("note", t.Note)
 	line("allow", strings.Join(t.Allow, ", "))
 	line("deny", strings.Join(t.Deny, ", "))
@@ -1564,7 +1655,7 @@ func (x cio) cellAdd(args []string) error {
 	var after intList
 	c.fs.Var(&after, "after", "")
 	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
-	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee reports done")
+	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee is idle and its report is written")
 	ctxPolicy := c.fs.String("context", "", "keep|compact|reset|auto the bee's context after the cell, without asking the queen (overrides bees.<bee>.context and guards.context_default)")
 	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
 	report := c.fs.String("report", "", "file the bee writes its report to (needs --no-commit)")
