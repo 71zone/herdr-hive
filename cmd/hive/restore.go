@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 )
 
 // resumeFlags make omp or agy go on with an earlier session; hive passes none.
@@ -76,6 +77,9 @@ func syncRestored(h Host, c *Config, st *State, w *Bee) (string, error) {
 		}
 		if t.Status == CellRunning {
 			line += fmt.Sprintf("; the keeper sends cell #%d to the new session", t.ID)
+			if t.Hold != "" {
+				line += " after `hive cell resume " + strconv.Itoa(t.ID) + "`"
+			}
 		}
 	}
 	return line, nil

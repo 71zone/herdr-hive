@@ -185,26 +185,27 @@ type Cell struct {
 	SpecDir            string                       `json:"spec_dir,omitempty"` // topic of the --spec file: its directory (below .hive/specs/ when there); "" for no spec or one directly in .hive/specs/
 	Bee                string                       `json:"bee"`
 	After              []int                        `json:"after,omitempty"`
-	Status             string                       `json:"status"`                  // set only by transition
-	Base               string                       `json:"base,omitempty"`          // HEAD of the bee when the cell was dispatched
-	SubBases           map[string]string            `json:"sub_bases,omitempty"`     // same for each child repo; "" = no commit yet
-	Commit             string                       `json:"commit,omitempty"`        // the one commit the cell produced
-	Branch             string                       `json:"branch,omitempty"`        // the bee's comb branch when the cell finished
-	Context            string                       `json:"context,omitempty"`       // hive cell add --context: keep|compact|reset|auto after the cell; overrides bees.<bee>.context
-	Gate               string                       `json:"gate,omitempty"`          // how an auto context policy decided after the cell: "auto -> MODE because REASON"
-	NoCommit           bool                         `json:"no_commit,omitempty"`     // hive cell add --no-commit: done when the bee reports done
-	Report             string                       `json:"report,omitempty"`        // hive cell add --report: file the bee writes its report to
-	Parallel           bool                         `json:"parallel,omitempty"`      // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off
-	RequireFresh       bool                         `json:"require_fresh,omitempty"` // hive cell add --require-fresh: block instead of starting on a comb behind main that cannot sync
-	SharedWith         []int                        `json:"shared_with,omitempty"`   // cells that ran in the same tree at the same time; commit-count and scope checks off
-	Imported           []string                     `json:"imported,omitempty"`      // commits of other bees cherry-picked into the comb at dispatch
-	Carried            []string                     `json:"carried,omitempty"`       // commits a swarm moved with the cell, "sha" or "repo:sha", imported at dispatch
-	PreDirty           map[string][]string          `json:"pre_dirty,omitempty"`     // bee without a comb: per repo, paths with changes before the cell started
-	Note               string                       `json:"note,omitempty"`          // why blocked, or last nudge
-	Hold               string                       `json:"hold,omitempty"`          // running cell the keeper leaves open: paused, stopped or stopped_idle
-	ReportBefore       time.Time                    `json:"report_before,omitempty"` // mtime of the report file at dispatch; zero when there was none
-	Session            time.Time                    `json:"session,omitempty"`       // Bee.Started of the session that got the cell text
-	From               string                       `json:"from,omitempty"`          // bee it was moved from after a quota swarm
+	Status             string                       `json:"status"`                   // set only by transition
+	Base               string                       `json:"base,omitempty"`           // HEAD of the bee when the cell was dispatched
+	SubBases           map[string]string            `json:"sub_bases,omitempty"`      // same for each child repo; "" = no commit yet
+	Commit             string                       `json:"commit,omitempty"`         // the one commit the cell produced
+	Branch             string                       `json:"branch,omitempty"`         // the bee's comb branch when the cell finished
+	Context            string                       `json:"context,omitempty"`        // hive cell add --context: keep|compact|reset|auto after the cell; overrides bees.<bee>.context
+	Gate               string                       `json:"gate,omitempty"`           // how an auto context policy decided after the cell: "auto -> MODE because REASON"
+	NoCommit           bool                         `json:"no_commit,omitempty"`      // hive cell add --no-commit: done when the bee reports done
+	Report             string                       `json:"report,omitempty"`         // hive cell add --report: file the bee writes its report to
+	Parallel           bool                         `json:"parallel,omitempty"`       // hive cell add --parallel: may run while another cell runs in its tree; commit-count and scope checks off
+	RequireFresh       bool                         `json:"require_fresh,omitempty"`  // hive cell add --require-fresh: block instead of starting on a comb behind main that cannot sync
+	SharedWith         []int                        `json:"shared_with,omitempty"`    // cells that ran in the same tree at the same time; commit-count and scope checks off
+	Imported           []string                     `json:"imported,omitempty"`       // commits of other bees cherry-picked into the comb at dispatch
+	Carried            []string                     `json:"carried,omitempty"`        // commits a swarm moved with the cell, "sha" or "repo:sha", imported at dispatch
+	PreDirty           map[string][]string          `json:"pre_dirty,omitempty"`      // bee without a comb: per repo, paths with changes before the cell started
+	Note               string                       `json:"note,omitempty"`           // why blocked, or last nudge
+	Hold               string                       `json:"hold,omitempty"`           // running cell the keeper leaves open: paused, stopped or stopped_idle
+	ReportBefore       time.Time                    `json:"report_before,omitempty"`  // mtime of the report file at dispatch; zero when there was none
+	ReportStamped      bool                         `json:"report_stamped,omitempty"` // ReportBefore is recorded; false on cells sent by an older hive
+	Session            time.Time                    `json:"session,omitempty"`        // Bee.Started of the session that got the cell text
+	From               string                       `json:"from,omitempty"`           // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`
 	SawWorking         bool                         `json:"saw_working,omitempty"`
 	Verify             *string                      `json:"verify,omitempty"`

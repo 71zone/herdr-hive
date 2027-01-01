@@ -1152,10 +1152,14 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	running, configured, drift := modelDrift(h, c, w)
 	switch {
 	case mode == "reset" && restored(h, w): // /new would keep the process without its guards
+		hadComb := w.Comb != ""
 		if err := restartBee(h, c, st, w); err != nil {
 			return "", fmt.Errorf("restart resumed %s: %w", name, err)
 		}
 		note, restarted = fmt.Sprintf("restarted %s: it ran a resumed session without hive's launch flags and guards", name), true
+		if !hadComb && w.Comb != "" {
+			note += "; it now works in comb " + w.Comb
+		}
 	case mode == "reset" && (drift || combPending(c, w) && !beeHasBlockedCell(st, name)):
 		if note, err = restartNote(h, c, st, w, running, configured); err != nil {
 			return "", err

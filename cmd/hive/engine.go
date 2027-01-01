@@ -310,6 +310,7 @@ func (k *tick) dispatch(t *Cell) {
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
 	t.Hold, t.ReportBefore, t.PreDirty, t.Session = "", before, preDirty, w.Started
+	t.ReportStamped = true
 	t.TimeoutWarned, t.StallWarned, t.StallTold, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
@@ -357,6 +358,16 @@ func (k *tick) check(t *Cell) {
 	if err != nil {
 		k.block(t, "agent "+w.Agent+" is gone")
 		return
+	}
+	// A cell sent by an older hive has no report stamp: a report from before
+	// its dispatch is not its work. Read Dispatched before a hold moves it.
+	if t.NoCommit && !t.ReportStamped {
+		if p := reportPath(w, t); p != "" {
+			if m := reportStamp(p); m.Before(t.Dispatched) {
+				t.ReportBefore = m
+			}
+		}
+		t.ReportStamped = true
 	}
 	// Before the clock checks: new work after a stop ends the hold.
 	if status == "working" && t.Hold == holdStoppedQuiet {
@@ -869,12 +880,18 @@ func (k *tick) delivered(w *Bee, t *Cell) bool {
 func (k *tick) swarm(bee, why string) {
 	to, err := k.reserveFor(bee)
 	from := k.st.Bees[bee]
-	var carry, lost []string
+	var carry, lost, detached []string
+	var held []string
 	if err == nil {
-		carry, lost = k.carriedCommits(from)
+		carry, lost, detached = k.carriedCommits(from)
 	}
 	for _, t := range k.st.Cells {
 		if t.Bee != bee || (t.Status != CellTodo && t.Status != CellRunning) {
+			continue
+		}
+		// A paused or stopped cell keeps its bee and its hold.
+		if t.Status == CellRunning && t.Hold != "" {
+			held = append(held, "#"+strconv.Itoa(t.ID))
 			continue
 		}
 		if err != nil {
@@ -914,6 +931,12 @@ func (k *tick) swarm(bee, why string) {
 	}
 	if len(lost) > 0 {
 		msg += "; cannot read the commits of branch " + from.Branch + " (" + strings.Join(lost, "; ") + ")"
+	}
+	if len(detached) > 0 {
+		msg += "; carried commits that are only on a detached HEAD, not on branch " + from.Branch + " (" + strings.Join(detached, "; ") + ")"
+	}
+	if len(held) > 0 {
+		msg += fmt.Sprintf("; held cell %s stays on %s: run `hive revive %s` then `hive cell resume`, or cancel it", strings.Join(held, ", "), bee, bee)
 	}
 	e := Event{Time: k.now, Type: "swarm", From: bee, To: to, Msg: msg}
 	k.evs = append(k.evs, e)

@@ -48,9 +48,9 @@ func splitCommitID(id string) (rel, sha string) {
 // carriedCommits lists the commits on the comb branch of w that its main
 // branch lacks, oldest first per repo, as ids like Cell.Commit. lost says for
 // which repos they could not be read.
-func (k *tick) carriedCommits(w *Bee) (ids, lost []string) {
+func (k *tick) carriedCommits(w *Bee) (ids, lost, detached []string) {
 	if w == nil || w.Comb == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	for _, p := range combParts(k.h, k.cfg, w.Comb, w.Branch) {
 		if p.Err != "" && len(p.Unmerged) == 0 {
@@ -59,13 +59,18 @@ func (k *tick) carriedCommits(w *Bee) (ids, lost []string) {
 		}
 		for _, l := range p.Unmerged { // "<sha> <subject>" (unportedCommits)
 			sha, _, _ := strings.Cut(l, " ")
+			if w.Branch != "" {
+				if _, err := k.h.Git(p.Dir, "merge-base", "--is-ancestor", sha, w.Branch); err != nil {
+					detached = append(detached, repoName(p.Name)+": "+l)
+				}
+			}
 			if p.Name != "" {
 				sha = p.Name + ":" + sha
 			}
 			ids = append(ids, sha)
 		}
 	}
-	return ids, lost
+	return ids, lost, detached
 }
 
 // incomingCommits lists what dispatch brings into the comb for t: the commits
