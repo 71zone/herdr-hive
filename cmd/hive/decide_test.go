@@ -4,7 +4,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -168,7 +167,7 @@ func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
 	if f.tabs != 0 || len(f.daemons) != 1 || !strings.HasSuffix(f.daemons[0], "keeper -c /x/hive.yaml") {
 		t.Fatalf("tabs=%d daemons=%v", f.tabs, f.daemons)
 	}
-	mustWriteFile(t, filepath.Join(projectDir("p"), "keeper.pid"), []byte(itoa(os.Getpid())), 0o644)
+	liveKeeper(t, "p")
 	if err := ensureKeeper(f, cfg, "/x/hive.yaml", io.Discard); err != nil || len(f.daemons) != 1 {
 		t.Fatalf("started a second keeper: daemons=%v err=%v", f.daemons, err)
 	}
@@ -177,7 +176,8 @@ func TestEnsureKeeperStartsOnceInBackground(t *testing.T) {
 type delayedDaemonHost struct {
 	*fakeHost
 	delay   time.Duration
-	pidFile string
+	release chan func()
+	project string
 }
 
 func (d *delayedDaemonHost) Daemon(argv, env []string, logPath string) error {
@@ -186,7 +186,11 @@ func (d *delayedDaemonHost) Daemon(argv, env []string, logPath string) error {
 	}
 	go func() {
 		time.Sleep(d.delay)
-		_ = os.WriteFile(d.pidFile, []byte(itoa(os.Getpid())), 0o644)
+		release, err := claimKeeper(d.project, os.Getpid())
+		if err != nil {
+			release = func() {}
+		}
+		d.release <- release
 	}()
 	return nil
 }
@@ -200,8 +204,10 @@ func TestEnsureKeeperWaitsForDelayedPID(t *testing.T) {
 	h := &delayedDaemonHost{
 		fakeHost: newFake(),
 		delay:    80 * time.Millisecond,
-		pidFile:  pidPath(cfg.Project),
+		release:  make(chan func(), 1),
+		project:  cfg.Project,
 	}
+	defer func() { (<-h.release)() }()
 	if err := ensureKeeper(h, cfg, "/x/hive.yaml", io.Discard); err != nil {
 		t.Fatalf("ensureKeeper failed on delayed pid: %v", err)
 	}
@@ -260,7 +266,7 @@ func TestEnsureKeeperIgnoresStalePID(t *testing.T) {
 	}
 }
 
-func TestWriteKeeperPID(t *testing.T) {
+func TestClaimKeeper(t *testing.T) {
 	cfg := testCfg(t)
 	stale := deadPID(t)
 	if err := os.MkdirAll(projectDir(cfg.Project), 0o755); err != nil {
@@ -269,14 +275,19 @@ func TestWriteKeeperPID(t *testing.T) {
 	if err := os.WriteFile(pidPath(cfg.Project), []byte(itoa(stale)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeKeeperPID(cfg.Project, os.Getpid()); err != nil {
-		t.Fatalf("writeKeeperPID should overwrite stale pid: %v", err)
+	release, err := claimKeeper(cfg.Project, os.Getpid())
+	if err != nil {
+		t.Fatalf("claimKeeper should overwrite stale pid: %v", err)
 	}
 	if got := keeperPID(cfg.Project); got != os.Getpid() {
 		t.Fatalf("keeperPID=%d, want %d", got, os.Getpid())
 	}
-	if err := writeKeeperPID(cfg.Project, os.Getpid()+1); err == nil {
-		t.Fatal("expected error when a live keeper pid already exists")
+	if _, err := claimKeeper(cfg.Project, os.Getpid()+1); err == nil {
+		t.Fatal("expected error when a keeper is already running")
+	}
+	release()
+	if got := keeperPID(cfg.Project); got != 0 {
+		t.Fatalf("keeperPID=%d after release", got)
 	}
 }
 

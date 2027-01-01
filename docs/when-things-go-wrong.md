@@ -70,7 +70,7 @@ For example, before you restart the machine. Run `hive cell pause ID`, then ask 
 
 ## The keeper is not running
 
-- **Symptom**: cells stay `todo`, and no messages come. `hive doctor` prints `keeper is not running, so no cell is dispatched or checked`.
+- **Symptom**: cells stay `todo`, and no messages come. `hive status`, `hive cell add` and `hive cell list` warn that the keeper is not running, and `hive doctor` reports it. An `omp` queen with the hive extension can also get `[hive] the keeper stopped`.
 - **Meaning**: the background program stopped.
 - **What to do**: run `hive doctor --fix` or `hive up`. Both start the keeper.
 

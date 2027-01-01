@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -151,7 +150,7 @@ func TestDoctorHealthyHive(t *testing.T) {
 	if err := st.save(); err != nil {
 		t.Fatal(err)
 	}
-	mustWriteFile(t, pidPath(cfg.Project), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	liveKeeper(t, cfg.Project)
 	skills := filepath.Join(t.TempDir(), "skills")
 	if _, err := installSkillFor("omp", skills); err != nil {
 		t.Fatal(err)

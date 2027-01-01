@@ -47,7 +47,7 @@ Pide primero a la queen que ejecute `hive doctor`. Muestra cada problema y su so
 
 ## La keeper no funciona
 
-- **Señal**: las cells siguen en `todo`, no llegan mensajes y `hive doctor` dice que la keeper no funciona.
+- **Señal**: las cells siguen en `todo` y no llegan mensajes. `hive status`, `hive cell add`, `hive cell list` y `hive doctor` avisan de que la keeper no funciona. Una queen `omp` con la extensión de hive también puede recibir `[hive] the keeper stopped`.
 - **Significado**: se detuvo el proceso en segundo plano.
 - **Qué hacer**: la queen puede ejecutar `hive doctor --fix` o `hive up`. Ambos inician la keeper.
 

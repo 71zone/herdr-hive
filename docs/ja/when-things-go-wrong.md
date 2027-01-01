@@ -35,7 +35,7 @@ queen に更新手順を依頼してください。cell が終わるまで待ち
 
 ## keeper が動いていない
 
-cell が `todo` のままで通知がない場合、keeper が止まっている可能性があります。queen に `hive doctor --fix` または `hive up` を実行してもらいます。
+keeper が動いていないと、`hive status`、`hive cell add`、`hive cell list` が警告します。cell が `todo` のままで通知がない場合、keeper が止まっている可能性があります。queen に `hive doctor --fix` または `hive up` を実行してもらいます。
 
 ## コンピューターが遅い
 

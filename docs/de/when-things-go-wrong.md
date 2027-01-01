@@ -35,7 +35,7 @@ Bitte die queen um das Update. Warte auf laufende cells, starte keeper und bees 
 
 ## Der keeper läuft nicht
 
-Bleiben cells auf `todo` und kommen keine Meldungen, soll die queen `hive doctor --fix` oder `hive up` ausführen.
+`hive status`, `hive cell add` und `hive cell list` warnen, wenn der keeper nicht läuft. Bleiben cells auf `todo` und kommen keine Meldungen, soll die queen `hive doctor --fix` oder `hive up` ausführen.
 
 ## Der Computer ist langsam
 

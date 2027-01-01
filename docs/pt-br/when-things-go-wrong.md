@@ -35,7 +35,7 @@ Peça à queen que cuide da atualização. Espere as cells terminarem, reinicie 
 
 ## A keeper não está em execução
 
-Se as cells ficam em `todo` sem mensagens, peça à queen que execute `hive doctor --fix` ou `hive up`.
+`hive status`, `hive cell add` e `hive cell list` avisam quando a keeper não está em execução. Se as cells ficam em `todo` sem mensagens, peça à queen que execute `hive doctor --fix` ou `hive up`.
 
 ## O computador está lento
 

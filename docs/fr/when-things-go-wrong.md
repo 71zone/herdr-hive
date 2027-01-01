@@ -47,7 +47,7 @@ Demandez d’abord à la queen de lancer `hive doctor`. La commande liste chaque
 
 ## La keeper ne tourne pas
 
-- **Signe** : les cells restent en `todo`, aucun message n’arrive et `hive doctor` indique que la keeper est arrêtée.
+- **Signe** : les cells restent en `todo` et aucun message n’arrive. `hive status`, `hive cell add`, `hive cell list` et `hive doctor` signalent que la keeper est arrêtée. Une queen `omp` avec l’extension hive peut aussi recevoir `[hive] the keeper stopped`.
 - **Cause** : le processus en arrière-plan s’est arrêté.
 - **Action** : la queen lance `hive doctor --fix` ou `hive up`. Les deux relancent la keeper.
 

@@ -59,6 +59,8 @@ var noticeLevels = map[string]string{
 	"schedule": levelAction,
 	"tell":     levelAction, // hive tell --queens of another hive
 	"forage":   levelAction,
+	// A planned restart removes it before the queen is quiet.
+	keeperStoppedKind: levelAction,
 
 	"ask":          levelUrgent,
 	"asking":       levelUrgent,

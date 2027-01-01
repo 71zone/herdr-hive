@@ -38,7 +38,7 @@ For an `omp` queen, keeper notices, signals, schedule messages, guard warnings, 
 | Level | Kinds | Delivery |
 |---|---|---|
 | routine | `done` (another cell waits for it), `comb_behind`, `model`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear` | added to the next turn; starts none |
-| action | `review` (a done cell nothing else waits for), `signal`, `gate`, `schedule`, `tell`, `forage`, and any kind not listed | one merged turn once the queen is idle and the human has been quiet for `guards.notice_quiet_s` |
+| action | `review` (a done cell nothing else waits for), `signal`, `gate`, `schedule`, `tell`, `forage`, [`keeper_stopped`](keeper.md#when-it-is-not-running) (the next keeper removes it), and any kind not listed | one merged turn once the queen is idle and the human has been quiet for `guards.notice_quiet_s` |
 | urgent | `ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`, `queen_watch` | at once; behind the current run when she is working |
 
 A turn that any level starts, or that you start, takes every waiting notice. Nothing is typed into the composer and unsent text stays there. A notice file is removed only after the model answered with the notice in context, so `/new`, a reload, an aborted turn or a keeper restart does not lose it, and a conversation that already holds it does not get it again. A follow-up that omp drops from its queue on Escape or `hive stop` is sent again; one that omp moves into the history instead (omp 19.9 does) is answered with the next turn. `hive down` removes the queue, and `hive adopt` or a keeper start removes other projects' markers for the queen's pane.

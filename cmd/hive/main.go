@@ -584,6 +584,7 @@ func cmdStatus(args []string) error {
 	if err != nil {
 		return err
 	}
+	warnKeeperDown(os.Stderr, cfg.Project, "no cell is dispatched or checked")
 	h := realHost{}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
@@ -1328,6 +1329,7 @@ func cmdCell(args []string) error {
 		if err != nil {
 			return err
 		}
+		warnKeeperDown(os.Stderr, cfg.Project, "no cell is dispatched or checked")
 		printFilteredCells(st, liveCellBees(realHost{}, cfg, st), filt, time.Now(), false)
 		return nil
 	}
@@ -1798,6 +1800,7 @@ func (x cio) cellAdd(args []string) error {
 	if t.NoCommit && t.Report == defaultReportPath(hiveDir, t.ID) {
 		_ = os.MkdirAll(filepath.Dir(t.Report), 0o755)
 	}
+	warnKeeperDown(x.err, cfg.Project, fmt.Sprintf("cell #%d stays todo", t.ID))
 	if *asJSON {
 		b, err := json.Marshal(struct {
 			ID  int    `json:"id"`
@@ -1839,18 +1842,6 @@ func cellBee(cfg *Config, path, to, kind string) (string, error) {
 	return to, nil
 }
 
-func writeKeeperPID(project string, pid int) error {
-	unlock, err := lockProject(project)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if existing := keeperPID(project); existing != 0 {
-		return fmt.Errorf("a keeper is already running for %s (pid %d)", project, existing)
-	}
-	return os.WriteFile(pidPath(project), []byte(strconv.Itoa(pid)), 0o644)
-}
-
 func logKeeperLine(logPath, line string) {
 	if logPath == "" {
 		return
@@ -1887,10 +1878,15 @@ func cmdRun(args []string) (retErr error) {
 			logKeeperLine(logPath, msg)
 		}
 	}()
-	if err := writeKeeperPID(cfg.Project, os.Getpid()); err != nil {
+	// Catch signals before the claim: whoever sees this keeper can stop it.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	release, err := claimKeeper(cfg.Project, os.Getpid())
+	if err != nil {
 		return err
 	}
-	defer os.Remove(pidPath(cfg.Project))
+	defer release()
+	dropKeeperStopped(cfg.Project)
 	if warns, err := guardWarnings(realHost{}, cfg); err == nil {
 		for _, w := range warns {
 			fmt.Fprintln(os.Stderr, w)
@@ -1913,13 +1909,12 @@ func cmdRun(args []string) (retErr error) {
 		log:    os.Stderr,
 		out:    os.Stdout,
 	}
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	fmt.Printf("hive keeper: project %s, every %s (ctrl+c to stop)\n", cfg.Project, *every)
 	tick := time.NewTicker(*every)
 	defer tick.Stop()
 	for {
 		if err := k.pass(time.Now().UTC()); err != nil {
+			reportKeeperStop(k.h, k.cfg, err)
 			return err
 		}
 		select {
@@ -1927,6 +1922,7 @@ func cmdRun(args []string) (retErr error) {
 			msg := "hive keeper: stopped (signal)"
 			fmt.Fprintln(os.Stderr, msg)
 			logKeeperLine(logPath, msg)
+			reportKeeperStop(k.h, k.cfg, nil)
 			return nil
 		case <-tick.C:
 		}
@@ -2342,21 +2338,6 @@ func cmdHarvest(args []string) error {
 		return run(st)
 	}
 	return Mutate(cfg.Project, path, false, run)
-}
-
-func pidPath(project string) string { return filepath.Join(projectDir(project), "keeper.pid") }
-
-// keeperPID returns the pid of a live keeper, or 0.
-func keeperPID(project string) int {
-	b, err := os.ReadFile(pidPath(project))
-	if err != nil {
-		return 0
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != nil {
-		return 0
-	}
-	return pid
 }
 
 // keeperStartWait is how long ensureKeeper waits for the new keeper to appear.

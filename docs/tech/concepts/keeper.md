@@ -16,7 +16,7 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 
 # Start and stop
 
-- `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 5 seconds for `keeper.pid` to appear with a live process.
+- `hive up` and `hive adopt` start it as a **detached background process**: own session (`Setsid`), no terminal, output in `<state>/<project>/keeper.log`. They wait up to 5 seconds for `keeper.pid` to appear with a live keeper.
 - Only one keeper runs per project. A second `hive keeper` fails with the pid of the first.
 - `hive down` sends SIGTERM to the pid. Ctrl+C stops a foreground run.
 - Every exit (error such as `project is not up`, or signal) writes its reason to `keeper.log` and stderr.
@@ -25,6 +25,13 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 - Else, within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held. Held lines are kept in state (`queen_digest`), so a keeper restart does not lose them.
 - For an `omp` queen the keeper reads her session transcript and counts her tool calls without a cell: one reminder at the 6th, one warning (after an Escape) at the 21st (`guards.queen_watch`). See [queen watch](queen.md#queen-watch).
 - The keeper does not restart by itself after a reboot. Run `hive up` again.
+
+# When it is not running
+
+- A keeper holds `keeper.lock` while it runs, and the system drops that lock however the process dies. A `keeper.pid` left by a reboot or a kill does not count, also when another process has that pid now. A keeper of an older hive holds no lock: it counts when the process of that pid is a `keeper` command.
+- `hive status` and `hive cell list` warn that no cell is dispatched or checked; `hive cell add` warns that the cell stays todo. `hive doctor` reports it, and `hive doctor --fix` or `hive up` starts one.
+- A keeper that stops with an error tells the queen. A keeper that stops by signal (a shutdown, a Herdr restart) leaves a `keeper_stopped` notice in her [notice queue](queen.md#notice-queue) when her extension has read that queue; it types nothing into her chat. The next keeper removes the notice. After `hive down` nobody is told.
+- A keeper that is killed outright, or a machine that loses power, leaves no message: the warnings above are how you find out.
 
 # What it does each pass
 

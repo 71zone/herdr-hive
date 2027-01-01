@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -301,4 +304,194 @@ func TestContextGateErrorWhenBeeHasRunningCell(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "already has a running cell") || !strings.Contains(err.Error(), "wait for the cell to finish") {
 		t.Fatalf("expected clear gate error, got %v", err)
 	}
+}
+
+// liveKeeper makes the test process the project's running keeper.
+func liveKeeper(t *testing.T, project string) {
+	t.Helper()
+	release, err := claimKeeper(project, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+}
+
+// After a reboot or a kill the pid file stays, and its pid can belong to any
+// process: only a keeper that holds the lock is alive.
+func TestKeeperIsAliveOnlyWhileItHoldsItsLock(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	pid := []byte(itoa(os.Getpid())) // a live process that is not a keeper
+	if err := os.MkdirAll(projectDir("p"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, pidPath("p"), pid, 0o644)
+	if got := keeperPID("p"); got != 0 {
+		t.Fatalf("pid reused without a lock file: keeperPID=%d", got)
+	}
+	release, err := claimKeeper("p", os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := keeperPID("p"); got != os.Getpid() {
+		t.Fatalf("running keeper: keeperPID=%d", got)
+	}
+	release()
+	mustWriteFile(t, pidPath("p"), pid, 0o644) // as a killed keeper leaves it
+	if got := keeperPID("p"); got != 0 {
+		t.Fatalf("pid reused after the keeper died: keeperPID=%d", got)
+	}
+}
+
+// A keeper of an older hive holds no lock; it must still count, or the next
+// hive up starts a second one.
+func TestKeeperOfAnOlderHiveCountsAsAlive(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	if err := os.MkdirAll(projectDir("p"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := exec.Command("/bin/sh", "-c", "read line", "keeper")
+	stdin, err := old.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = old.Wait()
+	})
+	mustWriteFile(t, pidPath("p"), []byte(itoa(old.Process.Pid)), 0o644)
+	if got := keeperPID("p"); got != old.Process.Pid {
+		t.Fatalf("keeperPID=%d, want %d", got, old.Process.Pid)
+	}
+}
+
+// A real keeper process stops by signal, as on a shutdown: status and cell add
+// say so, the queen has a notice waiting, and the next keeper removes it.
+func TestAStoppedKeeperIsReported(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hive.yaml")
+	mustWriteFile(t, path, []byte("version: 1\nproject: p\nrepo: "+dir+"\nqueen: {harness: omp}\nbees:\n  dev: {harness: omp}\n"), 0o644)
+	state := filepath.Join(dir, "state")
+	t.Setenv("HIVE_STATE_DIR", state)
+	if err := Mutate("p", path, true, func(st *State) error {
+		st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", Harness: "omp", Pane: "w1:p1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	heartbeat(t, "p", "w1:p1", time.Now())
+	env := []string{"HIVE_STATE_DIR=" + state}
+	stopNotices := func() (texts []string) {
+		for _, n := range pendingNotices("p") {
+			if n.Kind == keeperStoppedKind {
+				texts = append(texts, n.Text)
+			}
+		}
+		return texts
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+		}
+	}
+	status := func() string {
+		t.Helper()
+		_, stderr, code := runHive(t, dir, env, "status", "-c", path)
+		if code != 0 {
+			t.Fatalf("status: %d %s", code, stderr)
+		}
+		return stderr
+	}
+	start := func() *exec.Cmd {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "keeper", "-c", path, "--every", "50ms")
+		cmd.Dir = dir
+		cmd.Env = append(env, "HIVE_TEST_RUN_MAIN=1", "PATH=/usr/bin:/bin", "HOME="+dir,
+			"HERDR_BIN_PATH="+filepath.Join(dir, "no-herdr"))
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		waitFor("the keeper", func() bool { return keeperPID("p") == cmd.Process.Pid })
+		return cmd
+	}
+	stop := func(cmd *exec.Cmd) {
+		t.Helper()
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := start()
+	if got := status(); strings.Contains(got, "keeper is not running") {
+		t.Fatalf("status with a running keeper: %q", got)
+	}
+	stop(first)
+	if got := stopNotices(); len(got) != 1 || !strings.Contains(got[0], "the keeper stopped (signal)") {
+		t.Fatalf("queen notices after the stop: %q", got)
+	}
+	if got := status(); !strings.Contains(got, "keeper is not running") || !strings.Contains(got, "hive up") {
+		t.Fatalf("status without a keeper: %q", got)
+	}
+	_, stderr, code := runHive(t, dir, env, "cell", "add", "later", "--to", "dev", "--text", "x", "-c", path)
+	if code != 0 || !strings.Contains(stderr, "cell #1 stays todo") {
+		t.Fatalf("cell add without a keeper: %d %q", code, stderr)
+	}
+	if err := Mutate("p", path, false, func(st *State) error { st.Cells = nil; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	second := start()
+	waitFor("the old notice to go", func() bool { return len(stopNotices()) == 0 })
+	stop(second)
+}
+
+func TestKeeperStopReportReachesTheQueen(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		heartbeat     bool
+		down          bool
+		cause         error
+		queued, typed bool
+	}{
+		{name: "error, extension reading", heartbeat: true, cause: errors.New("disk full"), queued: true},
+		{name: "error, no extension", cause: errors.New("disk full"), typed: true},
+		{name: "signal, no extension: nothing typed at a shutdown"},
+		{name: "signal after hive down", heartbeat: true, down: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, cfg, st := noticeFixture(t)
+			if tc.down {
+				delete(st.Bees, "queen")
+			}
+			if err := st.save(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.heartbeat {
+				heartbeat(t, "p", "w1:p1", time.Now())
+			}
+			reportKeeperStop(f, cfg, tc.cause)
+			if got := len(pendingNotices("p")) == 1; got != tc.queued {
+				t.Fatalf("queued %v", pendingNotices("p"))
+			}
+			if got := len(f.promptsTo("p-queen")) == 1; got != tc.typed {
+				t.Fatalf("typed %v", f.prompts)
+			}
+		})
+	}
+	t.Run("unreadable state", func(t *testing.T) {
+		f, cfg, _ := noticeFixture(t)
+		mustWriteFile(t, statePath("p"), []byte("{"), 0o644)
+		reportKeeperStop(f, cfg, errors.New("bad state"))
+		if got := f.promptsTo("p-queen"); len(got) != 1 || !strings.Contains(got[0], "bad state") {
+			t.Fatalf("typed %v", f.prompts)
+		}
+	})
 }
