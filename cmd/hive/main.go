@@ -94,7 +94,7 @@ Bees:
   comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes),
                          prune worktrees and delete leftover comb branches in every owning repo
   comb sync BEE          move each repo of the bee's comb onto main when it holds no unmerged commit
-                         (cherry-picks count as merged) and the trees are clean; else print what blocks it
+                         (cherry-picks and squashes count) and the trees are clean; else print what blocks it
 
 Cells:
   cell add TITLE (--to BEE | --kind KIND) [--spec FILE|NAME | --text TEXT|-] [--no-preamble] [--after ID]... [--verify CMD] [--allow GLOBS] [--deny GLOBS] [--timeout MIN] [--no-commit [--report FILE]] [--context keep|compact|reset|auto] [--parallel] [--require-fresh] [--json]

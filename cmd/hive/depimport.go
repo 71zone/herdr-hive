@@ -67,7 +67,7 @@ func repoName(rel string) string {
 
 // importDeps brings into w's comb every commit of a cross-bee --after
 // dependency of t that the comb branch does not hold yet (by ancestry, patch
-// id, or a `cherry picked from commit` line), oldest first, with git
+// id, a `cherry picked from commit` line, or content), oldest first, with git
 // cherry-pick. A commit the comb lacks is fetched from the comb of the bee
 // that made it, else from the project repo. A bee without a comb works in
 // the project repo itself and gets nothing. On a dirty repo, a conflict or a
@@ -88,7 +88,7 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 		}
 	}()
 	clean := map[string]bool{}
-	for _, d := range deps {
+	for i, d := range deps {
 		if d.Rel != "" && !slices.Contains(w.Subs, d.Rel) {
 			continue // the bee does not work in this repo
 		}
@@ -113,6 +113,9 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 		}
 		if marked, err := k.h.Git(dir, "log", "-1", "--format=%h", "--fixed-strings", "--grep=cherry picked from commit "+full, "HEAD"); err == nil && marked != "" {
 			continue // picked by hand with -x
+		}
+		if k.depContained(dir, full, d.Rel, deps[i+1:]) {
+			continue // squashed, or ported with another patch
 		}
 		if !clean[dir] {
 			status, err := k.h.Git(dir, "status", "--porcelain")
@@ -140,6 +143,28 @@ func (k *tick) importDeps(w *Bee, t *Cell) (note string) {
 		k.emit(t, "imported", entry+" into the comb of "+w.Bee)
 	}
 	return ""
+}
+
+// depContained reports whether the comb at dir already holds the content of
+// full (mergeAddsNothing), or of a later dependency of the same repo built on
+// it: a squash of both, where the later one changed lines of the earlier.
+func (k *tick) depContained(dir, full, rel string, later []depCommit) bool {
+	if mergeAddsNothing(k.h, dir, "HEAD", full) {
+		return true
+	}
+	for _, d := range later {
+		if d.Rel != rel {
+			continue
+		}
+		tip, err := k.depObject(dir, d)
+		if err != nil {
+			continue // its own turn reports it
+		}
+		if _, err := k.h.Git(dir, "merge-base", "--is-ancestor", full, tip); err == nil && mergeAddsNothing(k.h, dir, "HEAD", tip) {
+			return true
+		}
+	}
+	return false
 }
 
 // depObject returns the full id of d's commit in dir, fetching it first

@@ -123,7 +123,7 @@ func (k *tick) markSharedTrees() {
 // They go to the queen: in a tree another cell shared they may be that
 // cell's, and in a checkout others commit in, an amend could rewrite theirs.
 func (k *tick) guardWarning(t *Cell, findings string) {
-	why := "others committed in this checkout after or between the bee's commits, so a fix could rewrite theirs"
+	why := "others committed after or between the bee's commits, or main already has them, so a fix could rewrite history that is not the bee's alone"
 	if t.checksOff() {
 		why = "another cell ran in this tree, so the finding may be its, and an amend could rewrite its commit"
 	}

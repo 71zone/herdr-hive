@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -187,7 +188,7 @@ func checkReusable(h Host, c *Config, cb combRef) (subs []string, ext map[string
 // repo inside it, or a repo next to it at <comb>--<name>.
 type combPart struct {
 	Name, Owner, Dir string
-	Unmerged         []string // "<sha> <subject>" not reachable from the owner's main branch
+	Unmerged         []string // "<sha> <subject>" the owner's main branch lacks (unportedCommits)
 	Dirty            bool
 	Err              string
 }
@@ -245,12 +246,21 @@ func combParts(h Host, c *Config, dir, branch string) []combPart {
 		if _, err := h.Git(p.Owner, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 			revs = append(revs, "refs/heads/"+branch)
 		}
-		log, err := h.Git(p.Dir, append(append([]string{"log", "--format=%h %s"}, revs...), "--not", main)...)
-		if err != nil {
-			p.Err = err.Error()
+		for _, rev := range revs {
+			unported, err := unportedCommits(h, p.Dir, main, rev)
+			if err != nil {
+				p.Err = err.Error()
+				break
+			}
+			for _, l := range unported {
+				if !slices.Contains(p.Unmerged, l) {
+					p.Unmerged = append(p.Unmerged, l)
+				}
+			}
+		}
+		if p.Err != "" {
 			continue
 		}
-		p.Unmerged = nonEmptyLines(log)
 		status, err := h.Git(p.Dir, "status", "--porcelain")
 		if err != nil {
 			p.Err = err.Error()
@@ -484,11 +494,11 @@ func gcCombBranches(h Host, st *State, repo string, out io.Writer) (int, error) 
 		if err != nil {
 			return n, err
 		}
-		log, err := h.Git(repo, "log", "--format=%h %s", "refs/heads/"+b, "--not", main)
+		lines, err := unportedCommits(h, repo, main, "refs/heads/"+b)
 		if err != nil {
 			return n, err
 		}
-		if lines := nonEmptyLines(log); len(lines) > 0 {
+		if len(lines) > 0 {
 			fmt.Fprintf(out, "kept branch %s in %s: commits not reachable from main\n  %s\n", b, repo, strings.Join(lines, "\n  "))
 			continue
 		}
@@ -602,9 +612,8 @@ func nCommits(n int) string {
 
 // combSync moves every repo of bee's comb onto that repo's main branch, each
 // repo on its own. A repo on the comb branch moves when its tree is clean and
-// it holds no commit main lacks: by patch id, so a commit the queen
-// cherry-picked to main counts as merged, and no merge commit main does not
-// reach. A repo on a detached HEAD under the same conditions is checked out
+// it holds no commit main lacks (unportedCommits: a commit the queen
+// cherry-picked or squashed to main counts as merged). A repo on a detached HEAD under the same conditions is checked out
 // detached at main's tip; no branch is made. No cell of the bee may be
 // running. It prints one line per repo that moved or is blocked (with why,
 // and for unmerged detached commits the command that keeps or drops them),
@@ -677,21 +686,10 @@ func syncRepo(h Host, bee, dir, name string) (string, error) {
 	} else if status != "" {
 		return "", errors.New("the working tree has uncommitted changes")
 	}
-	cherry, err := h.Git(dir, "cherry", "-v", main, "HEAD")
+	unmerged, err := unportedCommits(h, dir, main, "HEAD")
 	if err != nil {
 		return "", err
 	}
-	var unmerged []string
-	for _, l := range nonEmptyLines(cherry) {
-		if rest, ok := strings.CutPrefix(l, "+ "); ok {
-			unmerged = append(unmerged, rest)
-		}
-	}
-	merges, err := h.Git(dir, "log", "--merges", "--format=%H %s", "HEAD", "--not", main)
-	if err != nil {
-		return "", err
-	}
-	unmerged = append(unmerged, nonEmptyLines(merges)...)
 	mainName := shortRef(main)
 	if len(unmerged) > 0 && detached {
 		head, _ := h.Git(dir, "rev-parse", "--short", "HEAD")
@@ -716,7 +714,7 @@ func syncRepo(h Host, bee, dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Every commit of HEAD is on main (by patch id): a fast-forward when the
+	// Every commit of HEAD is on main: a fast-forward when the
 	// branch has no commit of its own, else drop the copies. A detached HEAD
 	// stays detached, at main's tip.
 	args, what := []string{"merge", "--ff-only", "-q", main}, shortRef(cur)

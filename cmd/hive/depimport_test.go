@@ -117,6 +117,25 @@ func TestDispatchImportSkipsCommitPickedByHandWithX(t *testing.T) {
 	}
 }
 
+// The queen squashed two dependency cells onto main, the second of which
+// changed the line the first added: neither is picked again.
+func TestDispatchImportSkipsSquashedCommits(t *testing.T) {
+	repo, st, a, b := importSetup(t)
+	second := commitAs(t, a.CWD, "a.txt", "from a, improved\n", "feat: improve a")
+	st.Cells = append(st.Cells, &Cell{ID: 3, Title: "three", Bee: "a", Status: CellDone, Commit: second, After: []int{1}, Finished: time.Now()})
+	st.cell(2).After = []int{3}
+	runGit(t, repo, "merge", "-q", "--squash", a.Branch)
+	commitAs(t, repo, "queen.txt", "q\n", "feat: add a, squashed")
+	runGit(t, b.CWD, "reset", "-q", "--hard", runGit(t, repo, "rev-parse", "HEAD"))
+	before := runGit(t, b.CWD, "rev-parse", "HEAD")
+	k := &tick{h: &importHost{}, st: st, now: time.Now()}
+	two := st.cell(2)
+	k.dispatch(two)
+	if two.Status != CellRunning || len(two.Imported) != 0 || runGit(t, b.CWD, "rev-parse", "HEAD") != before {
+		t.Fatalf("status %s (note %q), imported %q; want running with nothing imported", two.Status, two.Note, two.Imported)
+	}
+}
+
 func TestDispatchImportConflictBlocks(t *testing.T) {
 	_, st, _, b := importSetup(t)
 	commitAs(t, b.CWD, "a.txt", "from b\n", "feat: b's own a")

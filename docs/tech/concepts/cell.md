@@ -75,7 +75,7 @@ For a `--no-commit` cell the rules say instead: this cell makes no commit, do no
 
 A comb bee's branch does not hold the commits of another bee's comb. So before the prompt goes out, the keeper brings into the comb the commit of every `after` cell of another bee (and of the cells those wait on, through cells of any bee), oldest finished first, per repo for a meta workspace (`<repo>:<sha>`):
 
-- A commit the comb already holds is skipped: `HEAD` reaches it, a commit of the branch has the same patch id, or a commit carries the line `cherry picked from commit <sha>` (a pick by hand with `git cherry-pick -x`).
+- A commit the comb already holds is skipped: `HEAD` reaches it, a commit of the branch has the same patch id, a commit carries the line `cherry picked from commit <sha>` (a pick by hand with `git cherry-pick -x`), or merging it (or a later dependency built on it) would change nothing, as after a squash.
 - A commit the comb lacks is fetched from the comb of the bee that made it, else from the project repo, then applied with `git cherry-pick`. A child repo the bee does not work in is skipped.
 - Each pick writes an `imported` event; `hive cell show ID` prints `imported: N from --after cells of other bees: #1 .:abc1234 as 9f8e7d6, ...`.
 - `base` is read after the picks, so the imported commits are never counted as the cell's commit.
@@ -94,7 +94,7 @@ After the bee stops working the keeper checks the main repo and each child repo 
 | 0 or 2+ | dirty | problem |
 | 2+ | clean | problem (squash) |
 
-A cell commit is one since `base` that the repo's main branch (`main`, else `master`, else `origin/HEAD`), read at check time, does not reach. Commits a bee brought in from main during the cell (`git merge --ff-only main`, or a merge after the queen merged its last cell) do not count, and the contract guards diff only the cell's commit. A repo checked out on its main branch itself counts every commit since `base`. When commits from main were left out the problem text says how many (`3 commits from main are not counted`) and asks the bee to squash only its own commits; it never suggests `git reset --soft <base>`, which would fold main's commits into the cell's commit.
+A cell commit is one since `base` that the repo's main branch (`main`, else `master`, else `origin/HEAD`), read at check time, does not reach. Commits a bee brought in from main during the cell (`git merge --ff-only main`, or a merge after the queen merged its last cell) do not count, and the contract guards diff only the cell's commit. A commit the bee made itself still counts when main reaches it, for example because the queen fast-forwarded main before the keeper looked: the reflog of the worktree's `HEAD` tells which commits were made there. Guard findings on such a commit go to the queen as a `guard_warning`, since an amend would rewrite main's history, and several of them are kept as they are, not squashed. A repo checked out on its main branch itself counts every commit since `base`. When commits from main were left out the problem text says how many (`3 commits from main are not counted`) and asks the bee to squash only its own commits; it never suggests `git reset --soft <base>`, which would fold main's commits into the cell's commit.
 
 ## A checkout the bee shares
 

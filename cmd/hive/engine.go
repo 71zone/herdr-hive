@@ -885,8 +885,14 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 		case rc.commits == 0 && !rc.dirty:
 		case rc.commits == 1 && !rc.dirty:
 			tr := touchedRepo{Rel: rel, Base: base, Head: "HEAD"}
-			if rc.fromMain > 0 { // HEAD is the cell's commit, on top of the commits from main
+			if rc.fromMain > 0 { // the cell's commit, on top of the commits from main
 				tr.Base = rc.head + "^"
+			}
+			if rc.landed { // main has it: an amend would rewrite main's history
+				tr.Buried = true
+				if !rc.onTop {
+					tr.Head = rc.mine[0]
+				}
 			}
 			if rc.others > 0 {
 				if base != "" {
@@ -902,7 +908,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 			}
 			ids = append(ids, head)
 			touched = append(touched, tr)
-		case rc.others > 0 && rc.commits > 1 && rc.reset == "" && !rc.dirty:
+		case rc.commits > 1 && (rc.landed || rc.others > 0 && rc.reset == "") && !rc.dirty:
 			// No squash is safe here: each commit is checked and kept.
 			var own []string
 			for _, sha := range rc.mine {
@@ -917,7 +923,11 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 				}
 				touched = append(touched, tr)
 			}
-			warning = strings.TrimSpace(warning + " " + unsquashedWarning(rel, w.Bee, own))
+			why := "with commits of others between or after them; squashing them would rewrite those"
+			if rc.landed {
+				why = "and " + rc.main + " already has some of them; squashing would rewrite its history"
+			}
+			warning = strings.TrimSpace(warning + " " + unsquashedWarning(rel, w.Bee, own, why))
 			if rel != "" {
 				for i := range own {
 					own[i] = rel + ":" + own[i]
@@ -1050,24 +1060,27 @@ func describe(rel string, rc repoCount, base string, shared bool) string {
 
 // repoCount is what verify finds in one repo.
 type repoCount struct {
-	commits  int    // the cell's commits: since base and not reachable from main
+	commits  int    // the cell's commits: since base, not brought in from main
 	fromMain int    // commits since base that main reaches: the bee brought main in
-	main     string // the main branch, short name, when fromMain > 0
+	main     string // the main branch, short name, when the repo is not on it
 	head     string // short id of the cell's newest commit, else of HEAD
 	dirty    bool
 
 	// Set when the bee's commits are recorded (countOwn).
 	attributed bool
-	mine       []string // full ids of the cell's commits, newest first
-	others     int      // commits since base that someone else made
-	onTop      bool     // HEAD is the cell's newest commit
-	reset      string   // `git reset --soft` target that squashes only mine
+	others     int    // commits since base that someone else made
+	reset      string // `git reset --soft` target that squashes only mine
+
+	// Set by countOwn and countLanded.
+	mine   []string // full ids of the cell's commits, newest first
+	onTop  bool     // HEAD is the cell's newest commit
+	landed bool     // main reaches some of the cell's commits
 }
 
 // verify counts the commits since base and reports a dirty tree. When the
 // repo is not on its main branch, commits the main branch reaches at check
-// time do not count: a bee that fast-forwarded or merged main into its
-// branch did not make them. With mine (beeCommits), only commits in it count.
+// time do not count, unless they were made in this worktree (countLanded): a
+// bee that fast-forwarded or merged main into its branch did not make them. With mine (beeCommits), only commits in it count.
 func verify(h Host, dir, base string, mine map[string]bool, isDirty func(string) bool) (rc repoCount, err error) {
 	rng := base + "..HEAD"
 	if base == "" { // the repo had no commit when the cell started
@@ -1098,6 +1111,14 @@ func verify(h Host, dir, base string, mine map[string]bool, isDirty func(string)
 				return repoCount{}, err
 			}
 			rc.fromMain, rc.commits, rc.main = rc.commits-own, own, shortRef(main)
+			if rc.fromMain > 0 {
+				if err := rc.countLanded(h, dir, rng, main); err != nil {
+					return repoCount{}, err
+				}
+				if rc.landed {
+					at = rc.mine[0]
+				}
+			}
 		}
 	}
 	if rc.head, err = h.Git(dir, "rev-parse", "--short", at); err != nil {

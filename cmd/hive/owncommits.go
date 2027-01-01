@@ -126,11 +126,12 @@ func (k *tick) dirtCheck(w *Bee, t *Cell, rel string) func(string) bool {
 }
 
 // unsquashedWarning tells the queen about a cell that keeps more than one
-// commit of its bee because others committed between them.
-func unsquashedWarning(rel string, bee string, ids []string) string {
+// commit of its bee, because a squash would rewrite history that is not the
+// bee's alone (why).
+func unsquashedWarning(rel, bee string, ids []string, why string) string {
 	where := ""
 	if rel != "" {
 		where = "In `" + rel + "`: "
 	}
-	return fmt.Sprintf("%sbee %s made %d commits (%s) with commits of others between or after them; squashing them would rewrite those, so the cell keeps them all.", where, bee, len(ids), strings.Join(ids, ", "))
+	return fmt.Sprintf("%sbee %s made %d commits (%s) %s, so the cell keeps them all.", where, bee, len(ids), strings.Join(ids, ", "), why)
 }
