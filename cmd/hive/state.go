@@ -51,18 +51,21 @@ type Bee struct {
 	// budget is raised).
 	BudgetNoticed bool `json:"budget_noticed,omitempty"`
 	BudgetHeld    bool `json:"budget_held,omitempty"`
-	// ResetCheck is set when the keeper's context policy sent /new to an omp
-	// bee with a model in hive.yaml: the keeper holds the bee's next cell
-	// until it has read the new session's model (or waited resetModelWait),
-	// and restarts the pane when omp started that session on another model.
+	// ResetCheck is set when a reset sent /new to an omp bee with a model in
+	// hive.yaml: the keeper checks the new session's model once omp has
+	// written its transcript (checkResetModel).
 	ResetCheck *ResetCheck `json:"reset_check,omitempty"`
 }
 
-// ResetCheck is the pending model check after the keeper's /new: Prev is
-// the transcript of the session before /new, Since when /new was sent.
+// ResetCheck is the pending model check after /new: Prev is the transcript
+// of the session before it. Drift is set when the new session runs another
+// model than hive.yaml's and the bee could not be restarted (working, or a
+// blocked cell): its next cell waits for the restart. BlockedTold is set
+// once the queen heard that a blocked cell holds the restart.
 type ResetCheck struct {
-	Prev  string    `json:"prev,omitempty"`
-	Since time.Time `json:"since"`
+	Prev        string `json:"prev,omitempty"`
+	Drift       bool   `json:"drift,omitempty"`
+	BlockedTold bool   `json:"blocked_told,omitempty"`
 }
 
 // SubDir is the directory where the bee works on sub: its external repo dir,

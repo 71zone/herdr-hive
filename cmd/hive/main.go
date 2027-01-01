@@ -897,15 +897,10 @@ func cmdContextGate(mode string, args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	// agent and prev: the bee's agent and its omp transcript before /new.
-	var agent, prev string
 	if mode != "keep" { // keep sends nothing to the pane, so it never waits for it
 		if st, err := View(cfg.Project); err == nil {
 			if w, err := beeOf(st, pos[0]); err == nil && !beeBusy(st, pos[0]) {
 				waitBeeSettled(realHost{}, w.Agent, gateWaitTimeout, gateWaitInterval)
-				if r, ok := cfg.BeeByName(w.Bee); ok && r.Model != "" && w.Harness == "omp" {
-					agent, prev = w.Agent, transcriptPath(realHost{}, w.Agent)
-				}
 			}
 		}
 	}
@@ -939,21 +934,6 @@ func cmdContextGate(mode string, args []string) error {
 		fmt.Fprintln(os.Stderr, "hive: warning:", note)
 	}
 	fmt.Printf("%s %s (context gate cleared)\n", mode, pos[0])
-	if mode == "reset" && agent != "" && !strings.HasPrefix(note, "restarted ") {
-		// --model applies to the first session of an omp process only, so
-		// the session /new started may run omp's default model (issue 64).
-		model := waitNewSession(realHost{}, agent, prev, resetModelWait, resetModelInterval)
-		var line string
-		if err := Mutate(cfg.Project, path, false, func(st *State) (err error) {
-			line, err = afterReset(realHost{}, cfg, st, pos[0], model)
-			return err
-		}); err != nil {
-			return err
-		}
-		if line != "" {
-			fmt.Println(line)
-		}
-	}
 	return nil
 }
 
@@ -1056,8 +1036,22 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 		if mode == "reset" {
 			cmd = cmds.reset
 		}
+		// --model applies to the first session of an omp process only, so
+		// the session /new starts may run omp's default model: the keeper
+		// checks it against the transcript of the session before.
+		var check *ResetCheck
+		if mode == "reset" && w.Harness == "omp" && c != nil {
+			if r, ok := c.BeeByName(name); ok && r.Model != "" {
+				if prev := transcriptPath(h, w.Agent); prev != "" {
+					check = &ResetCheck{Prev: prev}
+				}
+			}
+		}
 		if err := h.AgentPrompt(w.Agent, cmd); err != nil {
 			return "", err
+		}
+		if mode == "reset" {
+			w.ResetCheck = check
 		}
 	}
 	if err := w.gateTransition(""); err != nil {

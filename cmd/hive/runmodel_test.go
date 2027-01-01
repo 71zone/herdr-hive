@@ -168,54 +168,6 @@ func TestResetRestartsWhenSessionRunsOtherModel(t *testing.T) {
 	}
 }
 
-// After /new the new session's model decides: another model restarts the
-// pane, the configured one or an unknown one leaves it.
-func TestAfterResetAppliesModel(t *testing.T) {
-	t.Run("other model", func(t *testing.T) {
-		f, cfg, st, w := spawnLuna(t)
-		prev := writeTranscript(t, tSession, tModelChange(lunaModel))
-		setSession(f, w, prev)
-		if _, err := contextGateAct(f, cfg, st, "rev", "reset"); err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(f.promptsTo("p-rev"), []string{"/new"}) {
-			t.Fatalf("prompts %v", f.promptsTo("p-rev"))
-		}
-		setSession(f, w, writeTranscript(t, tSession, tModelChange("anthropic/claude-opus-5-5")))
-		model := waitNewSession(f, w.Agent, prev, 0, 0)
-		oldTab := w.Tab
-		line, err := afterReset(f, cfg, st, "rev", model)
-		if err != nil || line != "restarted rev on model "+lunaModel+" (was anthropic/claude-opus-5-5)" {
-			t.Fatalf("line %q err %v", line, err)
-		}
-		if !slices.Contains(f.closed, oldTab) || st.Bees["rev"].Launch.Model != lunaModel {
-			t.Fatalf("closed %v bee %+v", f.closed, st.Bees["rev"])
-		}
-	})
-	t.Run("configured model", func(t *testing.T) {
-		f, cfg, st, w := spawnLuna(t)
-		prev := writeTranscript(t, tSession, tModelChange(lunaModel))
-		setSession(f, w, writeTranscript(t, tSession, tAssistant("openai-codex", "gpt-6-luna")))
-		line, err := afterReset(f, cfg, st, "rev", waitNewSession(f, w.Agent, prev, 0, 0))
-		if err != nil || line != "the new session of rev runs "+lunaModel+", as hive.yaml sets" || len(f.closed) != 0 {
-			t.Fatalf("line %q err %v closed %v", line, err, f.closed)
-		}
-	})
-	t.Run("unknown model", func(t *testing.T) {
-		f, cfg, st, w := spawnLuna(t)
-		prev := writeTranscript(t, tSession, tModelChange(lunaModel))
-		setSession(f, w, prev) // herdr still names the old transcript
-		model := waitNewSession(f, w.Agent, prev, 0, 0)
-		if model != "" {
-			t.Fatalf("model %q from the old session", model)
-		}
-		line, err := afterReset(f, cfg, st, "rev", model)
-		if err != nil || !strings.Contains(line, "could not read the model of the new session of rev") || len(f.closed) != 0 {
-			t.Fatalf("line %q err %v closed %v", line, err, f.closed)
-		}
-	})
-}
-
 const syncFixture = `version: 1
 project: p
 workspace: w1

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -31,28 +32,53 @@ func eventMsg(evs []Event, typ string) string {
 	return ""
 }
 
-// Issue 66: the old session runs the hive.yaml model, so the keeper's reset
-// sends /new; omp starts the new session on its default model. The keeper
-// holds the next cell, reads the new session's model and restarts the pane
-// on the configured one, as `hive reset` and `hive bee sync` do.
+// Issues 66 and 77: the old session runs the hive.yaml model, so the reset
+// sends /new. omp writes the new session's transcript with its first reply,
+// so the next cell goes out and the check stays pending, with nothing to the
+// queen. When the transcript then names another model, the keeper restarts
+// the pane on the configured one once the bee is idle, before its next cell.
 func TestKeeperResetGateAppliesConfiguredModel(t *testing.T) {
 	f, cfg, st, w, c2, _ := gateLuna(t)
 	oldTab := w.Tab
+	f.gitOut["rev-parse HEAD"] = "abc"
 	f.startArgs = nil
+	next := filepath.Join(t.TempDir(), "next.jsonl") // not written yet
+	f.promptFn = func(_, text string) error {
+		if text == "/new" {
+			setSession(f, w, next)
+		}
+		return nil
+	}
 	evs := Tick(f, cfg, st, t0)
-	if !slices.Contains(eventTypes(evs), "gate_reset") || w.ContextGate != "" {
-		t.Fatalf("gate not applied: events %v gate %q", eventTypes(evs), w.ContextGate)
+	if !slices.Contains(eventTypes(evs), "gate_reset") || w.ResetCheck == nil || c2.Status != CellRunning {
+		t.Fatalf("events %v check %+v cell %s %s", eventTypes(evs), w.ResetCheck, c2.Status, c2.Note)
 	}
-	if !slices.Equal(f.promptsTo(w.Agent), []string{"/new"}) || w.ResetCheck == nil {
-		t.Fatalf("prompts %v check %+v", f.promptsTo(w.Agent), w.ResetCheck)
-	}
-	if c2.Status != CellTodo {
-		t.Fatalf("next cell dispatched before the new session's model was read: %s", c2.Status)
+	queenPrompts := len(f.promptsTo("p-queen"))
+	f.status[w.Agent] = "working"
+	if evs = Tick(f, cfg, st, t0.Add(time.Hour)); eventMsg(evs, "model_check") != "" || w.ResetCheck == nil || len(f.promptsTo("p-queen")) != queenPrompts {
+		t.Fatalf("no transcript yet: events %v check %+v queen %v", evs, w.ResetCheck, f.promptsTo("p-queen"))
 	}
 
-	setSession(f, w, writeTranscript(t, tSession, tModelChange("anthropic/claude-opus-5-5")))
-	evs = Tick(f, cfg, st, t0.Add(time.Second))
-	want := "restarted rev on model " + lunaModel + " (was anthropic/claude-opus-5-5)"
+	mustWriteFile(t, next, []byte(tAssistant("anthropic", "claude-opus-5-5")+"\n"), 0o644)
+	evs = Tick(f, cfg, st, t0.Add(time.Hour))
+	want := "rev runs anthropic/claude-opus-5-5; hive.yaml: " + lunaModel + "; the keeper restarts it once it is idle"
+	if got := eventMsg(evs, "model_check"); got != want || len(f.closed) != 0 {
+		t.Fatalf("model_check %q, want %q; closed %v", got, want, f.closed)
+	}
+	if evs = Tick(f, cfg, st, t0.Add(time.Hour)); eventMsg(evs, "model_check") != "" {
+		t.Fatalf("told twice: %v", evs)
+	}
+
+	// The cell ends and another one waits: it must not start before the restart.
+	c2.Status = CellDone
+	c3 := &Cell{ID: 3, Title: "third cell", Bee: "rev", Status: CellTodo}
+	st.Cells = append(st.Cells, c3)
+	if evs = Tick(f, cfg, st, t0.Add(time.Hour)); c3.Status != CellTodo || len(f.closed) != 0 {
+		t.Fatalf("cell dispatched to a working bee on the wrong model: %v %s", evs, c3.Status)
+	}
+	f.status[w.Agent] = "idle"
+	evs = Tick(f, cfg, st, t0.Add(time.Hour))
+	want = "restarted rev on model " + lunaModel + " (was anthropic/claude-opus-5-5)"
 	if got := eventMsg(evs, "model_check"); got != want {
 		t.Fatalf("model_check %q, want %q", got, want)
 	}
@@ -64,35 +90,25 @@ func TestKeeperResetGateAppliesConfiguredModel(t *testing.T) {
 	}
 }
 
-// A new session on the configured model is left as it is; a new session
-// hive cannot read ends the check after resetModelWait and tells the queen.
-func TestKeeperResetGateModelCheckEnds(t *testing.T) {
-	t.Run("configured model", func(t *testing.T) {
-		f, cfg, st, w, _, _ := gateLuna(t)
-		Tick(f, cfg, st, t0)
-		setSession(f, w, writeTranscript(t, tSession, tModelChange(lunaModel)))
-		evs := Tick(f, cfg, st, t0.Add(time.Second))
-		if got := eventMsg(evs, "model_check"); got != "the new session of rev runs "+lunaModel+", as hive.yaml sets" || len(f.closed) != 0 || w.ResetCheck != nil {
-			t.Fatalf("model_check %q closed %v check %+v", got, f.closed, w.ResetCheck)
-		}
-	})
-	t.Run("unknown model", func(t *testing.T) {
-		f, cfg, st, w, c2, _ := gateLuna(t)
-		Tick(f, cfg, st, t0)
-		if evs := Tick(f, cfg, st, t0.Add(resetModelWait/2)); eventMsg(evs, "model_check") != "" || w.ResetCheck == nil || c2.Status != CellTodo {
-			t.Fatalf("check ended early: %+v cell %s", w.ResetCheck, c2.Status)
-		}
-		evs := Tick(f, cfg, st, t0.Add(resetModelWait))
-		got := eventMsg(evs, "model_check")
-		if !strings.HasPrefix(got, "hive could not read the model of the new session of rev") || w.ResetCheck != nil || len(f.closed) != 0 {
-			t.Fatalf("model_check %q check %+v closed %v", got, w.ResetCheck, f.closed)
-		}
-		if !slices.ContainsFunc(st.QueenQueue, func(m string) bool { return strings.Contains(m, got) }) &&
-			!slices.ContainsFunc(st.QueenDigest, func(d DigestLine) bool { return strings.Contains(d.Text, got) }) &&
-			!slices.ContainsFunc(f.promptsTo("p-queen"), func(m string) bool { return strings.Contains(m, got) }) {
-			t.Fatalf("the queen was not told %q", got)
-		}
-	})
+// `hive reset` leaves the same check to the keeper: a new session on the
+// configured model ends it and keeps the pane.
+func TestResetModelCheckConfiguredModel(t *testing.T) {
+	f, cfg, st, w, _, _ := gateLuna(t)
+	if _, err := contextGateAct(f, cfg, st, "rev", "reset"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.promptsTo(w.Agent), []string{"/new"}) {
+		t.Fatalf("prompts %v", f.promptsTo(w.Agent))
+	}
+	st.Cells = nil
+	if evs := Tick(f, cfg, st, t0); eventMsg(evs, "model_check") != "" || w.ResetCheck == nil {
+		t.Fatalf("checked the old session: %v %+v", evs, w.ResetCheck)
+	}
+	setSession(f, w, writeTranscript(t, tSession, tModelChange(lunaModel)))
+	evs := Tick(f, cfg, st, t0)
+	if got := eventMsg(evs, "model_check"); got != "the new session of rev runs "+lunaModel+", as hive.yaml sets" || len(f.closed) != 0 || w.ResetCheck != nil {
+		t.Fatalf("model_check %q closed %v check %+v", got, f.closed, w.ResetCheck)
+	}
 }
 
 // A working bee whose session runs another model is reported by doctor,
@@ -125,5 +141,43 @@ func TestDoctorReportsWorkingBeeModel(t *testing.T) {
 	f.status[w.Agent] = "idle"
 	if x := model(); !x.Safe || strings.Contains(x.Message, "working") {
 		t.Fatalf("idle: %+v", x)
+	}
+}
+
+// A restart loses the session a blocked cell needs for its resume, so a
+// drifted bee with one is left running: the check stays pending, its next cell
+// waits, and the queen hears why once.
+func TestModelCheckSparesBlockedCell(t *testing.T) {
+	f, cfg, st, w, c2, _ := gateLuna(t)
+	f.gitOut["rev-parse HEAD"] = "abc"
+	if _, err := contextGateAct(f, cfg, st, "rev", "reset"); err != nil {
+		t.Fatal(err)
+	}
+	c2.Status = CellBlocked
+	c3 := &Cell{ID: 3, Title: "third cell", Bee: "rev", Status: CellTodo}
+	st.Cells = append(st.Cells, c3)
+	setSession(f, w, writeTranscript(t, tSession, tAssistant("anthropic", "claude-opus-5-5")))
+
+	for i := range 2 {
+		Tick(f, cfg, st, t0.Add(time.Duration(i)*time.Minute))
+	}
+	if len(f.closed) != 0 || w.ResetCheck == nil || c3.Status != CellTodo {
+		t.Fatalf("closed %v check %+v next cell %s", f.closed, w.ResetCheck, c3.Status)
+	}
+	told := 0
+	for _, d := range st.QueenDigest {
+		told += strings.Count(d.Text, "has a blocked cell")
+	}
+	for _, m := range append(f.promptsTo("p-queen"), st.QueenQueue...) {
+		told += strings.Count(m, "has a blocked cell")
+	}
+	if told != 1 {
+		t.Fatalf("queen told %d times: digest %+v queue %v", told, st.QueenDigest, st.QueenQueue)
+	}
+
+	c2.Status = CellDone
+	evs := Tick(f, cfg, st, t0.Add(time.Hour))
+	if got := eventMsg(evs, "model_check"); got != "restarted rev on model "+lunaModel+" (was anthropic/claude-opus-5-5)" || w.ResetCheck != nil {
+		t.Fatalf("model_check %q check %+v", got, w.ResetCheck)
 	}
 }

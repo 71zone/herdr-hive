@@ -674,5 +674,6 @@ func restartBee(h Host, c *Config, s *State, w *Bee) error {
 	w.Agent, w.Harness, w.Pane, w.Tab, w.CWD = nw.Agent, nw.Harness, nw.Pane, nw.Tab, nw.CWD
 	w.Comb, w.Branch, w.Subs, w.Ext = nw.Comb, nw.Branch, nw.Subs, nw.Ext
 	w.Started, w.Launch = nw.Started, nw.Launch
+	w.ResetCheck = nil // a new process runs the configured model
 	return nil
 }

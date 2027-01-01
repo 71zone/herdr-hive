@@ -1,5 +1,8 @@
 # Update Log
 
+## 2027-01-01
+* **Model Check After Reset** (issue 77): omp writes a session's transcript with its first reply, so the model check after `/new` always timed out and told the queen. `hive reset` no longer waits for it: the keeper checks the model once the transcript exists, without holding the bee's next cell, and restarts an idle bee that runs another model than hive.yaml's. The `could not read the model of the new session` notice is gone; `reset_check` in state replaces `since` with `drift`.
+
 ## 2026-12-30
 * **Notice Queue Fixes** (issue 93): a queued follow-up that Escape or `hive stop` drops from omp's queue is sent again instead of being skipped until `/new`; `hive down` removes the queue, and `hive adopt` and keeper start remove other projects' markers for the queen's pane, so a reused pane does not read an old queue ([queen](concepts/queen.md#notice-queue)).
 * **Notice Queue** (issue 93): for an `omp` queen, keeper notices, signals, schedule messages, guard warnings and `tell --queens` from other hives are queued in `<state>/<project>/notices/` and delivered by the new omp extension `hive-notices.ts` (installed by `hive skill install --to omp`; restart the queen session) by level: routine waits for the next turn, action starts one merged turn after `guards.notice_quiet_s` (60) of quiet, urgent goes behind the current run. Without a reading extension the keeper types them as before. New `hive inbox`, `guards.notices: queue|prompt`, events `notice_channel` and `notice_fallback` ([queen](concepts/queen.md#notice-queue)).

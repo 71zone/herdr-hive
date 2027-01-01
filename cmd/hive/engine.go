@@ -256,8 +256,8 @@ func (k *tick) dispatch(t *Cell) {
 	if w.gated(k.cfg) {
 		return // wait for hive compact|reset|keep, or the keeper's context policy
 	}
-	if w.ResetCheck != nil {
-		return // wait for the model of the session the keeper's /new started
+	if w.ResetCheck != nil && w.ResetCheck.Drift {
+		return // checkResetModel restarts the pane on the hive.yaml model first
 	}
 	if k.holdForTree(w, t) {
 		return // another cell runs in this bee's tree
@@ -538,14 +538,6 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		}
 		why = "context policy auto: " + reason
 	}
-	// prev: the omp transcript before /new, when hive.yaml sets a model and
-	// herdr names the transcript, so checkResetModel can find the new one.
-	prev := ""
-	if mode == "reset" && w.Harness == "omp" && k.cfg != nil {
-		if r, ok := k.cfg.BeeByName(w.Bee); ok && r.Model != "" {
-			prev = transcriptPath(k.h, w.Agent)
-		}
-	}
 	note, err := contextGateAct(k.h, k.cfg, k.st, w.Bee, mode)
 	if err != nil {
 		w.ContextPolicy, w.ContextGateNote = "", fmt.Sprintf("context policy %s failed: %v", mode, err)
@@ -558,41 +550,59 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		msg += ": " + note
 	}
 	k.emit(&Cell{Bee: w.Bee}, "gate_"+mode, msg)
-	if prev != "" && !strings.HasPrefix(note, "restarted ") {
-		w.ResetCheck = &ResetCheck{Prev: prev, Since: k.now}
-	}
 }
 
-// checkResetModel finishes the keeper's reset of an omp bee the way `hive
-// reset` does (afterReset): --model applies to the first session of an omp
-// process only, so the session /new started may run omp's default model
-// (issue 66). Once the new session's transcript names a model, a model
-// other than hive.yaml's restarts the pane on it (syncBee, as `hive bee
-// sync`). Without a model after resetModelWait the check ends and the queen
-// hears that the model is unknown. The bee's next cell waits for it.
+// checkResetModel finishes a reset of an omp bee with a model in hive.yaml:
+// --model applies to the first session of an omp process only, so the
+// session /new started may run omp's default model (issues 64, 66). omp
+// writes that session's transcript with its first reply, so until then the
+// model is unknown and the check stays pending while cells go out (issue 77).
+// A model other than hive.yaml's restarts the pane on it (syncBee, as `hive
+// bee sync`) once the bee is idle and has no blocked cell, before its next
+// cell: a restart loses the session, and a resumed cell needs it.
 func (k *tick) checkResetModel(w *Bee) {
-	if w.ResetCheck == nil {
+	rc := w.ResetCheck
+	if rc == nil {
 		return
 	}
-	model := ""
-	if p := transcriptPath(k.h, w.Agent); p != "" && p != w.ResetCheck.Prev {
-		model = transcriptModel(p)
+	p := transcriptPath(k.h, w.Agent)
+	if p == "" || p == rc.Prev {
+		return
 	}
-	if model == "" && k.now.Sub(w.ResetCheck.Since) < resetModelWait {
+	model := transcriptModel(p)
+	if model == "" {
+		return
+	}
+	r, ok := k.cfg.BeeByName(w.Bee)
+	if !ok || r.Model == "" {
+		w.ResetCheck = nil
+		return
+	}
+	if modelMatches(model, r.Model) {
+		w.ResetCheck = nil
+		k.emit(&Cell{Bee: w.Bee}, "model_check", fmt.Sprintf("the new session of %s runs %s, as hive.yaml sets", w.Bee, model))
+		return
+	}
+	blocked := beeHasBlockedCell(k.st, w.Bee)
+	if status, err := k.h.AgentStatus(w.Agent); err == nil && (blocked || beeBusy(k.st, w.Bee) || (status != "idle" && status != "done")) {
+		if !rc.Drift {
+			rc.Drift = true
+			k.emit(&Cell{Bee: w.Bee}, "model_check", fmt.Sprintf("%s runs %s; hive.yaml: %s; the keeper restarts it once it is idle", w.Bee, modelName(model), modelName(r.Model)))
+		}
+		if blocked && !rc.BlockedTold { // its other cells wait as long as the block lasts
+			rc.BlockedTold = true
+			k.tellQueen("model", fmt.Sprintf("[hive] bee %s runs %s; hive.yaml: %s. It has a blocked cell, so the keeper does not restart it and its next cells wait: resume, finish or cancel that cell", w.Bee, modelName(model), modelName(r.Model)))
+		}
 		return
 	}
 	w.ResetCheck = nil
-	line, err := afterReset(k.h, k.cfg, k.st, w.Bee, model)
-	switch {
-	case err != nil:
+	line, err := syncBee(k.h, k.cfg, k.st, w, model, r.Model)
+	if err != nil {
 		k.emit(&Cell{Bee: w.Bee}, "model_check", err.Error())
 		k.tellQueen("model", fmt.Sprintf("[hive] bee %s: %v; run `hive bee sync %s` while it is idle", w.Bee, err, w.Bee))
-	case line != "":
-		k.emit(&Cell{Bee: w.Bee}, "model_check", line)
-		if model == "" {
-			k.tellQueen("model", "[hive] "+line)
-		}
+		return
 	}
+	k.emit(&Cell{Bee: w.Bee}, "model_check", line)
 }
 
 // gated reports whether the keeper holds the bee's next cell for its

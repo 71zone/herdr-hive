@@ -8,7 +8,9 @@ package main
 // ("model": "provider/id") when the session starts or switches, and the
 // provider and model on every assistant message. The newest of these in the
 // transcript's tail is the running model. Nothing else is guessed: no
-// transcript, another harness or no model entry in the tail is "unknown".
+// transcript, another harness or no model entry in the tail is "unknown". omp
+// writes the file with the session's first assistant message, so the model of
+// a session that had no turn yet is unknown (issue 77).
 
 import (
 	"bytes"
@@ -17,7 +19,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 )
 
 // runningModelReadCap is how much of a transcript's tail runningModel reads.
@@ -138,52 +139,6 @@ func modelMatches(a, b string) bool {
 		x, y = y, x
 	}
 	return x == y || (x != "" && strings.HasPrefix(y, x+"-"))
-}
-
-// waitNewSession waits up to timeout for herdr to name a transcript other
-// than prev for agent (the session /new starts) that holds a model entry,
-// and returns that model, or "" when none showed in time.
-func waitNewSession(h Host, agent, prev string, timeout, interval time.Duration) string {
-	deadline := time.Now().Add(timeout)
-	for {
-		if p := transcriptPath(h, agent); p != "" && p != prev {
-			if m := transcriptModel(p); m != "" {
-				return m
-			}
-		}
-		if !time.Now().Before(deadline) {
-			return ""
-		}
-		time.Sleep(interval)
-	}
-}
-
-// After hive reset sends /new to an omp bee, it waits this long for the new
-// session's model.
-var (
-	resetModelWait     = 10 * time.Second
-	resetModelInterval = 500 * time.Millisecond
-)
-
-// afterReset checks the model of the session /new started on an omp bee
-// (model, "" when unknown) and restarts the pane on the hive.yaml model
-// when they differ. It returns one line for the user.
-func afterReset(h Host, c *Config, st *State, name, model string) (string, error) {
-	w, err := beeOf(st, name)
-	if err != nil {
-		return "", err
-	}
-	r, ok := c.BeeByName(name)
-	if !ok || r.Model == "" {
-		return "", nil
-	}
-	if model == "" {
-		return fmt.Sprintf("hive could not read the model of the new session of %s (no new transcript within %s); check its status bar, or run `hive bee sync %s` later", name, resetModelWait, name), nil
-	}
-	if modelMatches(model, r.Model) {
-		return fmt.Sprintf("the new session of %s runs %s, as hive.yaml sets", name, model), nil
-	}
-	return syncBee(h, c, st, w, model, r.Model)
 }
 
 // syncBee restarts idle w on the hive.yaml model when its pane runs another
