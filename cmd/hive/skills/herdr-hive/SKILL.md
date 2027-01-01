@@ -18,7 +18,7 @@ If any answer is yes, delegate it: `hive cell add "TITLE" --text "WHAT AND WHY" 
 
 The keeper watches this (omp queens only): it counts your tool calls since your last cell-protocol command (`hive cell`, `tell`, `answer`, `keep`, `compact`, `reset`, `comb`, `signal`, `every`, `at`, `schedule`, `release`) or the human's last message; `wait`, `todo`, `retain`, `recall` and `reflect` do not count.
 - `[hive] queen watch (warm)` (6th call in a row): finish the step you are on, then hand the rest to a bee with `hive cell add` (the message names the idle bees).
-- `[hive] queen watch (burnt)` (21st call; the keeper interrupted you first, unless a command of yours was running: let that one finish): stop the work, do not resume it yourself. Add cells for what is left, tell the human in one line what you delegated, and wait for the done notices.
+- `[hive] queen watch (burnt)` (21st call; the keeper interrupted you first if you were still working, unless a command of yours was running: let that one finish): stop the work, do not resume it yourself. Add cells for what is left, tell the human in one line what you delegated, and wait for the done notices.
 - If the human asked you to do the work yourself, go on; their next message resets the count.
 
 ## Flow

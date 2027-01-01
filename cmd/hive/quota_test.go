@@ -86,6 +86,7 @@ func swarmFixture(t *testing.T) (*fakeHost, *Config, *State, *Cell) {
 	if cell.Status != CellRunning {
 		t.Fatalf("not dispatched: %+v", cell)
 	}
+	cell.SawWorking = true // the bee started its turn
 	return f, cfg, st, cell
 }
 
@@ -179,6 +180,29 @@ func TestQuotaTextIgnoredWhileWorking(t *testing.T) {
 	Tick(f, cfg, st, t0.Add(time.Second))
 	if st.Bees["dev"].Exhausted || cell.Status != CellRunning {
 		t.Fatalf("judged a working agent as exhausted: %+v", st.Bees["dev"])
+	}
+}
+
+// Just after a dispatch or a reminder the bee still reads idle and its screen
+// still holds the previous answer: no quota scan until the start grace is over.
+func TestQuotaScanWaitsForTheStartGrace(t *testing.T) {
+	for name, reminded := range map[string]bool{"dispatched": false, "reminded": true} {
+		f, cfg, st, cell := swarmFixture(t)
+		cell.SawWorking = false
+		from := t0
+		if reminded {
+			from = t0.Add(time.Hour)
+			cell.GraceSince = from
+		}
+		f.screens["p-dev"] = agyQuotaScreen
+		Tick(f, cfg, st, from.Add(time.Second))
+		if st.Bees["dev"].Exhausted {
+			t.Fatalf("%s: old screen read as quota exhaustion", name)
+		}
+		Tick(f, cfg, st, from.Add(startGrace+time.Second))
+		if !st.Bees["dev"].Exhausted {
+			t.Fatalf("%s: exhaustion missed after the grace: %+v", name, cell)
+		}
 	}
 }
 

@@ -442,9 +442,10 @@ func (k *tick) queenWatchLevels(w *QueenWatch) {
 	}
 }
 
-// queenWatchFire sends the level's message. A burnt queen with a tool call
-// running is not interrupted: Escape would kill her command. The warm
-// reminder is a routine notice: queued, it starts no turn of its own.
+// queenWatchFire sends the level's message. A burnt queen gets Escape only
+// while she is working, and not with a tool call running: Escape would kill
+// her command. The warm reminder is a routine notice: queued, it starts no
+// turn of its own.
 func (k *tick) queenWatchFire(level string, n int, running bool) {
 	what := fmt.Sprintf("%s: the queen made %d tool calls in a row without a cell", level, n)
 	if k.cfg.QueenWatchMode() == "log" {
@@ -454,12 +455,11 @@ func (k *tick) queenWatchFire(level string, n int, running bool) {
 	q := k.st.Bees["queen"]
 	interrupted, note := false, ""
 	if level == "burnt" && k.cfg.QueenBurntAction() == "interrupt" {
-		switch {
-		case running:
+		if running {
 			note = "; not interrupted: a tool call is running"
-		case k.h.AgentSendKeys(q.Agent, "Escape") != nil:
-			note = "; sending Escape failed"
-		default:
+		} else if err := interruptBee(k.h, q); err != nil {
+			note = "; not interrupted: " + err.Error() // an idle queen gets no Escape
+		} else {
 			interrupted, note = true, "; interrupted with Escape"
 		}
 	}

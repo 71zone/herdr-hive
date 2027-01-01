@@ -29,11 +29,11 @@ Use a job instead of polling in a session: a queen or bee that loops on `sleep` 
 Each takes one of:
 
 - `--tell queen|BEE TEXT`: send TEXT as `[hive] schedule #ID: TEXT`.
-- `--cell TITLE --to BEE [--spec FILE|NAME]`: add that cell (the spec is read once, when the job is made; a bare NAME is read from `.hive/specs/`). The shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it, as with `hive cell add`, read at each fire. No new cell while the last cell the job added is still open.
+- `--cell TITLE --to BEE [--spec FILE|NAME]`: add that cell (the spec is read once, when the job is made; a bare NAME is read from `.hive/specs/`). The shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it, as with `hive cell add`, read at each fire. No new cell while the last cell the job added is still open. A one-shot job that cannot add its cell (an unreadable preamble, a bee no longer in hive.yaml) stays, with the error in `hive schedule list` and one `schedule_error` event, and tries again every keeper pass until it adds the cell or you `rm` it; its `--when` has passed, so that command does not run again.
 
 # Check command
 
-`--when CMD` runs `sh -c CMD` at each fire, in the directory where `hive every` or `hive at` ran, with the `guards.verify_timeout_s` timeout. It runs in the background; the keeper reads the result on a later pass.
+`--when CMD` runs `sh -c CMD` at each fire, in the directory where `hive every` or `hive at` ran, with the `guards.verify_timeout_s` timeout, which stops every process CMD started. It runs in the background; the keeper reads the result on a later pass.
 
 - Exit code not 0: nothing is sent.
 - Exit 0 with no output: the message is sent.

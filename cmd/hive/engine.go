@@ -390,7 +390,14 @@ func (k *tick) check(t *Cell) {
 		k.checkVerify(w, t)
 		return
 	}
-	if k.outOfQuota(w, t) {
+	graceFrom := t.GraceSince
+	if graceFrom.IsZero() {
+		graceFrom = t.Dispatched
+	}
+	// Just after a prompt the turn may not have started: the bee still reads
+	// idle, and its screen still holds the previous answer.
+	starting := !t.SawWorking && k.now.Sub(graceFrom) < startGrace
+	if !starting && k.outOfQuota(w, t) {
 		return
 	}
 	if status != "idle" && status != "done" {
@@ -411,12 +418,8 @@ func (k *tick) check(t *Cell) {
 		t.GraceSince = k.now
 		return
 	}
-	graceFrom := t.GraceSince
-	if graceFrom.IsZero() {
-		graceFrom = t.Dispatched
-	}
-	if !t.SawWorking && k.now.Sub(graceFrom) < startGrace {
-		return // the prompt may not have started a turn yet
+	if starting {
+		return
 	}
 	if problem := k.legacyDirProblem(w, t); problem != "" {
 		k.nudgeOrBlock(w, t, problem)

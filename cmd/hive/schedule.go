@@ -222,25 +222,22 @@ func (k *tick) jobCell(j *Job, out string) {
 	if prev := k.st.cell(j.LastCell); prev != nil && prev.Status != CellDone && prev.Status != CellCancelled {
 		return
 	}
-	if _, ok := k.cfg.Bees[j.Cell.To]; !ok {
-		j.Error = fmt.Sprintf("--to %q: not a bee in hive.yaml", j.Cell.To)
-		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
-		return
-	}
-	pre, err := cellPreamble(k.cfg)
-	if err != nil {
-		j.Error = "cell add: " + err.Error()
-		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
-		return
-	}
 	spec := j.Cell.Spec
 	if out != "" {
 		spec = strings.TrimSpace(spec + "\n\nOutput of `" + j.When + "`:\n" + out)
 	}
-	c := &Cell{Title: j.Cell.Title, Spec: withPreamble(pre, spec), Bee: j.Cell.To, Created: k.now}
-	if err := k.st.addCell(c); err != nil {
-		j.Error = "cell add: " + err.Error()
-		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
+	c, err := k.addJobCell(j, spec)
+	if err != nil {
+		// A one-shot that fired would be dropped with its spec: keep it and try
+		// again every pass. Its --when passed already, so it is not asked again.
+		once := j.Kind == jobAt
+		if once {
+			j.Fired, j.When, j.Cell.Spec = false, "", spec
+		}
+		if !once || j.Error != err.Error() {
+			k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %v", j.ID, err))
+		}
+		j.Error = err.Error()
 		return
 	}
 	if out != "" {
@@ -250,6 +247,22 @@ func (k *tick) jobCell(j *Job, out string) {
 	j.Sent = append(j.Sent, k.now)
 	j.Error = ""
 	k.emit(c, "schedule_cell", fmt.Sprintf("schedule #%d added cell #%d: %s", j.ID, c.ID, c.Title))
+}
+
+// addJobCell queues the cell of a --cell job, with the shared preamble.
+func (k *tick) addJobCell(j *Job, spec string) (*Cell, error) {
+	if _, ok := k.cfg.Bees[j.Cell.To]; !ok {
+		return nil, fmt.Errorf("--to %q: not a bee in hive.yaml", j.Cell.To)
+	}
+	pre, err := cellPreamble(k.cfg)
+	if err != nil {
+		return nil, fmt.Errorf("cell add: %w", err)
+	}
+	c := &Cell{Title: j.Cell.Title, Spec: withPreamble(pre, spec), Bee: j.Cell.To, Created: k.now}
+	if err := k.st.addCell(c); err != nil {
+		return nil, fmt.Errorf("cell add: %w", err)
+	}
+	return c, nil
 }
 
 // deliverSchedules sends the held messages, merged into one prompt per

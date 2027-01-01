@@ -285,7 +285,7 @@ func runGatePolicyChain(opts evalRunOptions, policy string, trialNum int) []Real
 		deadline := cellStart.Add(perCellTimeout)
 		aborted := false
 		for {
-			if err := k.pass(time.Now().UTC()); err != nil {
+			if err := k.pass(time.Time{}); err != nil {
 				trials[i].CycleMin = round3(time.Since(cellStart).Minutes())
 				abortFrom(i, "error", err.Error())
 				aborted = true

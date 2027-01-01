@@ -1602,12 +1602,15 @@ func cmdCellDone(args []string) error {
 	var ev Event
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
-		ev, err = doneCell(realHost{}, st, id, *commit, time.Now().UTC())
-		return err
+		if ev, err = doneCell(realHost{}, st, id, *commit, time.Now().UTC()); err != nil {
+			return err
+		}
+		// Under the lock, like the keeper's events: see keeper.pass.
+		_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{ev})
+		return nil
 	}); err != nil {
 		return err
 	}
-	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{ev})
 	fmt.Printf("cell #%d done by hand (%s): %s\n", id, ev.Bee, ev.Msg)
 	return nil
 }
@@ -1974,6 +1977,11 @@ func cmdRun(args []string) (retErr error) {
 	// Catch signals before the claim: whoever sees this keeper can stop it.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	// A closed pane hangs the keeper up; the checks, in process groups of
+	// their own, hear nothing. nohup leaves SIGHUP ignored: keep it so.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signal.Notify(sig, syscall.SIGHUP)
+	}
 	release, err := claimKeeper(cfg.Project, os.Getpid())
 	if err != nil {
 		return err
@@ -2006,12 +2014,13 @@ func cmdRun(args []string) (retErr error) {
 	tick := time.NewTicker(*every)
 	defer tick.Stop()
 	for {
-		if err := k.pass(time.Now().UTC()); err != nil {
+		if err := k.pass(time.Time{}); err != nil {
 			reportKeeperStop(k.h, k.cfg, err)
 			return err
 		}
 		select {
 		case <-sig:
+			stopVerifies()
 			msg := "hive keeper: stopped (signal)"
 			fmt.Fprintln(os.Stderr, msg)
 			logKeeperLine(logPath, msg)
@@ -2034,19 +2043,27 @@ type keeper struct {
 }
 
 // pass reloads the config and runs one Tick, both under the state lock, so
-// config and state name the same bees also right after hive bee rename. Then
-// it records any events. Invalid config reloads keep the last good config and log once
-// per distinct error message.
+// config and state name the same bees also right after hive bee rename. It
+// records the events under the same lock, and a zero now (hive run) is read
+// from the clock once the lock is held: hive harvest marks what it has seen
+// with the time, so no event dated before that mark may appear later. Invalid
+// config reloads keep the last good config and log once per distinct error
+// message.
 func (k *keeper) pass(now time.Time) error {
 	project := k.cfg.Project
 	var evs []Event
 	var queenIssue string
+	var eventsErr error
 	err := Mutate(project, k.path, false, func(st *State) error {
 		k.reloadConfig()
 		if k.cfg.Project != project {
 			return nil // hive.yaml names another project now: the next pass runs on its state
 		}
+		if now.IsZero() {
+			now = time.Now().UTC()
+		}
 		evs, queenIssue = tickPass(k.h, k.cfg, st, now)
+		eventsErr = appendEvents(k.events, evs) // the state is saved even if this fails
 		return nil
 	})
 	if err != nil {
@@ -2060,8 +2077,8 @@ func (k *keeper) pass(now time.Time) error {
 	} else {
 		k.lastQueenErr = ""
 	}
-	if err := appendEvents(k.events, evs); err != nil {
-		return err
+	if eventsErr != nil {
+		return eventsErr
 	}
 	for _, e := range evs {
 		fmt.Fprintf(k.out, "%s #%d %s: %s\n", e.Type, e.CellID, e.Bee, e.Msg)
@@ -2403,27 +2420,33 @@ func cmdHarvest(args []string) error {
 			fmt.Fprintln(os.Stderr, w)
 		}
 	}
-	evs := readEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"))
+	return harvest(cfg, path, *since, *peek)
+}
+
+// harvest prints what happened since the mark and, unless peek, moves it.
+func harvest(cfg *Config, path, since string, peek bool) error {
 	run := func(st *State) error {
+		// Read under the lock: the mark set below must not pass an unread event.
+		evs := readEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"))
 		var from time.Time
-		switch *since {
+		switch since {
 		case "last":
 			from = st.HarvestSeen
 		case "all":
 		default:
-			d, err := time.ParseDuration(*since)
+			d, err := time.ParseDuration(since)
 			if err != nil {
 				return fmt.Errorf("--since: want last, all, or a duration like 8h")
 			}
 			from = time.Now().Add(-d)
 		}
 		fmt.Print(Harvest(st, evs, from))
-		if !*peek {
+		if !peek {
 			st.HarvestSeen = time.Now().UTC()
 		}
 		return nil
 	}
-	if *peek {
+	if peek {
 		st, err := View(cfg.Project)
 		if err != nil {
 			return err

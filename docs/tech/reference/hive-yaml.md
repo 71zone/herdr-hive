@@ -63,7 +63,7 @@ Every guard is deterministic and runs after the one-commit, clean-tree check pas
 | Key | Default | Meaning |
 |---|---|---|
 | `guards.verify` | `""` | Shell command run asynchronously in the bee checkout. |
-| `guards.verify_timeout_s` | `300` | Timeout in seconds for `verify`. |
+| `guards.verify_timeout_s` | `300` | Timeout in seconds for `verify` and `--when` commands, including every process they start. |
 | `guards.allow` | `[]` | Default allowed globs for changed files. |
 | `guards.deny` | `["hive.yaml", "lefthook-local.*", ".husky/**"]` | Denied globs (`[]` disables). |
 | `guards.commit_format` | `^(feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\([^)]+\))?!?: [a-z]` | Subject regexp, max 72 chars (`""` disables). |

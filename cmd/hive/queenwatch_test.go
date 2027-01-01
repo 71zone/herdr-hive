@@ -493,3 +493,19 @@ func TestQueenWatchConfigValidation(t *testing.T) {
 		t.Fatalf("config %+v", cfg.Guards.QueenWatch)
 	}
 }
+
+// Escape goes only to a working queen: one that ended her turn gets the
+// warning, without it typing into her composer or claiming an interrupt.
+func TestQueenWatchBurntLeavesIdleQueenAlone(t *testing.T) {
+	w := newWatchHive(t, nil)
+	w.f.status["p-queen"] = "idle"
+	w.add(t, reads(21), toolResultLine("ok"))
+	evs := w.pass(t)
+	got := w.f.promptsTo("p-queen")
+	if len(w.f.sentKeys) != 0 || len(got) != 1 || !strings.Contains(got[0], "overworking. Stop now") {
+		t.Fatalf("keys %v prompts %q", w.f.sentKeys, got)
+	}
+	if len(evs) != 1 || !strings.Contains(evs[0].Msg, "not interrupted: bee queen is idle") {
+		t.Fatalf("events %+v", evs)
+	}
+}

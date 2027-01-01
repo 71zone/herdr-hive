@@ -220,8 +220,8 @@ func (realHost) AgentRename(target, name string) error {
 var errVerifyMissing = errors.New("verify job not found")
 
 type verifyJob struct {
-	mu       sync.Mutex
-	done     bool
+	cancel   context.CancelFunc
+	finished chan struct{} // closed once the fields below are set
 	exitCode int
 	output   string
 	err      error
@@ -232,21 +232,32 @@ var (
 	verifyJobs = map[string]*verifyJob{}
 )
 
+// verifyWaitDelay is how long the output of an ended command is still read
+// when a process it left behind keeps the pipe open.
+const verifyWaitDelay = 2 * time.Second
+
 func (realHost) VerifyStart(key, dir, command string, timeout time.Duration) error {
-	job := &verifyJob{}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	job := &verifyJob{cancel: cancel, finished: make(chan struct{})}
 	verifyMu.Lock()
 	verifyJobs[key] = job
 	verifyMu.Unlock()
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer close(job.finished)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
 		cmd.Dir = dir
+		// A process group of its own: the timeout ends every process the
+		// command started, not only sh.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = verifyWaitDelay
 		out, err := cmd.CombinedOutput()
 		code := 0
 		var runErr error
-		if err != nil {
+		// ErrWaitDelay: sh exited 0 and only a left-behind process held the pipe.
+		if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 			if ctx.Err() == context.DeadlineExceeded {
 				code = -1
 				runErr = context.DeadlineExceeded
@@ -257,30 +268,36 @@ func (realHost) VerifyStart(key, dir, command string, timeout time.Duration) err
 				runErr = err
 			}
 		}
-		job.mu.Lock()
-		job.done = true
 		job.exitCode = code
 		job.output = lastLines(string(out), 20)
 		job.err = runErr
-		job.mu.Unlock()
 	}()
 	return nil
 }
 
 func (realHost) VerifyCheck(key string) (done bool, exitCode int, output string, err error) {
 	verifyMu.Lock()
+	defer verifyMu.Unlock()
 	job, ok := verifyJobs[key]
-	verifyMu.Unlock()
 	if !ok {
 		return false, 0, "", errVerifyMissing
 	}
-	job.mu.Lock()
-	done, exitCode, output, err = job.done, job.exitCode, job.output, job.err
-	job.mu.Unlock()
-	if done {
-		verifyMu.Lock()
+	select {
+	case <-job.finished:
 		delete(verifyJobs, key)
-		verifyMu.Unlock()
+		return true, job.exitCode, job.output, job.err
+	default:
+		return false, 0, "", nil
 	}
-	return done, exitCode, output, err
+}
+
+// stopVerifies ends every verification command still running. Their process
+// groups get no ctrl+c from the terminal, so a stopping keeper calls it.
+func stopVerifies() {
+	verifyMu.Lock()
+	defer verifyMu.Unlock()
+	for _, job := range verifyJobs {
+		job.cancel()
+		<-job.finished
+	}
 }

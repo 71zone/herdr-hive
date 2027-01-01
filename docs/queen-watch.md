@@ -12,7 +12,7 @@ The queen must plan and give work to the bees. She must not do the work herself.
 The keeper counts the tool calls that the queen makes in a row without a cell. A tool call is one action of the agent, for example a file read or a shell command.
 
 - **Warm**: at 6 calls in a row, the queen gets one reminder to give the work to a bee. It does not start a turn of its own.
-- **Burnt**: at 21 calls in a row, the keeper interrupts the queen with the Escape key. Then it tells her to stop and give the rest of the work to a bee. If a command of hers still runs, the keeper does not press Escape: it tells her to let the command finish first.
+- **Burnt**: at 21 calls in a row, the keeper interrupts the queen with the Escape key. Then it tells her to stop and give the rest of the work to a bee. If a command of hers still runs, the keeper does not press Escape: it tells her to let the command finish first. If she already ended her turn, the keeper sends only the message.
 
 Each message also names the idle bees. The keeper sends each level one time for each series of calls, and not more than one time in 5 min.
 

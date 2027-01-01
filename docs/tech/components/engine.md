@@ -30,7 +30,7 @@ Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.su
 # Per-cell step
 
 - `todo` goes to `dispatch`; `running` goes to `check`. The rules are in [cell](../concepts/cell.md).
-- `check` order: agent gone leads to block; `working` sets `saw_working` and returns; then the quota scan ([swarm](../concepts/swarm.md); ignored for delivered work, and repeated before a nudge); then non-idle states return; then the grace period; then `verifyCell`.
+- `check` order: agent gone leads to block; `working` sets `saw_working` and returns; then the quota scan ([swarm](../concepts/swarm.md); not in the start grace of a bee not yet seen `working`, ignored for delivered work, and repeated before a nudge); then non-idle states return; then the grace period; then `verifyCell`.
 - `verifyCell` checks the main repo and every child in `bee.subs` with `verify` (commit count via `git rev-list --count base..HEAD`, tree via `git status --porcelain`). A repo that had no commit at dispatch uses `HEAD` as the range, and a dirty tree alone counts as a problem. A child missing from `sub_bases` is skipped (the cell began before it was known).
 
 # Events
@@ -62,4 +62,4 @@ Each pass starts with `checkNotices` (`notices.go`): while the queen's notice ex
 
 # Queen watch
 
-After the digest flush and before held schedule messages, `checkQueenWatch` reads the omp queen's new transcript lines (path from `AgentInfo`, looked up every 30 s), updates the streak in `queen_watch` and, past a level of `guards.queen_watch`, sends the queen the warm or burnt message through `toQueen` (no digest, no idle hold), after `AgentSendKeys(queen, "Escape")` for a burnt level with `burnt_action: interrupt` and no tool call of hers without a result. Each message is also a `queen_watch` event. See [queen watch](../concepts/queen.md#queen-watch).
+After the digest flush and before held schedule messages, `checkQueenWatch` reads the omp queen's new transcript lines (path from `AgentInfo`, looked up every 30 s), updates the streak in `queen_watch` and, past a level of `guards.queen_watch`, sends the queen the warm or burnt message through `toQueen` (no digest, no idle hold), after `interruptBee(queen)` (Escape only while she is `working`) for a burnt level with `burnt_action: interrupt` and no tool call of hers without a result. Each message is also a `queen_watch` event. See [queen watch](../concepts/queen.md#queen-watch).

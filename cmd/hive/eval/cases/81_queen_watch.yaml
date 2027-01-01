@@ -25,6 +25,7 @@ script:
         {"type":"message","message":{"role":"toolResult","content":[{"type":"text","text":"ok"}]}}
         {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"a4","name":"bash","arguments":{"command":"go test ./..."}},{"type":"toolCall","id":"a5","name":"read","arguments":{"path":"b.go"}},{"type":"toolCall","id":"a6","name":"edit","arguments":{"input":"z"}}]}}
   - tick: 3
+    status: {queen: working}
     files:
       .hive/out/queen.jsonl: |
         {"type":"session","version":3,"id":"s1"}

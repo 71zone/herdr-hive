@@ -20,7 +20,7 @@ sources:
 
 # Detection
 
-While a cell runs and the bee is not `working`, the keeper reads the last 15 lines of the bee's screen. To avoid false hits from the bee's own replies or tool output, `QuotaHit` ignores lines inside code fences (` ``` ` or `~~~`), diffs (`diff --git`, `@@`, numbered diff lines), quoted tool output (`●`, `⎿`, box-drawing borders), and lines starting with `+`, `-`, or `>` (with optional indentation). If a pattern for the bee's harness matches the remaining error lines, the bee is marked `exhausted`.
+While a cell runs and the bee is not `working`, the keeper reads the last 15 lines of the bee's screen. It waits 45 seconds after a dispatch or a reminder while the bee has not yet been seen `working`: the screen still shows the previous answer. To avoid false hits from the bee's own replies or tool output, `QuotaHit` ignores lines inside code fences (` ``` ` or `~~~`), diffs (`diff --git`, `@@`, numbered diff lines), quoted tool output (`●`, `⎿`, box-drawing borders), and lines starting with `+`, `-`, or `>` (with optional indentation). If a pattern for the bee's harness matches the remaining error lines, the bee is marked `exhausted`.
 
 A finished answer can hold the same words, so a match is ignored while the running cell's work is there: exactly one commit and a clean tree, or, for a `--no-commit` cell, a report written since dispatch. The keeper asks the screen again before it nudges or blocks the cell for a failed check (verify command, contract guard). In a shared tree (`--parallel`) a commit may belong to another cell, so a match always counts there. A "resets in 94h" style text is kept as a note. [^config]
 

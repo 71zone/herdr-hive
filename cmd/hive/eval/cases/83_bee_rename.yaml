@@ -16,6 +16,7 @@ script:
       - bee rename dev coder
     status: {coder: idle}
   - tick: 2
+    advance: 46s # past the start grace: the screen counts
     status: {coder: idle}
     screens:
       coder: "Individual quota reached."

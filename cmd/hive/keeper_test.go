@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -108,7 +110,7 @@ bees:
 	f.screens["p-dev"] = agyQuotaScreen
 	f.status["p-dev"] = "idle"
 
-	if err := k.pass(t0.Add(time.Second)); err != nil {
+	if err := k.pass(t0.Add(startGrace + time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if logBuf.Len() != 0 {
@@ -540,5 +542,138 @@ func TestUpKeeperOnlyCommand(t *testing.T) {
 	stdout, stderr, code := runHive(t, dir, []string{"HIVE_STATE_DIR=" + state}, "up", "--keeper-only", "-c", path)
 	if code != 0 || !strings.Contains(stdout, "already running") || strings.Contains(stdout, "dev") {
 		t.Fatalf("code %d\n%s%s", code, stdout, stderr)
+	}
+}
+
+const lockYAML = `version: 1
+project: p
+repo: REPO
+queen: {harness: omp}
+bees:
+  dev: {harness: agy, permissions: yolo, comb: true}
+`
+
+// A pass that waits for the lock dates its events after it got it, so after the
+// mark of a hive harvest that held the lock.
+func TestKeeperPassDatesEventsAfterTheLock(t *testing.T) {
+	_, k, _, _ := keeperFixture(t, lockYAML)
+	unlock, err := lockProject("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	passed := make(chan error, 1)
+	go func() { passed <- k.pass(time.Time{}) }()
+	time.Sleep(100 * time.Millisecond)
+	mark := time.Now().UTC()
+	unlock()
+	if err := <-passed; err != nil {
+		t.Fatal(err)
+	}
+	evs := readEvents(k.events)
+	if len(evs) == 0 || !evs[0].Time.After(mark) {
+		t.Fatalf("events dated before the mark %s: %+v", mark, evs)
+	}
+}
+
+// hive harvest marks what it has seen with the time, so one that waits for the
+// lock must read the events appended meanwhile.
+func TestHarvestReadsEventsUnderTheLock(t *testing.T) {
+	_, k, cfgPath, _ := keeperFixture(t, lockYAML)
+	unlock, err := lockProject("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	appended := make(chan error, 1)
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		appended <- appendEvents(filepath.Join(projectDir("p"), "events.jsonl"), []Event{{Time: time.Now().UTC(), Type: "done", CellID: 7, Bee: "dev", Msg: "late commit"}})
+		unlock()
+	}()
+	var herr error
+	out := captureStdout(t, func() { herr = harvest(k.cfg, cfgPath, "last", false) })
+	if err := errors.Join(herr, <-appended); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "#7 dev: late commit") {
+		t.Fatalf("harvest lost the cell:\n%s", out)
+	}
+}
+
+// Closing the pane of a foreground keeper hangs it up: it must end the running
+// checks, whose process groups get no signal of their own. A keeper started
+// with the hangup ignored (nohup) stays.
+func TestKeeperHangupEndsChecks(t *testing.T) {
+	// A caught signal, unlike an ignored one, is default again in a child.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+
+	for name, nohup := range map[string]bool{"hangup": false, "nohup": true} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv("HIVE_STATE_DIR", filepath.Join(root, "state"))
+			cfgPath := filepath.Join(root, "hive.yaml")
+			mustWriteFile(t, cfgPath, []byte("version: 1\nproject: p\nrepo: "+root+"\nqueen:\n  harness: omp\nbees:\n  dev:\n    harness: omp\n"), 0o644)
+			pidFile := filepath.Join(root, "check.pid")
+			if err := Mutate("p", cfgPath, true, func(st *State) error {
+				st.Jobs = []*Job{{ID: 1, Kind: jobAt, When: "echo $$ > " + pidFile + "; sleep 20; true", Dir: root, Tell: "queen", Text: "x", Next: time.Now()}}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			argv := []string{os.Args[0], "keeper", "-c", cfgPath}
+			if nohup {
+				argv = append([]string{"/bin/sh", "-c", `trap "" HUP; exec "$0" "$@"`}, argv...)
+			}
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Env = []string{
+				"HIVE_TEST_RUN_MAIN=1", "HIVE_NO_UPDATE_CHECK=1", "PATH=/usr/bin:/bin", "HOME=" + root,
+				"HIVE_STATE_DIR=" + os.Getenv("HIVE_STATE_DIR"), "HERDR_BIN_PATH=" + filepath.Join(root, "no-herdr"),
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			exited := make(chan error, 1)
+			go func() { exited <- cmd.Wait() }()
+			defer func() { _ = cmd.Process.Kill() }()
+
+			var group int
+			for end := time.Now().Add(10 * time.Second); group == 0; time.Sleep(20 * time.Millisecond) {
+				b, _ := os.ReadFile(pidFile)
+				if s := string(b); strings.HasSuffix(s, "\n") {
+					group, _ = strconv.Atoi(strings.TrimSpace(s))
+				} else if time.Now().After(end) {
+					t.Fatal("the check did not start")
+				}
+			}
+			defer func() { _ = syscall.Kill(-group, syscall.SIGKILL) }()
+
+			if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
+				t.Fatal(err)
+			}
+			if nohup {
+				select {
+				case err := <-exited:
+					t.Fatalf("the keeper left on an ignored hangup: %v", err)
+				case <-time.After(500 * time.Millisecond):
+				}
+				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case err := <-exited:
+				if err != nil {
+					t.Fatalf("keeper: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the keeper did not stop")
+			}
+			for end := time.Now().Add(2 * time.Second); syscall.Kill(-group, 0) == nil; time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(end) {
+					t.Fatal("the check outlived the keeper")
+				}
+			}
+		})
 	}
 }

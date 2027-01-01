@@ -343,7 +343,7 @@ func runRealTrial(harness, model string, fc FixtureCase, trialNum int) RealEvalT
 
 	deadline := start.Add(loadedCfg.CellTimeout() + 2*time.Minute)
 	for {
-		if err := k.pass(time.Now().UTC()); err != nil {
+		if err := k.pass(time.Time{}); err != nil {
 			tr.Error = err.Error()
 			break
 		}

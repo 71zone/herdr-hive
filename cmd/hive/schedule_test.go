@@ -195,6 +195,30 @@ func TestScheduleCellJobPreamble(t *testing.T) {
 	}
 }
 
+// A one-shot that cannot add its cell stays with its spec and reports the
+// error once. Its --when passed already: it is not asked again.
+func TestScheduleOneShotCellSurvivesAddError(t *testing.T) {
+	f, cfg, st := schedFixture(t)
+	f.status["p-dev"] = "working"
+	cfg.Cells.Preamble = "rules.md"
+	addJob(st, &Job{Kind: jobAt, When: "check", Cell: &JobCell{Title: "bump", To: "dev", Spec: "do it"}, Next: schedT0})
+	f.verifyRes = map[string]fakeVerifyResult{"check": {output: "green"}}
+	var evs []Event
+	for i := range 4 {
+		evs = append(evs, Tick(f, cfg, st, schedT0.Add(time.Duration(i)*time.Second))...)
+	}
+	if got := eventTypes(evs); !slices.Equal(got, []string{"schedule_error"}) || len(st.Jobs) != 1 || len(st.Cells) != 0 {
+		t.Fatalf("events %v jobs %d cells %d", got, len(st.Jobs), len(st.Cells))
+	}
+	f.verifyRes["check"] = fakeVerifyResult{exitCode: 1}
+	mustWriteFile(t, filepath.Join(cfg.Repo, "rules.md"), []byte("SHARED RULES\n"), 0o644)
+	Tick(f, cfg, st, schedT0.Add(time.Minute))
+	const want = "SHARED RULES\n\ndo it\n\nOutput of `check`:\ngreen"
+	if len(st.Cells) != 1 || st.Cells[0].Spec != want || len(st.Jobs) != 0 {
+		t.Fatalf("cells %+v jobs %+v", st.Cells, st.Jobs)
+	}
+}
+
 // A one-shot whose --when check a keeper restart lost runs the check again.
 func TestScheduleOneShotSurvivesLostCheck(t *testing.T) {
 	f, cfg, st := schedFixture(t)

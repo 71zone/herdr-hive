@@ -11,6 +11,7 @@ script:
   - tick: 1
     status: {dev: idle}
   - tick: 2
+    advance: 46s # past the start grace: the screen counts
     config_cmds:
       - config schema
       - bee add bk --harness omp --comb --dormant

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFakeHerdr(t *testing.T, script string) string {
@@ -141,5 +144,50 @@ func TestPaneArgvIsTheForegroundGroupLeader(t *testing.T) {
 	argv, err := (realHost{}).PaneArgv("p1")
 	if err != nil || strings.Join(argv, " ") != "agy --conversation c-1" {
 		t.Fatalf("argv %q err %v", argv, err)
+	}
+}
+
+// awaitVerify polls the verification job key until it ends or limit passes.
+func awaitVerify(t *testing.T, key string, limit time.Duration) (code int, output string, err error) {
+	t.Helper()
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if done, code, output, err := (realHost{}).VerifyCheck(key); done {
+			return code, output, err
+		}
+	}
+	t.Fatalf("%s: still running after %s", key, limit)
+	return 0, "", nil
+}
+
+// The timeout (and a stopping keeper) ends the whole command, not only sh,
+// whose child would else hold the output pipe until it ends by itself.
+func TestRealHostVerifyEndsCompoundCommand(t *testing.T) {
+	dir := t.TempDir()
+	if err := (realHost{}).VerifyStart("timeout", dir, "sleep 5; true", 200*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, err := awaitVerify(t, "timeout", 1500*time.Millisecond); code != -1 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("code %d err %v, want a timeout", code, err)
+	}
+	if err := (realHost{}).VerifyStart("stop", dir, "sleep 5; true", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // sh has started its child
+	start := time.Now()
+	stopVerifies()
+	if d := time.Since(start); d > 1500*time.Millisecond {
+		t.Fatalf("stopVerifies took %s", d)
+	}
+}
+
+// A process the command leaves behind with the output open does not hold the
+// result of a command that succeeded.
+func TestRealHostVerifyIgnoresLeftBehindProcess(t *testing.T) {
+	if err := (realHost{}).VerifyStart("behind", t.TempDir(), "sleep 5 & echo ok", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	code, out, err := awaitVerify(t, "behind", 4*time.Second)
+	if code != 0 || err != nil || strings.TrimSpace(out) != "ok" {
+		t.Fatalf("code %d out %q err %v, want success with ok", code, out, err)
 	}
 }
