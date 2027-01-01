@@ -89,11 +89,12 @@ Bees:
                          print a bee's recent output; --plain: conversation text only (no icon glyphs,
                          separator lines, prompt frame or status bar); --last-message: the bee's last
                          finished answer (omp bees)
-  rm BEE                 close a bee's tab and forget it (--comb also removes its comb; else the next spawn reuses it)
+  rm BEE                 close a bee's tab and forget it (--comb also removes its comb; else the next spawn reuses it;
+                         --force: also a comb with uncommitted changes or gitignored files of its own)
   down                   close every bee tab and forget the bees (combs and cells are kept)
   comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
-  comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes),
-                         prune worktrees and delete leftover comb branches in every owning repo
+  comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes
+                         or gitignored files of their own), prune worktrees and delete leftover comb branches in every owning repo
   comb sync BEE          move each repo of the bee's comb onto main when it holds no unmerged commit
                          (cherry-picks and squashes count) and the trees are clean; else print what blocks it
 

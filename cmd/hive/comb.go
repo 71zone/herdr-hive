@@ -323,6 +323,15 @@ func partLabel(p combPart) string {
 	return p.Name
 }
 
+// combDirs is the worktrees of parts, as lostOnRemove reads them.
+func combDirs(parts []combPart) []combDir {
+	dirs := make([]combDir, len(parts))
+	for i, p := range parts {
+		dirs[i] = combDir{Label: p.Name, Dir: p.Dir, Main: p.Owner}
+	}
+	return dirs
+}
+
 // combList prints every comb of the project: where, whose, its branch, its
 // size on disk, the commits not reachable from the main branch of each repo,
 // and whether a bee in st records it (live) or not (orphan).
@@ -367,7 +376,8 @@ func combList(h Host, c *Config, st *State, out io.Writer) error {
 // combGC removes every orphan comb (no bee in st records it) whose commits
 // are all reachable from the main branch of their repo, in every repo that
 // owns part of it. A comb with commits at risk is kept and they are printed;
-// a comb with uncommitted changes is kept unless force. Then, in every
+// a comb with uncommitted changes, or with ignored files that exist nowhere
+// else, is kept unless force. Then, in every
 // owning repo, it prunes stale worktree records and deletes comb branches
 // (hive/<bee>-<utc>) that no worktree has checked out, no bee records, and
 // whose commits are all reachable from main.
@@ -420,6 +430,12 @@ func combGC(h Host, c *Config, st *State, force bool, out io.Writer) error {
 				dirty = append(dirty, partLabel(p))
 			}
 		}
+		var lost []string
+		if !force && len(broken)+len(risk)+len(dirty) == 0 {
+			if lost, err = lostOnRemove(h, combDirs(parts)); err != nil {
+				broken = append(broken, "  "+err.Error())
+			}
+		}
 		switch {
 		case len(broken) > 0:
 			kept++
@@ -432,6 +448,10 @@ func combGC(h Host, c *Config, st *State, force bool, out io.Writer) error {
 		case len(dirty) > 0 && !force:
 			kept++
 			fmt.Fprintf(out, "kept comb %s: uncommitted changes in %s (--force removes them)\n", cb.Dir, strings.Join(dirty, ", "))
+			continue
+		case len(lost) > 0:
+			kept++
+			fmt.Fprintf(out, "kept comb %s: removing it deletes these gitignored files (--force removes them):\n%s\n", cb.Dir, lostList(lost))
 			continue
 		}
 		var subs []string

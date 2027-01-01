@@ -331,7 +331,8 @@ func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
 			continue
 		}
 		var risk, dirty, broken int
-		for _, p := range combParts(h, cfg, cb.Dir, cb.Branch) {
+		parts := combParts(h, cfg, cb.Dir, cb.Branch)
+		for _, p := range parts {
 			switch {
 			case p.Err != "":
 				broken++
@@ -343,6 +344,12 @@ func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
 			}
 		}
 		what := fmt.Sprintf("orphan comb %s (bee %s)", cb.Dir, cb.Bee)
+		var lost []string
+		if broken+risk+dirty == 0 {
+			if lost, err = lostOnRemove(h, combDirs(parts)); err != nil {
+				broken++
+			}
+		}
 		switch {
 		case broken > 0:
 			add(sevWarn, "comb", what+" cannot be checked", "hive comb list")
@@ -350,6 +357,8 @@ func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
 			add(sevWarn, "comb", fmt.Sprintf("%s holds %s not on main; merge or drop them, then gc removes it", what, nCommits(risk)), "hive comb gc")
 		case dirty > 0:
 			add(sevWarn, "comb", what+" is merged but has uncommitted changes", "hive comb gc --force")
+		case len(lost) > 0:
+			add(sevWarn, "comb", fmt.Sprintf("%s is merged but holds gitignored files that removal deletes: %s", what, strings.Join(lost, ", ")), "hive comb gc --force")
 		default:
 			f := add(sevWarn, "comb", what+" is fully merged", "hive comb gc")
 			f.Safe = true

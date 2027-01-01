@@ -55,7 +55,17 @@ The `[ ! -d ... ] ||` part skips a repo with no `node_modules` in its main check
 
 # Removal
 
-`removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. For agy bees hive also removes the comb path from agy's trusted workspaces.
+`removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. So does a comb with [ignored files of its own](#ignored-files). For agy bees hive also removes the comb path from agy's trusted workspaces.
+
+## Ignored files
+
+`git worktree remove` deletes gitignored files without a word. So before `hive rm BEE --comb`, `hive bee rm BEE --comb` and `hive comb gc` remove a comb, hive lists the ignored files and directories in each of its worktrees that would be gone for good, and keeps the comb unless `--force` is set. Nothing is removed then. These do not count:
+
+- what the comb had when hive made it, `combs.setup` and `coworktree` copies included, unless the file changed since. A directory the comb started with counts once the number of files in it, their size or the newest change time differs; a dependency directory (`node_modules`, `bower_components`, `.pnpm-store`, `.venv`, `venv`, `vendor`, `Pods`, `__pycache__`, `.tox`) is not looked into;
+- a file with the same content as the one at that path in the main checkout;
+- symlinks: removing one deletes nothing.
+
+A comb made by an older hive has no record of what it started with, so only copies of main's files and symlinks are skipped there.
 
 # Reuse
 
@@ -64,7 +74,7 @@ The `[ ! -d ... ] ||` part skips a repo with no `node_modules` in its main check
 # List and clean up
 
 - `hive comb list` shows every comb of the project (worktrees of `repo` named `<repo>--<bee>-<UTC>` on `hive/<bee>-<UTC>`): directory, bee, branch, size on disk (comb plus external worktrees), the number of commits per repo that are not [on main](#on-main), and `live (BEE)` or `orphan`. A comb is live when a bee in the state records it.
-- `hive comb gc` removes each orphan comb with `removeComb`, in every repo that owns one of its worktrees (found with `git rev-parse --git-common-dir`, so a child that left `repos:` is still handled). A repo's main branch is `main`, else `master`, else `origin/HEAD`, else its checked-out branch. Every commit of the worktree `HEAD` and of the comb branch must be [on main](#on-main); otherwise gc prints the commits at risk and keeps the comb. Uncommitted changes keep the comb unless `--force`. gc refuses to run when the project has no state file, since every comb would look orphan. A child that is a repository of its own (a clone) keeps the comb too.
+- `hive comb gc` removes each orphan comb with `removeComb`, in every repo that owns one of its worktrees (found with `git rev-parse --git-common-dir`, so a child that left `repos:` is still handled). A repo's main branch is `main`, else `master`, else `origin/HEAD`, else its checked-out branch. Every commit of the worktree `HEAD` and of the comb branch must be [on main](#on-main); otherwise gc prints the commits at risk and keeps the comb. Uncommitted changes, and [ignored files of its own](#ignored-files), keep the comb unless `--force`. gc refuses to run when the project has no state file, since every comb would look orphan. A child that is a repository of its own (a clone) keeps the comb too.
 - Then gc runs `git worktree prune` in every owning repo and deletes comb branches that no worktree has checked out, no bee records, and main fully contains.
 
 # Behind main

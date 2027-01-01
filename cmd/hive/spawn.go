@@ -170,6 +170,13 @@ func createComb(h Host, c *Config, bee, base string) (path, branch string, subs 
 			return "", "", nil, nil, err
 		}
 	}
+	var made []combDir
+	for _, p := range parts {
+		if p.name == "" || contains(subs, p.name) {
+			made = append(made, combDir{Label: p.name, Dir: p.dir, Main: p.repo})
+		}
+	}
+	rememberIgnored(h, made)
 	return path, branch, subs, ext, nil
 }
 
@@ -191,6 +198,8 @@ func runCombSetup(cmds Commands, mainTree, comb, dir string) error {
 
 // removeComb removes child and external worktrees first, then the main
 // worktree and its branch in every repository that owns part of the comb.
+// Without force it removes nothing when a worktree has uncommitted changes or
+// ignored files that exist nowhere else (lostOnRemove).
 func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo, force bool, branches ...string) error {
 	branch := ""
 	if len(branches) > 0 {
@@ -225,6 +234,18 @@ func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo
 			if status != "" {
 				return fmt.Errorf("worktree %s has uncommitted changes", path)
 			}
+		}
+		dirs := []combDir{{Dir: path, Main: repo}}
+		for _, sub := range subs {
+			owner, wt := owned(sub)
+			dirs = append(dirs, combDir{Label: sub, Dir: wt, Main: owner})
+		}
+		lost, err := lostOnRemove(h, dirs)
+		if err != nil {
+			return err
+		}
+		if len(lost) > 0 {
+			return fmt.Errorf("comb %s holds gitignored files that removing it deletes for good:\n%s\ncopy what you need out of it, or pass --force to delete them", path, lostList(lost))
 		}
 	}
 	args := []string{"worktree", "remove"}
