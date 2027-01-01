@@ -275,3 +275,23 @@ func TestMutateErrorDoesNotSave(t *testing.T) {
 		t.Fatal("state saved despite error")
 	}
 }
+
+// A bee without a comb works in the repo, like the queen. Its unnamed pane is
+// not the queen.
+func TestABeePaneIsNeverTakenForTheQueen(t *testing.T) {
+	cfg := testCfg(t)
+	startRetryDelay = 0
+	t.Setenv("HERDR_PANE_ID", "w1:p3")
+	f := newFake()
+	f.infos = map[string]*agentInfo{"w1:p3": {Agent: "omp", PaneID: "w1:p3", CWD: cfg.Repo}}
+	st := newState("p")
+	st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", Harness: "omp", Pane: "w1:p1", CWD: cfg.Repo}
+	st.Bees["rev"] = &Bee{Bee: "rev", Agent: "p-rev", Harness: "omp", Pane: "w1:p3", CWD: cfg.Repo}
+	_, started, err := Spawn(f, cfg, st, "queen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !started || len(f.renames) != 0 {
+		t.Fatalf("took the bee for the queen: started=%v renames=%v", started, f.renames)
+	}
+}

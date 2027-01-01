@@ -80,13 +80,11 @@ func TestAdoptRefusesWhenAnotherQueenIsAlive(t *testing.T) {
 	if _, err := adopt(f, o); err != nil {
 		t.Fatal(err)
 	}
-	f.infos["w9:p7"] = f.infos["w9:p2"]
 	other := *f.infos["w9:p2"]
-	other.PaneID = "w9:p7"
+	other.PaneID, other.Name = "w9:p7", ""
 	f.infos["w9:p7"] = &other
-	f.status["my-repo-queen"] = "idle"
 	o.Pane = "w9:p7"
-	if _, err := adopt(f, o); err == nil || !strings.Contains(err.Error(), "already runs") {
+	if _, err := adopt(f, o); err == nil || !strings.Contains(err.Error(), "already running in pane w9:p2") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -398,5 +396,106 @@ func TestNotUpHintSaysAdoptWhenThisPaneRunsTheQueenAgent(t *testing.T) {
 	}
 	if got := notUpHint(newFake(), "w2Z:p1", wrapped); got != wrapped {
 		t.Fatalf("no queen agent: %v", got)
+	}
+}
+
+// After a Herdr or machine restart the queen can have no agent name, and her
+// recorded pane or tab can be gone. hive up must find her and start no second
+// queen.
+func TestUpFindsTheQueenInsteadOfStartingASecondOne(t *testing.T) {
+	cfg := testCfg(t)
+	startRetryDelay = 0
+	session := func(pane, tab, name, cwd string) *agentInfo {
+		return &agentInfo{Agent: "omp", Name: name, PaneID: pane, TabID: tab, CWD: cwd}
+	}
+	for _, tc := range []struct {
+		name     string
+		agents   []*agentInfo
+		selfPane string
+		pane     string // the queen's pane afterwards; "" = a new queen starts
+		tab      string
+		renamed  string
+		adopted  bool
+	}{
+		{
+			name:     "lost name in the recorded pane",
+			agents:   []*agentInfo{session("w1:p1", "w1:t1", "", cfg.Repo)},
+			selfPane: "w1:p1",
+			pane:     "w1:p1", tab: "w1:t1", renamed: "w1:p1=p-queen",
+		},
+		{
+			name:     "recorded pane is dead, up runs in the queen session",
+			agents:   []*agentInfo{session("w1:p4", "w1:t4", "", cfg.Repo)},
+			selfPane: "w1:p4",
+			pane:     "w1:p4", tab: "w1:t4", renamed: "w1:p4=p-queen", adopted: true,
+		},
+		{
+			name:   "recorded tab is closed, the name is on another pane",
+			agents: []*agentInfo{session("w1:p7", "w1:t7", "p-queen", cfg.Repo)},
+			pane:   "w1:p7", tab: "w1:t7", adopted: true,
+		},
+		{
+			name: "sessions that are not the queen keep their names",
+			agents: []*agentInfo{
+				session("w1:p1", "w1:t1", "", "/elsewhere"),
+				session("w1:p5", "w1:t5", "other-queen", cfg.Repo),
+			},
+			selfPane: "w1:p5",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HERDR_PANE_ID", tc.selfPane)
+			f := newFake()
+			f.infos = map[string]*agentInfo{}
+			for _, a := range tc.agents {
+				f.infos[a.PaneID] = a
+				if a.Name != "" {
+					f.infos[a.Name] = a
+				}
+			}
+			st := newState("p")
+			st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", Harness: "omp", Pane: "w1:p1", Tab: "w1:t1", CWD: cfg.Repo}
+			q, started, err := Spawn(f, cfg, st, "queen")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.pane == "" {
+				if !started || f.tabs != 1 || len(f.renames) != 0 {
+					t.Fatalf("want a new queen: started=%v tabs=%d renames=%v", started, f.tabs, f.renames)
+				}
+				return
+			}
+			if started || f.tabs != 0 {
+				t.Fatalf("second queen: started=%v tabs=%d", started, f.tabs)
+			}
+			if q.Pane != tc.pane || q.Tab != tc.tab || q.Adopted != tc.adopted || st.Bees["queen"] != q {
+				t.Fatalf("record %+v", q)
+			}
+			if got := strings.Join(f.renames, ","); got != tc.renamed {
+				t.Fatalf("renames %q, want %q", got, tc.renamed)
+			}
+		})
+	}
+}
+
+// A harness restart can leave the recorded queen pane dead while the new
+// session already carries the queen name: adopt must take it without hive down.
+func TestAdoptReplacesADeadQueenPane(t *testing.T) {
+	f, _, o := adoptFixture(t)
+	path, err := adopt(f, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := *f.infos["w9:p2"]
+	next.PaneID, next.TabID = "w9:p7", "w9:t7"
+	f.infos = map[string]*agentInfo{"w9:p7": &next, "my-repo-queen": &next}
+	o.Pane = "w9:p7"
+	if _, err := adopt(f, o); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := LoadConfig(path)
+	st, _ := View(cfg.Project)
+	if q := st.Bees["queen"]; q.Pane != "w9:p7" || q.Tab != "w9:t7" {
+		t.Fatalf("queen record %+v", q)
 	}
 }

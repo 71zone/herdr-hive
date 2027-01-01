@@ -77,11 +77,6 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 	}
 	agent := cfg.Project + "-queen"
 	err = Mutate(cfg.Project, path, true, func(st *State) error {
-		if cur, ok := st.Bees["queen"]; ok && cur.Pane != info.PaneID {
-			if _, err := h.AgentStatus(cur.Agent); err == nil {
-				return fmt.Errorf("the queen already runs in pane %s; run `hive down` first", cur.Pane)
-			}
-		}
 		if info.Name != agent {
 			if other, err := h.AgentInfo(agent); err == nil && other.PaneID != info.PaneID {
 				return fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane or `hive down` first", agent, other.PaneID)

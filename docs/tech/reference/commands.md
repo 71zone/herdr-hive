@@ -49,7 +49,7 @@ The writer keeps comments, key order, the file's indent, and blank lines. New ke
 
 | Command | Effect |
 |---|---|
-| `up` | Start the queen (or reuse an adopted queen) and every non-dormant bee, and the [keeper](../concepts/keeper.md). Creates `.hive/` and its `.gitignore` line like `adopt`. Every bee tab gets `$HIVE_DIR`; a comb gets a `.hive` link to the shared directory. If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
+| `up` | Start the queen (or reuse the running one, [found by name or pane](../concepts/queen.md#how-a-queen-starts)) and every non-dormant bee, and the [keeper](../concepts/keeper.md). Creates `.hive/` and its `.gitignore` line like `adopt`. Every bee tab gets `$HIVE_DIR`; a comb gets a `.hive` link to the shared directory. If `<project>-queen` is already running in a pane without state, tells you to run `hive adopt` in that pane. |
 | `spawn BEE` | Start one bee, also a dormant one. |
 | `revive BEE` | Clear an exhausted bee's quota flag (blocked cells stay blocked until `hive cell resume ID`). |
 | `compact BEE` | Compact an idle bee's context (`/compact`) and clear its context gate (errors if a cell is already running). Waits up to 15 s while the bee still reads `working`, then fails with `must be idle or done` and the command to run again, and exits non-zero. It never prompts, so it runs the same without a TTY (backgrounded or redirected); a redirect hides the error text, so check the exit code. Keeps the session, so keeps its model: when hive.yaml configures another model, it warns with both models and `hive reset BEE` (`keep` warns the same). |

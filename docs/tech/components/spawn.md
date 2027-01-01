@@ -15,7 +15,7 @@ sources:
 
 # `SpawnFrom` steps
 
-1. Look up the [bee](../concepts/bee.md) spec. If it is in state and its Herdr agent is alive, return it unchanged.
+1. Look up the [bee](../concepts/bee.md) spec. If it is in state and its Herdr agent is alive, return it unchanged. An unnamed session in its recorded pane counts as alive and [gets the name back](../concepts/bee.md#start-and-stop).
 2. Pick the Herdr workspace: `workspace:` in config, else `$HERDR_WORKSPACE_ID`, else an error.
 3. Choose the working directory:
    - reuse the old [comb](../concepts/comb.md) when it still exists;

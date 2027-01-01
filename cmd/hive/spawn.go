@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -477,29 +478,123 @@ func SpawnFrom(h Host, c *Config, s *State, bee, base string) (w *Bee, started b
 	if !ok {
 		return nil, false, fmt.Errorf("unknown bee %q", bee)
 	}
-	if cur, ok := s.Bees[bee]; ok {
-		if _, err := h.AgentStatus(cur.Agent); err == nil {
+	if bee == "queen" {
+		// One queen per hive: her pane can be renamed, moved or gone, so look
+		// for her before starting a tab.
+		if cur, err := runningQueen(h, c, s, r, os.Getenv("HERDR_PANE_ID")); cur != nil || err != nil {
+			return cur, false, err
+		}
+	} else if cur, ok := s.Bees[bee]; ok {
+		switch alive, err := runningBee(h, cur); {
+		case err != nil:
+			return nil, false, err
+		case alive:
 			return cur, false, nil
 		}
 		// Agent is gone; respawn, reusing its comb if it still exists.
 	}
-	if bee == "queen" {
-		qName := c.Project + "-queen"
-		if info, err := h.AgentInfo(qName); err == nil {
-			if cur, ok := s.Bees["queen"]; ok && cur.Adopted && cur.Pane != "" && info.PaneID == cur.Pane {
-				cur.Agent = qName
-				if info.TabID != "" {
-					cur.Tab = info.TabID
-				}
-				if info.CWD != "" {
-					cur.CWD = info.CWD
-				}
-				return cur, false, nil
-			}
-			return nil, false, fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane", qName, info.PaneID)
+	return startBee(h, c, s, r, bee, base)
+}
+
+// runningBee reports whether the recorded session of a bee is alive. Herdr can
+// drop names over a restart: an unnamed session of the bee's harness in its
+// recorded pane and directory is that bee, and gets the name back.
+func runningBee(h Host, w *Bee) (bool, error) {
+	if _, err := h.AgentStatus(w.Agent); err == nil {
+		return true, nil
+	}
+	info := unnamedSession(h, w.Pane, w.Harness, w.CWD)
+	if info == nil {
+		return false, nil
+	}
+	if err := restoreName(h, info, w.Agent); err != nil {
+		return false, err
+	}
+	if info.TabID != "" {
+		w.Tab = info.TabID
+	}
+	return true, nil
+}
+
+// unnamedSession is the agent in pane when it has no name, runs harness and
+// sits in one of dirs, else nil.
+func unnamedSession(h Host, pane, harness string, dirs ...string) *agentInfo {
+	if pane == "" {
+		return nil
+	}
+	info, err := h.AgentInfo(pane)
+	if err != nil || info.Name != "" || info.Kind() != harness ||
+		!slices.ContainsFunc(dirs, func(dir string) bool { return samePath(info.CWD, dir) }) {
+		return nil
+	}
+	return info
+}
+
+func restoreName(h Host, info *agentInfo, name string) error {
+	if err := h.AgentRename(info.PaneID, name); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "hive: pane %s had lost the agent name %s; restored it\n", info.PaneID, name)
+	return nil
+}
+
+// runningQueen returns the queen that already runs, with her record brought up
+// to date, or nil when hive has to start one. The agent name finds her in any
+// pane. Herdr can drop names over a restart, so a recorded queen is also an
+// unnamed session of the queen harness, in the queen's directory, in her
+// recorded pane or else in selfPane (the pane this command runs in): it gets
+// the name back. A pane a bee records is never hers: a bee without a comb
+// works in her directory.
+func runningQueen(h Host, c *Config, s *State, r BeeSpec, selfPane string) (*Bee, error) {
+	name := c.Project + queenSuffix
+	cur := s.Bees["queen"]
+	if info, err := h.AgentInfo(name); err == nil {
+		if cur == nil {
+			return nil, fmt.Errorf("agent %s is already running in pane %s; run `hive adopt` in that pane", name, info.PaneID)
+		}
+		followQueen(cur, name, info)
+		return cur, nil
+	}
+	if cur == nil {
+		return nil, nil
+	}
+	beePanes := map[string]bool{}
+	for bee, w := range s.Bees {
+		if bee != "queen" {
+			beePanes[w.Pane] = true
 		}
 	}
-	return startBee(h, c, s, r, bee, base)
+	for _, pane := range []string{cur.Pane, selfPane} {
+		if beePanes[pane] {
+			continue
+		}
+		info := unnamedSession(h, pane, r.Harness, cur.CWD, c.Repo)
+		if info == nil {
+			continue
+		}
+		if err := restoreName(h, info, name); err != nil {
+			return nil, err
+		}
+		followQueen(cur, name, info)
+		return cur, nil
+	}
+	return nil, nil
+}
+
+// followQueen records where the queen runs now. In a pane other than the
+// recorded one hive did not start her, so it never closes that tab and does
+// not know how the harness was launched.
+func followQueen(q *Bee, name string, info *agentInfo) {
+	q.Agent = name
+	if info.PaneID != q.Pane {
+		q.Pane, q.Adopted, q.Launch = info.PaneID, true, nil
+	}
+	if info.TabID != "" {
+		q.Tab = info.TabID
+	}
+	if info.CWD != "" {
+		q.CWD = info.CWD
+	}
 }
 
 // startBee opens a new tab for bee and starts its harness with the args

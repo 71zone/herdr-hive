@@ -29,7 +29,7 @@ A bee is one coding agent that does [cells](cell.md). It has a name (`^[a-z][a-z
 
 # Start and stop
 
-`Spawn` ([spawn](../components/spawn.md)) is idempotent: a bee whose Herdr agent is alive is left alone. A bee whose agent is gone starts again and reuses its comb if the directory still exists. [^spawn]
+`Spawn` ([spawn](../components/spawn.md)) is idempotent: a bee whose Herdr agent is alive is left alone. Herdr can drop agent names over a restart: an unnamed session of the bee's harness in its recorded pane and directory is that bee, and gets the name back. A bee whose agent is gone starts again and reuses its comb if the directory still exists. [^spawn]
 
 - `hive up` starts the queen and every bee that is not `dormant`.
 - `hive spawn BEE` starts one bee, dormant ones too.
