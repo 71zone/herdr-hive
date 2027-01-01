@@ -684,17 +684,20 @@ func nFiles(n int) string {
 }
 
 // liveCellBees reads the state and dirty count of each bee with a running
-// cell, for printCells.
+// cell, and the state of each gated bee with a todo cell, for printCells.
 func liveCellBees(h Host, cfg *Config, st *State) map[string]beeLive {
 	live := map[string]beeLive{}
 	for _, t := range st.Cells {
 		w := st.Bees[t.Bee]
-		if t.Status != CellRunning || w == nil {
-			continue
-		}
-		if _, ok := live[t.Bee]; !ok {
-			_, dirty, _ := statusRepos(h, cfg, w)
-			live[t.Bee] = beeLive{beeState(h, cfg, st, w), dirty}
+		switch {
+		case w == nil:
+		case t.Status == CellTodo && w.gated(cfg):
+			live[t.Bee] = beeLive{State: "gated"}
+		case t.Status == CellRunning:
+			if _, ok := live[t.Bee]; !ok {
+				_, dirty, _ := statusRepos(h, cfg, w)
+				live[t.Bee] = beeLive{beeState(h, cfg, st, w), dirty}
+			}
 		}
 	}
 	return live
@@ -727,6 +730,9 @@ func printCells(st *State, cells []*Cell, live map[string]beeLive) {
 		var notes []string
 		if t.Status == CellTodo {
 			notes = cancelledAfter(st, t.After)
+			if live[t.Bee].State == "gated" {
+				notes = append(notes, gateWait(st.Bees[t.Bee]))
+			}
 		}
 		if b := live[t.Bee]; t.Status == CellRunning && b.State == "working" {
 			if n, err := strconv.Atoi(b.Dirty); err == nil && n > 0 {
@@ -757,6 +763,14 @@ func printCells(st *State, cells []*Cell, live map[string]beeLive) {
 // cancelledAfter returns "waiting on cancelled #N" for each cancelled cell
 // in after. A cancelled cell never satisfies --after, so a todo cell after
 // one never runs; cancel it and add it again without that --after.
+// gateWait says why a todo cell of gated bee w does not start.
+func gateWait(w *Bee) string {
+	if w.ContextPolicy != "" && w.ContextGateNote == "" { // a note leaves the gate to the queen
+		return fmt.Sprintf("waiting: context gate, the keeper runs %s once %s is idle", w.ContextPolicy, w.Bee)
+	}
+	return fmt.Sprintf("waiting: context gate, run hive compact|reset|keep %s", w.Bee)
+}
+
 func cancelledAfter(st *State, after []int) []string {
 	var notes []string
 	for _, a := range after {

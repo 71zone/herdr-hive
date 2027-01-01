@@ -230,3 +230,54 @@ func TestContextGateDisabledSkipsGate(t *testing.T) {
 		t.Fatalf("cell #2 should dispatch immediately when gate is off: %+v", c2)
 	}
 }
+
+// Issue 83: a todo cell held by the context gate says so in the cell list,
+// and hive rm drops the undecided gate with the bee: a respawned bee takes
+// its next cell.
+func TestContextGateShownAndDroppedByRm(t *testing.T) {
+	startRetryDelay = 0
+	cfg := testCfg(t)
+	f, st := newFake(), newState("p")
+	w, _, err := Spawn(f, cfg, st, "rev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.gitOut["rev-parse HEAD"] = "abc"
+	if err := w.gateTransition(gatePending); err != nil {
+		t.Fatal(err)
+	}
+	c := &Cell{ID: 1, Title: "next", Bee: "rev", Status: CellTodo}
+	st.Cells = []*Cell{c}
+	Tick(f, cfg, st, t0)
+	list := func() string {
+		return captureStdout(t, func() { printCells(st, st.Cells, liveCellBees(f, cfg, st)) })
+	}
+	if out := list(); c.Status != CellTodo || !strings.Contains(out, "[waiting: context gate, run hive compact|reset|keep rev]") {
+		t.Fatalf("cell %s:\n%s", c.Status, out)
+	}
+	w.ContextPolicy = "reset"
+	if out := list(); !strings.Contains(out, "[waiting: context gate, the keeper runs reset once rev is idle]") {
+		t.Fatalf("policy:\n%s", out)
+	}
+	// With a gate note (rogue_commit) the keeper does not run the policy.
+	w.ContextGateNote = "rogue_commit: abc"
+	if out := list(); !strings.Contains(out, "[waiting: context gate, run hive compact|reset|keep rev]") {
+		t.Fatalf("policy with a gate note:\n%s", out)
+	}
+	w.ContextGateNote = ""
+
+	if err := removeBee(f, cfg, st, w, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if out := list(); strings.Contains(out, "context gate") {
+		t.Fatalf("gate outlived hive rm:\n%s", out)
+	}
+	delete(f.status, w.Agent) // the closed tab took the agent with it
+	if _, started, err := Spawn(f, cfg, st, "rev"); err != nil || !started {
+		t.Fatalf("respawn: %v started=%v", err, started)
+	}
+	Tick(f, cfg, st, t0.Add(time.Second))
+	if c.Status != CellRunning {
+		t.Fatalf("cell not dispatched after rm and spawn: %s %s", c.Status, c.Note)
+	}
+}
