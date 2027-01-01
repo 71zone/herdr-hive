@@ -96,10 +96,15 @@ func claimKeeper(project string, pid int) (release func(), err error) {
 }
 
 // warnKeeperDown writes a warning to w when no keeper runs; effect says what
-// that means for the command.
-func warnKeeperDown(w io.Writer, project, effect string) {
-	if keeperPID(project) == 0 {
-		fmt.Fprintf(w, "hive: warning: the keeper is not running, so %s; run `hive up --keeper-only` (log: %s)\n", effect, keeperLogPath(project))
+// that means for the command. A hive with no bees is down (hive down), and a
+// keeper alone would have no bee to send a cell to, so the way on is hive up.
+func warnKeeperDown(w io.Writer, st *State, effect string) {
+	switch {
+	case keeperPID(st.Project) != 0:
+	case len(st.Bees) == 0:
+		fmt.Fprintf(w, "hive: warning: the hive is not up, so %s; run `hive up`\n", effect)
+	default:
+		fmt.Fprintf(w, "hive: warning: the keeper is not running, so %s; run `hive up --keeper-only` (log: %s)\n", effect, keeperLogPath(st.Project))
 	}
 }
 

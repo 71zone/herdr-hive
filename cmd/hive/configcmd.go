@@ -56,8 +56,10 @@ func (x cio) bee(args []string) error {
 // editLocked stages edit under the project lock, prints the diff and replaces
 // hive.yaml unless dry. It reports whether hive.yaml was written.
 func (x cio) editLocked(path string, dry bool, edit func(root *yaml.Node) error) (bool, error) {
+	project := ""
 	if raw, err := readRawConfig(path); err == nil && nameRe.MatchString(raw.Project) {
-		unlock, err := lockProject(raw.Project)
+		project = raw.Project
+		unlock, err := lockProject(project)
 		if err != nil {
 			return false, err
 		}
@@ -68,11 +70,39 @@ func (x cio) editLocked(path string, dry bool, edit func(root *yaml.Node) error)
 		return false, err
 	}
 	defer ch.discard()
+	if project != "" && ch.changed() {
+		if err := refuseRenameOfRunningHive(project, path, ch.new); err != nil {
+			return false, err
+		}
+	}
 	printChange(x.out, ch, dry)
 	if dry || !ch.changed() {
 		return false, nil
 	}
 	return true, ch.commit()
+}
+
+// refuseRenameOfRunningHive refuses data, the next content of the hive.yaml at
+// path, when it renames project while that hive has bees or a keeper: state is
+// kept by project name, so they would be left behind. The caller holds the
+// project lock.
+func refuseRenameOfRunningHive(project, path string, data []byte) error {
+	var next Config
+	if err := yaml.Unmarshal(data, &next); err != nil || next.Project == project {
+		return err
+	}
+	st, err := loadState(project)
+	if errors.Is(err, errNotUp) {
+		st, err = newState(project), nil
+	}
+	if err != nil {
+		return err
+	}
+	// The state of another hive with this name is not this file's to keep.
+	if ownState(st, path) != nil || len(st.Bees) == 0 && keeperPID(project) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s not changed: hive %q is up, and its cells and bees are kept under that name; run `hive down` first, then rename", path, project)
 }
 
 // beeAdd handles `hive bee add NAME --harness H ...`: add or replace one bee.

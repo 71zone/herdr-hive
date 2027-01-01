@@ -644,7 +644,7 @@ func cmdStatus(args []string) error {
 	if err != nil {
 		return err
 	}
-	warnKeeperDown(os.Stderr, cfg.Project, "no cell is dispatched or checked")
+	warnKeeperDown(os.Stderr, st, "no cell is dispatched or checked")
 	h := realHost{}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "BEE\tAGENT\tSTATE\tBRANCH\tDIRTY\tLAST COMMIT")
@@ -1416,7 +1416,7 @@ func cmdCell(args []string) error {
 		if err != nil {
 			return err
 		}
-		warnKeeperDown(os.Stderr, cfg.Project, "no cell is dispatched or checked")
+		warnKeeperDown(os.Stderr, st, "no cell is dispatched or checked")
 		printFilteredCells(st, liveCellBees(realHost{}, cfg, st), filt, time.Now(), false)
 		return nil
 	}
@@ -1844,7 +1844,9 @@ func (x cio) cellAdd(args []string) error {
 	}
 	var t *Cell
 	var waits []string
+	var queued *State
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		queued = st
 		for _, a := range after {
 			if st.cell(a) == nil {
 				return fmt.Errorf("--after %d: no such cell", a)
@@ -1890,7 +1892,7 @@ func (x cio) cellAdd(args []string) error {
 	if t.NoCommit && t.Report == defaultReportPath(hiveDir, t.ID) {
 		_ = os.MkdirAll(filepath.Dir(t.Report), 0o755)
 	}
-	warnKeeperDown(x.err, cfg.Project, fmt.Sprintf("cell #%d stays todo", t.ID))
+	warnKeeperDown(x.err, queued, fmt.Sprintf("cell #%d stays todo", t.ID))
 	if *asJSON {
 		b, err := json.Marshal(struct {
 			ID  int    `json:"id"`

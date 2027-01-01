@@ -163,16 +163,21 @@ func doctorChecks(env doctorEnv) []*finding {
 	}
 	cfg, st := doctorConfig(env, add)
 	if cfg != nil {
-		doctorKeeper(env, cfg, st, add)
-		if st != nil {
+		// hive down closes every bee and keeps the state: such a hive is not up.
+		if st != nil && len(st.Bees) > 0 {
+			doctorKeeper(env, cfg, st, add)
 			doctorBees(env.h, cfg, st, add)
-			doctorCells(cfg, st, add)
 			add(sevInfo, "queen_watch", queenWatchStatus(cfg, st), "")
 			if status, ok := noticeStatus(cfg, st, time.Now()); ok {
 				add(sevInfo, "notices", status, "")
 			} else {
 				add(sevWarn, "notices", status, "restart the queen session")
 			}
+		} else if st != nil {
+			add(sevInfo, "state", fmt.Sprintf("project %s is not up (no bee is open)", cfg.Project), "hive up")
+		}
+		if st != nil {
+			doctorCells(cfg, st, add)
 		}
 		doctorCombs(env.h, cfg, st, add)
 		if warns, err := guardWarnings(env.h, cfg); err == nil {
@@ -322,7 +327,8 @@ func doctorCells(cfg *Config, st *State, add addFinding) {
 			add(sevError, "cell", fmt.Sprintf("%s cell #%d is for bee %s, which is not in hive.yaml", t.Status, t.ID, t.Bee), fmt.Sprintf("hive cell cancel %d", t.ID))
 			continue
 		}
-		if _, ok := st.Bees[t.Bee]; !ok && t.Status == CellRunning {
+		// A cell still running when hive down closed its bee waits for hive up.
+		if _, ok := st.Bees[t.Bee]; !ok && t.Status == CellRunning && len(st.Bees) > 0 {
 			add(sevError, "cell", fmt.Sprintf("running cell #%d is for bee %s, which is not in the state", t.ID, t.Bee), "hive spawn "+t.Bee)
 		}
 	}
@@ -365,19 +371,21 @@ func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
 				broken++
 			}
 		}
+		gcCmd := "hive comb gc"
+		if st == nil {
+			gcCmd = "hive up, then hive comb gc" // without a state comb gc refuses
+		}
 		switch {
 		case broken > 0:
 			add(sevWarn, "comb", what+" cannot be checked", "hive comb list")
 		case risk > 0:
-			add(sevWarn, "comb", fmt.Sprintf("%s holds %s not on main; merge or drop them, then gc removes it", what, nCommits(risk)), "hive comb gc")
+			add(sevWarn, "comb", fmt.Sprintf("%s holds %s not on main; merge or drop them, then gc removes it", what, nCommits(risk)), gcCmd)
 		case dirty > 0:
-			add(sevWarn, "comb", what+" is merged but has uncommitted changes", "hive comb gc --force")
+			add(sevWarn, "comb", what+" is merged but has uncommitted changes", gcCmd+" --force")
 		case len(lost) > 0:
-			add(sevWarn, "comb", fmt.Sprintf("%s is merged but holds gitignored files that removal deletes: %s", what, strings.Join(lost, ", ")), "hive comb gc --force")
+			add(sevWarn, "comb", fmt.Sprintf("%s is merged but holds gitignored files that removal deletes: %s", what, strings.Join(lost, ", ")), gcCmd+" --force")
 		default:
-			f := add(sevWarn, "comb", what+" is fully merged", "hive comb gc")
-			f.Safe = true
-			gc = append(gc, gcFinding{f, cb.Dir})
+			gc = append(gc, gcFinding{add(sevWarn, "comb", what+" is fully merged", gcCmd), cb.Dir})
 		}
 	}
 	if len(gc) == 0 || st == nil {
@@ -410,6 +418,7 @@ func doctorCombs(h Host, cfg *Config, st *State, add addFinding) {
 	}
 	for _, g := range gc {
 		dir := g.dir
+		g.f.Safe = true // only with an apply: never without a state
 		g.f.apply = func() (string, error) {
 			run()
 			if isDir(dir) {
