@@ -90,6 +90,7 @@ func newReleaseFake() *fakeRelease {
 	f.on("git cherry HEAD "+shaB+" "+shaB+"~1", fakeResp{out: "+ " + shaB})
 	f.on("git log --format=%h %s origin/main..HEAD", fakeResp{out: "eeeeeee feat: add widget\nfffffff fix: widget"})
 	f.on("git rev-parse HEAD", fakeResp{out: shaHead})
+	f.on("git rev-parse --verify --quiet "+checkedRef, fakeResp{out: shaHead})
 	f.on("git remote get-url origin", fakeResp{out: "git@github.com:71zone/herdr-hive.git"})
 	f.on("gh run list --commit "+shaHead+" "+runList,
 		fakeResp{out: `[]`},
@@ -417,7 +418,8 @@ func TestSplitMultiFlags(t *testing.T) {
 }
 
 func TestCellCommits(t *testing.T) {
-	st := &State{Cells: []*Cell{{ID: 1, Status: "done", Commit: shaA}, {ID: 2, Status: "running"}}}
+	st := &State{Cells: []*Cell{{ID: 1, Status: CellDone, Commit: shaA}, {ID: 2, Status: CellDone},
+		{ID: 3, Status: CellRunning, Commit: shaA}, {ID: 4, Status: CellBlocked, Commit: shaA}, {ID: 5, Status: CellCancelled, Commit: shaA}}}
 	f := newReleaseFake()
 	f.on("git rev-parse --verify --quiet "+shaA+"^{commit}", fakeResp{out: shaA})
 	r, _ := newTestReleaser(t, f, releaseOpts{})
@@ -427,6 +429,12 @@ func TestCellCommits(t *testing.T) {
 	}
 	if _, err := r.cellCommits(st, []string{"2"}); err == nil || !strings.Contains(err.Error(), "has no commit") {
 		t.Errorf("cell without commit: %v", err)
+	}
+	// Only a done cell's commit passed its checks.
+	for _, id := range []string{"3", "4", "5"} {
+		if got, err := r.cellCommits(st, []string{id}); err == nil || !strings.Contains(err.Error(), "not done") {
+			t.Errorf("cell %s: got %v, %v", id, got, err)
+		}
 	}
 	if _, err := r.cellCommits(st, []string{"9"}); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("missing cell: %v", err)
@@ -502,5 +510,126 @@ func TestTagFromTitle(t *testing.T) {
 		if got := tagFromTitle(title); got != want {
 			t.Errorf("tagFromTitle(%q) = %q, want %q", title, got, want)
 		}
+	}
+}
+
+// releaseOffline is the real git and shell with no gh: a release stops at
+// step 5, after the push.
+type releaseOffline struct{ realReleaseOps }
+
+func (releaseOffline) GH(string, ...string) (string, error) { return "", errors.New("no gh") }
+
+// releaseCheckout is a checkout of main with an origin, whose check passes
+// while state.txt says good.
+func releaseCheckout(t *testing.T) (dir, origin string) {
+	t.Helper()
+	base := t.TempDir()
+	dir, origin = filepath.Join(base, "repo"), filepath.Join(base, "origin.git")
+	initCommitted(t, dir, map[string]string{"state.txt": "good\n", "scripts/check.sh": "grep -q good state.txt\n"})
+	gitIn(t, base, "clone", "-q", "--bare", dir, origin)
+	gitIn(t, dir, "remote", "add", "origin", origin)
+	gitIn(t, dir, "fetch", "-q", "origin")
+	return dir, origin
+}
+
+func releaseIn(dir string, o releaseOpts) error {
+	r := &releaser{ops: releaseOffline{}, cfg: &Config{Project: "p", Repo: dir}, o: o, dir: dir, out: io.Discard}
+	return r.run()
+}
+
+// Issue #102: a resume must not push a tree or a commit that no check passed.
+func TestReleaseResumePushesOnlyWhatWasChecked(t *testing.T) {
+	dir, origin := releaseCheckout(t)
+	pushed := gitOut(t, origin, "rev-parse", "main")
+	commitFile(t, dir, "state.txt", "broken\n")
+	want := func(o releaseOpts, msg string) {
+		t.Helper()
+		if err := releaseIn(dir, o); err == nil || !strings.Contains(err.Error(), msg) {
+			t.Fatalf("--from %d: err = %v, want %q", o.from, err, msg)
+		}
+		if got := gitOut(t, origin, "rev-parse", "main"); got != pushed {
+			t.Fatalf("--from %d pushed %s", o.from, got)
+		}
+	}
+	want(releaseOpts{from: 3, yes: true}, "check failed")
+
+	// A fix that is not committed does not get the broken commit through.
+	mustWriteFile(t, filepath.Join(dir, "state.txt"), []byte("good\n"), 0o644)
+	want(releaseOpts{from: 3, yes: true}, "uncommitted changes")
+	want(releaseOpts{from: 4, yes: true}, "uncommitted changes")
+	gitIn(t, dir, "restore", "state.txt")
+	gitIn(t, dir, "switch", "-q", "-c", "other", "HEAD~1")
+	want(releaseOpts{from: 3, yes: true}, `on branch "other"`)
+	want(releaseOpts{from: 4, yes: true}, `on branch "other"`)
+	gitIn(t, dir, "switch", "-q", "main")
+
+	// --from 4 checks a HEAD that step 3 did not pass.
+	commitFile(t, dir, "state.txt", "good again\n")
+	want(releaseOpts{from: 3}, "--yes is required") // step 3 passes
+	commitFile(t, dir, "state.txt", "broken\n")
+	want(releaseOpts{from: 4, yes: true}, "check failed")
+	commitFile(t, dir, "state.txt", "good\n")
+	if err := releaseIn(dir, releaseOpts{from: 4, yes: true}); err == nil || !strings.Contains(err.Error(), "no gh") {
+		t.Fatalf("a checked fix: %v", err)
+	}
+	if got, head := gitOut(t, origin, "rev-parse", "main"), gitOut(t, dir, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("origin main %s, want %s", got, head)
+	}
+}
+
+// Issue #102: a check that rewrites tracked files did not pass on HEAD, so
+// step 3 fails and records no checked commit.
+func TestReleaseCheckThatRewritesFilesFails(t *testing.T) {
+	dir, _ := releaseCheckout(t)
+	commitFile(t, dir, "scripts/check.sh", "echo rewritten >state.txt\n")
+	if err := releaseIn(dir, releaseOpts{from: 3}); err == nil || !strings.Contains(err.Error(), "after the check") {
+		t.Fatalf("err = %v", err)
+	}
+	if refs := gitOut(t, dir, "for-each-ref", checkedRef); refs != "" {
+		t.Fatalf("recorded as checked: %s", refs)
+	}
+}
+
+// Issue #102: a pick whose subject rewrite failed must not reach origin with
+// its old subject.
+func TestReleaseFailedSubjectRewrite(t *testing.T) {
+	dir, origin := releaseCheckout(t)
+	gitIn(t, dir, "switch", "-q", "-c", "feature")
+	commitFile(t, dir, "new.txt", "x\n")
+	gitIn(t, dir, "commit", "-q", "--amend", "-m", "Fix the widget")
+	sha := gitOut(t, dir, "rev-parse", "HEAD")
+	gitIn(t, dir, "switch", "-q", "main")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "chore: diverge")
+	gitIn(t, dir, "push", "-q", "origin", "main")
+	before := gitOut(t, dir, "rev-parse", "HEAD")
+	o := releaseOpts{from: 2, yes: true, picks: []string{sha}, subjects: []string{"fix: widget"}}
+
+	// A hook refuses the amend: the pick is undone, and the resume redoes both.
+	hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+	mustWriteFile(t, hook, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	if err := releaseIn(dir, o); err == nil || !strings.Contains(err.Error(), "pick undone") {
+		t.Fatalf("err = %v", err)
+	}
+	if head := gitOut(t, dir, "rev-parse", "HEAD"); head != before {
+		t.Fatalf("pick left on main: %s", head)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+
+	// A run that stopped between the pick and the amend left the old subject.
+	gitIn(t, dir, "cherry-pick", sha)
+	if err := releaseIn(dir, o); err == nil || !strings.Contains(err.Error(), "no commit there has the subject") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := gitOut(t, origin, "rev-parse", "main"); got != before {
+		t.Fatalf("pushed %s", got)
+	}
+	gitIn(t, dir, "commit", "-q", "--amend", "-m", "fix: widget")
+	if err := releaseIn(dir, o); err == nil || !strings.Contains(err.Error(), "no gh") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := gitOut(t, origin, "log", "-1", "--format=%s", "main"); got != "fix: widget" {
+		t.Fatalf("origin main subject %q", got)
 	}
 }

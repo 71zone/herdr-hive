@@ -35,7 +35,7 @@ A bee is one coding agent that does [cells](cell.md). It has a name (`^[a-z][a-z
 - `hive up --keeper-only` starts the [keeper](keeper.md) and no bee.
 - `hive spawn BEE` starts one bee, dormant ones too.
 - A swarm starts a dormant reserve by itself ([swarm](swarm.md)).
-- `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb and its `hive/<bee>-<UTC>` branch in every repo. Dirty combs require `--force`. Without `--comb` the comb stays, and the next `hive spawn BEE` reuses it ([comb](comb.md)).
+- `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb and its `hive/<bee>-<UTC>` branch in every repo. Dirty combs and combs with commits that are not [on main](comb.md#on-main) require `--force`. Without `--comb` the comb stays, and the next `hive spawn BEE` reuses it ([comb](comb.md)).
 - `hive down` closes every bee tab and stops the keeper. Combs and cells are kept.
 
 # Rename

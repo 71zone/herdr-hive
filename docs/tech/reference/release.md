@@ -70,6 +70,8 @@ Both clients download the archive and `checksums.txt` from `<base>/<repo>/releas
 7. **update hive**: only when `origin` is `71zone/herdr-hive`: `hive update`, restart the keeper (SIGTERM, then start it with the new binary), and `hive skill install` for each of omp and claude that has the skill installed (omp when none has).
 8. **close issues**: for each `--close N` still open, `gh issue comment N --body "Released in hive vX"` (another repo: its name instead of `hive`) and `gh issue close N`. The tag comes from step 6, else `--pr N`, else the latest release.
 
+Resuming does not skip a guard. Steps 3 and 4 need the checkout on `main` with no uncommitted changes to tracked files, so the tree that is checked is the one that is pushed; step 3 also fails when its check or `hive eval` changes a tracked file. Step 3 records the `HEAD` it passed in `refs/hive/release-checked`; step 4 checks any other `HEAD` first (after `--from 4`, a pull or a new commit). `--cell` takes `done` cells only: to ship a commit of another cell, name it with `--pick SHA`. A `--subject` amend that fails (a hook) undoes its pick, so the resume redoes both; a picked commit that is on `main` without its `--subject` stops step 2.
+
 Steps 4 to 8 change the remote: they need `--yes` unless `release.auto: true`. Without it, the run stops before step 4 and prints the command with `--yes --from 4`. It never force-pushes, never passes `--no-verify` or `--admin`, and never touches `hive.yaml`. Each wait in steps 5 and 6 ends after `release.timeout_min` (default 30 minutes). `--dry-run` reads the picks and subjects and prints the plan; it fetches, picks, pushes and calls `gh` for nothing.
 
 ```sh

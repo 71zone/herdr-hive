@@ -214,3 +214,29 @@ func TestCombListAndGC(t *testing.T) {
 		t.Fatalf("gc --force: scratch %v wip %v\n%s", exists(orphan["scratch"].Comb), exists(orphan["wip"].Comb), out.String())
 	}
 }
+
+// Issue #102: without --force, removing a comb must not delete commits that
+// main lacks, in the comb root or in a child repo.
+func TestRemoveBeeKeepsUnmergedCommits(t *testing.T) {
+	for _, sub := range []string{"", "alpha"} {
+		t.Run("repo "+sub, func(t *testing.T) {
+			f, cfg, st, w := combHive(t)
+			sha := commitFile(t, w.SubDir(sub), "work.txt", "bee work\n")
+			err := removeBee(f, cfg, st, w, true, false)
+			if err == nil || !strings.Contains(err.Error(), sha) || !strings.Contains(err.Error(), "--force") {
+				t.Fatalf("err = %v", err)
+			}
+			if _, serr := os.Stat(w.Comb); serr != nil || st.Bees["dev"] == nil {
+				t.Fatalf("removed despite the refusal: %v", serr)
+			}
+			for _, dir := range []string{cfg.Repo, filepath.Join(cfg.Repo, "alpha")} {
+				gitIn(t, dir, "rev-parse", "--verify", "refs/heads/"+w.Branch)
+			}
+			// Merged into main, the comb goes without --force.
+			gitIn(t, filepath.Join(cfg.Repo, sub), "merge", "-q", "--ff-only", w.Branch)
+			if err := removeBee(f, cfg, st, w, true, false); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

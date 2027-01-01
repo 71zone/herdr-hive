@@ -125,6 +125,7 @@ func TestRealCombWithExternalRepo(t *testing.T) {
 		t.Fatalf("status branch %q dirty %q last %q", b, dirty, last)
 	}
 
+	gitIn(t, extRepo, "merge", "-q", "--ff-only", branch) // an unmerged commit keeps the comb
 	if err := removeComb(h, root, path, subs, ext, false, branch); err != nil {
 		t.Fatal(err)
 	}

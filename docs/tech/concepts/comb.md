@@ -55,7 +55,7 @@ The `[ ! -d ... ] ||` part skips a repo with no `node_modules` in its main check
 
 # Removal
 
-`removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. So does a comb with [ignored files of its own](#ignored-files). For agy bees hive also removes the comb path from agy's trusted workspaces.
+`removeComb` removes each child and external worktree from its owning repo, then removes the wrapper worktree. It deletes the `hive/<bee>-<UTC>` branch in every repo. `hive rm BEE --comb` and a failed spawn use it; removal prunes missing or broken worktree registrations. Dirty combs still refuse removal unless `--force` is set. So does a comb with commits that are not [on main](#on-main), in any of its repos (listed), and a comb with [ignored files of its own](#ignored-files). For agy bees hive also removes the comb path from agy's trusted workspaces.
 
 ## Ignored files
 

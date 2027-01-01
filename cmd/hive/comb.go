@@ -237,30 +237,12 @@ func combParts(h Host, c *Config, dir, branch string) []combPart {
 				continue
 			}
 		}
-		main, err := mainBranch(h, p.Owner)
+		unmerged, err := unmergedCommits(h, p.Owner, p.Dir, branch)
 		if err != nil {
 			p.Err = err.Error()
 			continue
 		}
-		revs := []string{"HEAD"}
-		if _, err := h.Git(p.Owner, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
-			revs = append(revs, "refs/heads/"+branch)
-		}
-		for _, rev := range revs {
-			unported, err := unportedCommits(h, p.Dir, main, rev)
-			if err != nil {
-				p.Err = err.Error()
-				break
-			}
-			for _, l := range unported {
-				if !slices.Contains(p.Unmerged, l) {
-					p.Unmerged = append(p.Unmerged, l)
-				}
-			}
-		}
-		if p.Err != "" {
-			continue
-		}
+		p.Unmerged = unmerged
 		status, err := h.Git(p.Dir, "status", "--porcelain")
 		if err != nil {
 			p.Err = err.Error()
@@ -269,6 +251,38 @@ func combParts(h Host, c *Config, dir, branch string) []combPart {
 		p.Dirty = status != ""
 	}
 	return parts
+}
+
+// unmergedCommits lists the commits the main branch of owner lacks in the HEAD
+// of the worktree at dir, when there is one, and on the comb branch of owner,
+// which removing the comb deletes.
+func unmergedCommits(h Host, owner, dir, branch string) ([]string, error) {
+	main, err := mainBranch(h, owner)
+	if err != nil {
+		return nil, err
+	}
+	var revs []string
+	if _, err := os.Stat(dir); err == nil {
+		revs = append(revs, "HEAD")
+	} else {
+		dir = owner
+	}
+	if _, err := h.Git(owner, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+		revs = append(revs, "refs/heads/"+branch)
+	}
+	var out []string
+	for _, rev := range revs {
+		lines, err := unportedCommits(h, dir, main, rev)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out, nil
 }
 
 // mainBranch is the ref a comb's commits must be reachable from: the local

@@ -90,7 +90,7 @@ Bees:
                          separator lines, prompt frame or status bar); --last-message: the bee's last
                          finished answer (omp bees)
   rm BEE                 close a bee's tab and forget it (--comb also removes its comb; else the next spawn reuses it;
-                         --force: also a comb with uncommitted changes or gitignored files of its own)
+                         --force: also a comb with uncommitted changes, unmerged commits or gitignored files of its own)
   down                   close every bee tab and forget the bees (combs and cells are kept)
   comb list              every comb: dir, bee, branch, size, commits not on main per repo, live or orphan
   comb gc [--force]      remove orphan combs whose commits are all on main (--force: also with uncommitted changes
@@ -199,13 +199,14 @@ Maintenance:
           [--pr N] [--from STEP] [--dry-run] [--yes]
                          ship commits of a release-please repo, one printed step at a time, stopping at the first
                          failure with the command that resumes it (--from): 1 fast-forward main to origin/main;
-                         2 cherry-pick the commits (--cell: a cell's commit), each subject conventional or rewritten
+                         2 cherry-pick the commits (--cell: a done cell's commit), each subject conventional or rewritten
                          with --subject; 3 release.check (default: scripts/check.sh if present, via /bin/sh) and
                          hive eval with release.eval; 4 git push; 5 wait for the push runs to end green;
                          6 merge the release-please PR (--squash) and wait for its release assets; 7 for hive
                          itself: hive update, restart the keeper, reinstall the skill; 8 --close: comment
                          "Released in hive vX" and close. Steps 4 on need --yes (or release.auto: true);
-                         never force-pushes or skips hooks; --dry-run prints the plan only
+                         never force-pushes or skips hooks; 3 and 4 need a clean main, and 4 pushes only a
+                         checked HEAD; --dry-run prints the plan only
   doctor [--fix] [--json]
                          check the hive: config, keeper, bee panes, model drift, combs (orphan, dirty, behind main),
                          cells on missing bees, push guard, installed skill, newer release; one line per finding

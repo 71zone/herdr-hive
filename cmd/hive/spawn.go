@@ -198,8 +198,9 @@ func runCombSetup(cmds Commands, mainTree, comb, dir string) error {
 
 // removeComb removes child and external worktrees first, then the main
 // worktree and its branch in every repository that owns part of the comb.
-// Without force it removes nothing when a worktree has uncommitted changes or
-// ignored files that exist nowhere else (lostOnRemove).
+// Without force it removes nothing when a worktree has uncommitted changes,
+// commits that main lacks, or ignored files that exist nowhere else
+// (lostOnRemove).
 func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo, force bool, branches ...string) error {
 	branch := ""
 	if len(branches) > 0 {
@@ -239,6 +240,13 @@ func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo
 		for _, sub := range subs {
 			owner, wt := owned(sub)
 			dirs = append(dirs, combDir{Label: sub, Dir: wt, Main: owner})
+		}
+		unmerged, err := unmergedOnRemove(h, dirs, branch)
+		if err != nil {
+			return err
+		}
+		if len(unmerged) > 0 {
+			return fmt.Errorf("comb %s holds commits that main lacks, and removing it deletes their branch:\n%s\nmerge them into main, or pass --force to delete them", path, strings.Join(unmerged, "\n"))
 		}
 		lost, err := lostOnRemove(h, dirs)
 		if err != nil {
@@ -292,6 +300,23 @@ func removeComb(h Host, repo, path string, subs []string, ext map[string]ExtRepo
 		return err
 	}
 	return os.RemoveAll(path)
+}
+
+// unmergedOnRemove lists "<repo>: <sha> <subject>" of the commits main lacks
+// in the worktrees of dirs and on branch, which removeComb deletes in the
+// owner of each.
+func unmergedOnRemove(h Host, dirs []combDir, branch string) ([]string, error) {
+	var out []string
+	for _, d := range dirs {
+		lines, err := unmergedCommits(h, d.Main, d.Dir, branch)
+		if err != nil {
+			return nil, fmt.Errorf("cannot check %s for unmerged commits (--force removes it anyway): %w", d.Dir, err)
+		}
+		for _, l := range lines {
+			out = append(out, fmt.Sprintf("  %s: %s", partLabel(combPart{Name: d.Label}), l))
+		}
+	}
+	return out, nil
 }
 
 func deleteCombBranch(h Host, repo, branch string) error {

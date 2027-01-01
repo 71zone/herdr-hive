@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -219,8 +220,10 @@ func (r *releaser) cellCommits(st *State, ids []string) ([]string, error) {
 		switch {
 		case cell == nil:
 			return nil, fmt.Errorf("cell %d not found", id)
+		case cell.Status != CellDone:
+			return nil, fmt.Errorf("cell %d is %s, not done; to ship a commit of it anyway, use --pick SHA", id, cell.Status)
 		case cell.Commit == "":
-			return nil, fmt.Errorf("cell %d (%s) has no commit (status %s); pick its commit with --pick SHA", id, cell.Status, cell.Status)
+			return nil, fmt.Errorf("cell %d has no commit; pick its commit with --pick SHA", id)
 		}
 		var here, elsewhere []string
 		for _, c := range recordedCommits(cell.Commit) {
@@ -271,9 +274,7 @@ func (r *releaser) step(i int) error {
 	case 3:
 		return r.check()
 	case 4:
-		out, err := r.ops.Git(r.dir, "push", releaseRemote, releaseBranch)
-		r.say(out)
-		return err
+		return r.push()
 	case 5:
 		head, err := r.ops.Git(r.dir, "rev-parse", "HEAD")
 		if err != nil {
@@ -351,7 +352,9 @@ func shellQuote(s string) string {
 
 // --- step 1 ---
 
-func (r *releaser) syncMain() error {
+// onCleanMain refuses unless the checkout is on main with no change to a
+// tracked file: only then is what a step checks what step 4 pushes.
+func (r *releaser) onCleanMain() error {
 	branch, err := r.ops.Git(r.dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return err
@@ -365,6 +368,13 @@ func (r *releaser) syncMain() error {
 	}
 	if dirty != "" {
 		return fmt.Errorf("%s has uncommitted changes; commit or stash them first:\n%s", r.dir, dirty)
+	}
+	return nil
+}
+
+func (r *releaser) syncMain() error {
+	if err := r.onCleanMain(); err != nil {
+		return err
 	}
 	if _, err := r.ops.Git(r.dir, "fetch", releaseRemote, releaseBranch); err != nil {
 		return err
@@ -456,6 +466,16 @@ func (r *releaser) pickCommits() error {
 		// git cherry marks a commit whose patch is already on HEAD with "-"
 		// and prints nothing for one HEAD contains, so a resumed run skips it.
 		if c, err := r.ops.Git(r.dir, "cherry", "HEAD", p.full, p.full+"~1"); err == nil && (c == "" || strings.HasPrefix(c, "-")) {
+			if p.rewrite != "" {
+				// A run stopped between the pick and its rewrite leaves the old subject.
+				subjects, err := r.ops.Git(r.dir, "log", "--format=%s", "HEAD", "--not", p.full+"~1")
+				if err != nil {
+					return err
+				}
+				if !slices.Contains(strings.Split(subjects, "\n"), firstLine(p.rewrite)) {
+					return fmt.Errorf("%s is already on %s, but no commit there has the subject %q; reword it there (git commit --amend while it is HEAD) and resume, or drop it from --pick", p.short, releaseBranch, firstLine(p.rewrite))
+				}
+			}
 			fmt.Fprintf(r.out, "      already on %s: %s %s\n", releaseBranch, p.short, p.final())
 			continue
 		}
@@ -467,7 +487,11 @@ func (r *releaser) pickCommits() error {
 		}
 		if p.rewrite != "" {
 			if _, err := r.ops.Git(r.dir, "commit", "--amend", "-m", p.rewrite); err != nil {
-				return fmt.Errorf("rewrite subject of %s: %w", p.short, err)
+				// Undo the pick, so that a resume picks and rewrites it again.
+				if _, rerr := r.ops.Git(r.dir, "reset", "--keep", "HEAD~1"); rerr != nil {
+					return fmt.Errorf("rewrite subject of %s failed and undoing the pick failed too (%v): %w", p.short, rerr, err)
+				}
+				return fmt.Errorf("rewrite subject of %s (pick undone): %w", p.short, err)
 			}
 			fmt.Fprintf(r.out, "      picked %s %s (was %q)\n", p.short, p.rewrite, p.subject)
 			continue
@@ -508,7 +532,17 @@ func (r *releaser) checkArgv() ([]string, string) {
 	return nil, "no release.check and no scripts/check.sh"
 }
 
+// checkedRef records, in the released repo, the HEAD step 3 last passed.
+const checkedRef = "refs/hive/release-checked"
+
 func (r *releaser) check() error {
+	if err := r.onCleanMain(); err != nil {
+		return err
+	}
+	head, err := r.ops.Git(r.dir, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
 	argv, why := r.checkArgv()
 	if argv == nil {
 		fmt.Fprintf(r.out, "      skip check: %s\n", why)
@@ -524,7 +558,36 @@ func (r *releaser) check() error {
 			return fmt.Errorf("hive eval failed: %w", err)
 		}
 	}
-	return nil
+	// A check that rewrites tracked files passed on a tree HEAD does not hold.
+	if err := r.onCleanMain(); err != nil {
+		return fmt.Errorf("after the check: %w", err)
+	}
+	_, err = r.ops.Git(r.dir, "update-ref", checkedRef, head)
+	return err
+}
+
+// --- step 4 ---
+
+// push pushes main. A HEAD step 3 did not pass (a resume with --from 4, or
+// commits made since) is checked first.
+func (r *releaser) push() error {
+	head, err := r.ops.Git(r.dir, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	// A missing ref reads as "", which matches no HEAD.
+	if checked, _ := r.ops.Git(r.dir, "rev-parse", "--verify", "--quiet", checkedRef); checked != head {
+		fmt.Fprintf(r.out, "      HEAD %s was not checked by step 3; checking it\n", shortSHA(head))
+		if err := r.check(); err != nil {
+			return err
+		}
+	}
+	if err := r.onCleanMain(); err != nil {
+		return err
+	}
+	out, err := r.ops.Git(r.dir, "push", releaseRemote, releaseBranch)
+	r.say(out)
+	return err
 }
 
 // --- steps 5 and 6: waits ---
