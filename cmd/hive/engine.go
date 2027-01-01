@@ -307,7 +307,7 @@ func (k *tick) dispatch(t *Cell) {
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
 	t.Hold, t.ReportBefore, t.PreDirty, t.Session = "", before, preDirty, w.Started
-	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
+	t.TimeoutWarned, t.StallWarned, t.StallTold, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
 	w.LastDispatch = t.ID
@@ -339,7 +339,7 @@ func (k *tick) resend(w *Bee, t *Cell) {
 		return // retry next tick
 	}
 	t.Session, t.SawWorking, t.Dispatched, t.GraceSince, t.Note, t.Nudges = w.Started, false, k.now, k.now, "", 0
-	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt = false, false, false, "", time.Time{}
+	t.TimeoutWarned, t.StallWarned, t.StallTold, t.SlowWarned, t.LastScreen, t.LastScreenAt = false, false, false, false, "", time.Time{}
 	w.LastDispatch, w.CancelledWorking = t.ID, 0
 	k.emit(t, "resent", "to the new session of "+w.Agent)
 }
@@ -783,7 +783,7 @@ func (k *tick) swarm(bee, why string) {
 		}
 		t.From, t.Bee, t.Nudges, t.SawWorking = bee, to, 0, false
 		t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
-		t.TimeoutWarned, t.StallWarned, t.BusyWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
+		t.TimeoutWarned, t.StallWarned, t.StallTold, t.BusyWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, false, "", time.Time{}, false
 		t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
 		clearAskState(k.st, bee, t, k.now)
 		t.RemoteRefs, t.SubRemoteRefs, t.RemoteRefsCaptured = nil, nil, false

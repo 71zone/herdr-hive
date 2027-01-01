@@ -1,5 +1,5 @@
 name: shared_tree_parallel
-description: A --parallel cell starts while another cell runs in the same tree. Both are marked tree_shared; their commit-count and scope checks are off, so two commits and the other cell's files in the range finish both cells with no squash or revert nudge.
+description: A --parallel cell starts while another cell runs in the same tree. Both are marked tree_shared (a log event, no queen notice); their commit-count and scope checks are off, so two commits and the other cell's files in the range finish both cells with no squash or revert nudge.
 tags: [guards, shared_tree, parallel]
 bees:
   b1:
@@ -39,4 +39,4 @@ expect:
   events: [shared_tree, dispatched, dispatched, tree_shared, done, gate_pending, done, gate_pending]
   prompts:
     - bee: queen
-      contains: [tree_shared]
+      contains: ["digest: 5 notices (1 shared_tree, 2 done, 2 gate)"] # no tree_shared: the queen asked for --parallel

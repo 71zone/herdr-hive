@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,6 +343,11 @@ func TestSharedTreeParallelCellsSkipCountAndScope(t *testing.T) {
 	}
 	if !hasEvent(evs, "tree_shared") {
 		t.Fatalf("no tree_shared event: %v", eventTypes(evs))
+	}
+	// Issue 88: the queen asked for it with --parallel, so it is only logged.
+	if slices.ContainsFunc(st.QueenDigest, func(d DigestLine) bool { return d.Kind == "tree_shared" }) ||
+		slices.ContainsFunc(f.promptsTo("p-queen"), func(m string) bool { return strings.Contains(m, "tree_shared") }) {
+		t.Fatalf("queen told about her own --parallel: %+v %v", st.QueenDigest, f.promptsTo("p-queen"))
 	}
 	if len(st.Cells[0].SharedWith) != 1 || st.Cells[0].SharedWith[0] != 2 || len(st.Cells[1].SharedWith) != 1 || st.Cells[1].SharedWith[0] != 1 {
 		t.Fatalf("shared_with not recorded: %v %v", st.Cells[0].SharedWith, st.Cells[1].SharedWith)

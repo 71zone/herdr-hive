@@ -217,6 +217,7 @@ type Cell struct {
 	LastScreen         string                       `json:"last_screen,omitempty"`
 	LastScreenAt       time.Time                    `json:"last_screen_at,omitempty"`
 	StallWarned        bool                         `json:"stall_warned,omitempty"`
+	StallTold          bool                         `json:"stall_told,omitempty"`      // the queen heard of a stall of this run
 	SlowWarned         bool                         `json:"slow_warned,omitempty"`     // the queen heard the cell runs past guards.slow_factor x the bee's median
 	BudgetOverride     bool                         `json:"budget_override,omitempty"` // hive cell resume on a cell held by its bee's budget: dispatch it anyway
 	BusyWarned         bool                         `json:"busy_warned,omitempty"`

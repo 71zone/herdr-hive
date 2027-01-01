@@ -39,6 +39,7 @@ const (
 var noticeLevels = map[string]string{
 	"done":             levelRoutine, // another cell waits for it: the chain goes on by itself
 	"comb_behind":      levelRoutine,
+	"queen_warm":       levelRoutine,
 	"model":            levelRoutine,
 	"guard_warning":    levelRoutine,
 	"guard_missing":    levelRoutine,

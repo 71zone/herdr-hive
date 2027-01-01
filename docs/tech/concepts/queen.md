@@ -37,7 +37,7 @@ For an `omp` queen, keeper notices, signals, schedule messages, guard warnings, 
 
 | Level | Kinds | Delivery |
 |---|---|---|
-| routine | `done` (another cell waits for it), `comb_behind`, `model`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear` | added to the next turn; starts none |
+| routine | `done` (another cell waits for it), `comb_behind`, `model`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear`, `queen_warm` | added to the next turn; starts none |
 | action | `review` (a done cell nothing else waits for), `signal`, `gate`, `schedule`, `tell`, `forage`, [`keeper_stopped`](keeper.md#when-it-is-not-running) (the next keeper removes it), and any kind not listed | one merged turn once the queen is idle and the human has been quiet for `guards.notice_quiet_s` |
 | urgent | `ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`, `queen_watch` | at once; behind the current run when she is working |
 
@@ -56,8 +56,8 @@ The queen delegates; when she does the work herself, the keeper reminds her. For
 - Each tool call of hers adds 1 to a streak, except a cell-protocol call, which resets it: a bash command with `hive cell`, `tell`, `answer`, `keep`, `compact`, `reset`, `comb`, `signal`, `every`, `at`, `schedule` or `release` anywhere in it. `wait`, `todo`, `retain`, `recall` and `reflect` neither count nor reset.
 - A real user turn resets the streak too. A user message that starts with `[hive`, `[issue-ping]`, `[sched` or a prefix in `guards.queen_watch.automation_prefixes` is automation, not a user turn.
 - **warm**: at call `warm_after + 1` (default the 6th) she gets one reminder of the cell protocol: delegate with `hive cell add "TITLE" --text "..." --kind KIND` (or `--to BEE`), and the names of idle bees.
-- **burnt**: at call `burnt_after + 1` (default the 21st) she gets one warning that she is overworking and must stop and delegate. With `burnt_action: interrupt` (default) the keeper first sends her Escape, as `hive stop BEE` does to a working bee; `notify` only warns.
-- Each level fires once per streak and at most once per 5 minutes; a reset re-arms both. Queued, they are urgent notices. Typed, they skip the digest window and the idle hold of scheduled messages, so they reach a working queen. Each one is also a `queen_watch` event; `mode: log` writes only the event.
+- **burnt**: at call `burnt_after + 1` (default the 21st) she gets one warning that she is overworking and must stop and delegate. With `burnt_action: interrupt` (default) the keeper first sends her Escape, as `hive stop BEE` does to a working bee; `notify` only warns. While a tool call of hers is still running (no result in the transcript yet) she gets no Escape: the warning tells her to let the command finish first.
+- Each level fires once per streak and at most once per 5 minutes; a reset re-arms both. Queued, the warm reminder is a routine notice (`queen_warm`: it starts no turn) and the burnt warning an urgent one (`queen_watch`). Typed, they skip the digest window and the idle hold of scheduled messages, so they reach a working queen. Each one is also a `queen_watch` event; `mode: log` writes only the event.
 - Only counters and bee names leave the keeper: no command, path or text from the transcript goes into a message, event or `hive doctor`.
 - A queen of another harness is not watched. A missing or unreadable transcript, or a line of unknown shape, turns the watch off without a message; `hive doctor` prints an `info queen_watch:` line with the state (on with the current streak, or off and why).
 

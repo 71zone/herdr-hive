@@ -24,7 +24,7 @@ In the list below, `#N` is a cell number and `BEE` is a bee name.
 - **`[hive] cell #N (BEE) has run ...`**: the cell is slow. It runs 3 times longer than the usual cells of this bee. Look at the bee with `hive read BEE --plain`.
 - **`[hive] bee BEE stalled on cell #N ...`**: the screen of the bee did not change for 10 min. Look at the bee, then send it a message with `hive tell`.
 - **`[hive] queen watch (warm): ...`**: the queen made 6 tool calls in a row without a cell. She must give the work to a bee.
-- **`[hive] queen watch (burnt): ...`**: the queen made 21 tool calls in a row without a cell. The keeper interrupts her, and she must give the rest of the work to a bee. See [Queen watch](queen-watch.md).
+- **`[hive] queen watch (burnt): ...`**: the queen made 21 tool calls in a row without a cell. The keeper interrupts her (not while a command of hers runs), and she must give the rest of the work to a bee. See [Queen watch](queen-watch.md).
 - **`[hive] schedule #N: ...`**: a schedule that you or the queen made sends its message. Do what the message says.
 - **`[hive] bee BEE asks (cell #N): ...`**: the bee waits for an answer. Answer with `hive answer BEE "TEXT"`.
 - **`[hive] bee BEE used 80% of its daily budget ...`**: the bee is near its limit for today. No action is necessary.

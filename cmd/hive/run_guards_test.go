@@ -647,12 +647,19 @@ func TestSharedTreePerBeeOptOutAndWarnedBeesStayQuiet(t *testing.T) {
 	if evs := Tick(f, cfg, st, t0.Add(2*time.Minute)); len(evs) != 0 {
 		t.Fatalf("repeated: %+v", evs)
 	}
-	// b1 leaves the state (hive rm) and comes back without a comb: one new warning.
+	// Issue 88: b1 leaves the state (hive rm) and comes back: no new warning.
 	delete(st.Bees, "b1")
 	Tick(f, cfg, st, t0.Add(3*time.Minute))
 	st.Bees["b1"] = &Bee{Bee: "b1", Agent: "p-b1", CWD: "/repo"}
-	if evs := Tick(f, cfg, st, t0.Add(4*time.Minute)); len(evs) != 1 || evs[0].Type != "shared_tree" {
-		t.Fatalf("want a new warning after the state changed, got %+v", evs)
+	if evs := Tick(f, cfg, st, t0.Add(4*time.Minute)); len(evs) != 0 {
+		t.Fatalf("repeated after hive rm and spawn: %+v", evs)
+	}
+	// With a comb the mark goes, so losing the comb later warns again.
+	st.Bees["b1"].Comb = "/wt/b1"
+	Tick(f, cfg, st, t0.Add(5*time.Minute))
+	st.Bees["b1"].Comb = ""
+	if evs := Tick(f, cfg, st, t0.Add(6*time.Minute)); len(evs) != 1 || evs[0].Type != "shared_tree" {
+		t.Fatalf("want a new warning once the comb is gone, got %+v", evs)
 	}
 }
 
@@ -814,5 +821,42 @@ func TestCancelWhileWorkingWarnsStopsAndCommitIsNotRogue(t *testing.T) {
 	f.status["p-dev"] = "idle"
 	if _, warn, _ := cancelCell(f, st, 1, "", true); warn != "" || len(f.sentKeys) != 0 || st.Bees["dev"].CancelledWorking != 0 {
 		t.Fatalf("idle bee: warn %q keys %v", warn, f.sentKeys)
+	}
+}
+
+// Issue 88: a screen that moves now and then stalls again; the queen is told
+// once per run of the cell.
+func TestStallToldOncePerCell(t *testing.T) {
+	f := newFake()
+	f.status["p-queen"] = "idle"
+	f.status["p-dev"] = "working"
+	cfg := &Config{Version: 1, Project: "p", Repo: "/repo", Guards: Guards{DigestS: new(0)}}
+	cfg.applyDefaults()
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	st := &State{
+		Project: "p",
+		Bees: map[string]*Bee{
+			"queen": {Bee: "queen", Agent: "p-queen", CWD: "/repo"},
+			"dev":   {Bee: "dev", Agent: "p-dev", Harness: "agy", CWD: "/wt/dev", Comb: "/wt/dev"},
+		},
+		Cells: []*Cell{{ID: 1, Title: "long", Bee: "dev", Status: CellRunning, Dispatched: t0}},
+	}
+	var stalls int
+	for i, screen := range []string{"one", "one", "two", "two"} {
+		f.screens = map[string]string{"p-dev": screen}
+		for _, e := range Tick(f, cfg, st, t0.Add(time.Duration(i)*11*time.Minute)) {
+			if e.Type == "stall" {
+				stalls++
+			}
+		}
+	}
+	var told int
+	for _, m := range f.promptsTo("p-queen") {
+		if strings.Contains(m, "stalled on cell #1") {
+			told++
+		}
+	}
+	if stalls != 2 || told != 1 {
+		t.Fatalf("stalls %d, queen told %d times: %v", stalls, told, f.promptsTo("p-queen"))
 	}
 }

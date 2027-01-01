@@ -5,7 +5,8 @@ package main
 // counts her tool calls since her last cell-protocol call or real user
 // turn. Past guards.queen_watch.warm_after it sends her one reminder about
 // the cell protocol, past burnt_after one warning (after an Escape with
-// burnt_action: interrupt). Only counters and bee names leave the keeper:
+// burnt_action: interrupt, unless a tool call of hers is still running).
+// Only counters and bee names leave the keeper:
 // nothing read from the transcript goes into a message, event or state
 // field that others see.
 
@@ -18,6 +19,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -151,13 +153,16 @@ type QueenWatch struct {
 	Primed bool `json:"primed,omitempty"`
 	// SkipPartial drops the rest of a line that was half written when the
 	// cursor was primed.
-	SkipPartial bool      `json:"skip_partial,omitempty"`
-	Streak      int       `json:"streak"`
-	WarmSent    bool      `json:"warm_sent,omitempty"`
-	BurntSent   bool      `json:"burnt_sent,omitempty"`
-	WarmAt      time.Time `json:"warm_at,omitempty"`
-	BurntAt     time.Time `json:"burnt_at,omitempty"`
-	CheckedAt   time.Time `json:"checked_at,omitempty"`
+	SkipPartial bool `json:"skip_partial,omitempty"`
+	// Running are the tool calls of her last assistant message that have no
+	// result line yet.
+	Running   []string  `json:"running,omitempty"`
+	Streak    int       `json:"streak"`
+	WarmSent  bool      `json:"warm_sent,omitempty"`
+	BurntSent bool      `json:"burnt_sent,omitempty"`
+	WarmAt    time.Time `json:"warm_at,omitempty"`
+	BurntAt   time.Time `json:"burnt_at,omitempty"`
+	CheckedAt time.Time `json:"checked_at,omitempty"`
 	// Off is why the watch is off ("" = on). An unknown line shape keeps it
 	// off until the queen's transcript path changes; the other reasons are
 	// retried every queenWatchRecheck.
@@ -246,7 +251,7 @@ func readQueenTranscript(w *QueenWatch, prefixes []string) {
 		return
 	}
 	if ino != w.Ino || size < w.Offset {
-		w.Ino, w.Offset, w.SkipPartial = ino, 0, false
+		w.Ino, w.Offset, w.SkipPartial, w.Running = ino, 0, false, nil
 		w.resetStreak()
 	}
 	if size == w.Offset {
@@ -300,13 +305,15 @@ func fileIno(fi os.FileInfo) uint64 {
 type transcriptLine struct {
 	Type    string `json:"type"`
 	Message *struct {
-		Role    string          `json:"role"`
-		Content json.RawMessage `json:"content"`
+		Role       string          `json:"role"`
+		Content    json.RawMessage `json:"content"`
+		ToolCallID string          `json:"toolCallId"` // of a toolResult
 	} `json:"message"`
 }
 
 type transcriptItem struct {
 	Type      string          `json:"type"`
+	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Text      string          `json:"text"`
 	Arguments json.RawMessage `json:"arguments"`
@@ -331,7 +338,10 @@ func (w *QueenWatch) apply(line []byte, prefixes []string) bool {
 	}
 	switch l.Message.Role {
 	case "assistant":
+		w.Running = nil
 		return w.applyAssistant(l.Message.Content)
+	case "toolResult":
+		w.Running = slices.DeleteFunc(w.Running, func(id string) bool { return id == l.Message.ToolCallID })
 	case "user":
 		text, ok := userText(l.Message.Content)
 		if !ok {
@@ -358,6 +368,9 @@ func (w *QueenWatch) applyAssistant(content json.RawMessage) bool {
 		}
 		if it.Name == "" {
 			return false
+		}
+		if it.ID != "" {
+			w.Running = append(w.Running, it.ID)
 		}
 		switch {
 		case queenWatchNeutral[it.Name]:
@@ -419,17 +432,20 @@ func (k *tick) queenWatchLevels(w *QueenWatch) {
 			return
 		}
 		w.BurntSent, w.WarmSent, w.BurntAt = true, true, k.now
-		k.queenWatchFire("burnt", w.Streak)
+		k.queenWatchFire("burnt", w.Streak, len(w.Running) > 0)
 	case warm > 0 && w.Streak > warm:
 		if w.WarmSent || (!w.WarmAt.IsZero() && k.now.Sub(w.WarmAt) < queenWatchGap) {
 			return
 		}
 		w.WarmSent, w.WarmAt = true, k.now
-		k.queenWatchFire("warm", w.Streak)
+		k.queenWatchFire("warm", w.Streak, false)
 	}
 }
 
-func (k *tick) queenWatchFire(level string, n int) {
+// queenWatchFire sends the level's message. A burnt queen with a tool call
+// running is not interrupted: Escape would kill her command. The warm
+// reminder is a routine notice: queued, it starts no turn of its own.
+func (k *tick) queenWatchFire(level string, n int, running bool) {
 	what := fmt.Sprintf("%s: the queen made %d tool calls in a row without a cell", level, n)
 	if k.cfg.QueenWatchMode() == "log" {
 		k.emit(nil, "queen_watch", what+" (mode log: not sent)")
@@ -438,19 +454,26 @@ func (k *tick) queenWatchFire(level string, n int) {
 	q := k.st.Bees["queen"]
 	interrupted, note := false, ""
 	if level == "burnt" && k.cfg.QueenBurntAction() == "interrupt" {
-		if err := k.h.AgentSendKeys(q.Agent, "Escape"); err != nil {
+		switch {
+		case running:
+			note = "; not interrupted: a tool call is running"
+		case k.h.AgentSendKeys(q.Agent, "Escape") != nil:
 			note = "; sending Escape failed"
-		} else {
+		default:
 			interrupted, note = true, "; interrupted with Escape"
 		}
 	}
-	k.toQueen("queen_watch", queenWatchMessage(level, n, interrupted, k.idleBees()))
+	kind := "queen_watch"
+	if level == "warm" {
+		kind = "queen_warm"
+	}
+	k.toQueen(kind, queenWatchMessage(level, n, interrupted, running, k.idleBees()))
 	k.emit(nil, "queen_watch", what+"; told the queen"+note)
 }
 
 // queenWatchMessage is the warm or burnt prompt: counters, bee names and
 // fixed text only.
-func queenWatchMessage(level string, n int, interrupted bool, idle []string) string {
+func queenWatchMessage(level string, n int, interrupted, running bool, idle []string) string {
 	delegate := "`hive cell add \"TITLE\" --text \"WHAT TO DO\" --kind KIND` (or `--to BEE`)"
 	bees := "Idle bees: none; a cell you add waits for the first free bee."
 	if len(idle) > 0 {
@@ -460,8 +483,11 @@ func queenWatchMessage(level string, n int, interrupted bool, idle []string) str
 		return fmt.Sprintf("[hive] queen watch (warm): you made %d tool calls in a row without a cell. Keep to the cell protocol: delegate the work with %s, then wait for the done notice. %s", n, delegate, bees)
 	}
 	stop := "Stop now"
-	if interrupted {
+	switch {
+	case interrupted:
 		stop = "The keeper interrupted you: stop now"
+	case running:
+		stop = "Let your running command finish, then stop"
 	}
 	return fmt.Sprintf("[hive] queen watch (burnt): you made %d tool calls in a row without a cell, so you are overworking. %s and delegate the rest with %s. %s", n, stop, delegate, bees)
 }

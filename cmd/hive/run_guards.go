@@ -208,7 +208,7 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 	}
 	t.Note, t.Hold = "", ""
 	t.Nudges = 0
-	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.BusyWarned, t.HookWarned = false, false, false, false, false
+	t.TimeoutWarned, t.StallWarned, t.StallTold, t.SlowWarned, t.BusyWarned, t.HookWarned = false, false, false, false, false, false
 	t.LastScreen, t.LastScreenAt = "", time.Time{}
 	t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}
 	if to == CellTodo {
@@ -530,7 +530,10 @@ func (k *tick) sampleScreen(w *Bee, t *Cell) string {
 		t.StallWarned = true
 		msg := fmt.Sprintf("bee %s stalled on cell #%d (screen unchanged for %dm)", w.Bee, t.ID, int(stall.Minutes()))
 		k.emit(t, "stall", msg)
-		k.tellQueen("stall", "[hive] "+msg)
+		if !t.StallTold { // a screen that moves now and then stalls again
+			t.StallTold = true
+			k.tellQueen("stall", "[hive] "+msg)
+		}
 	}
 	return screen
 }
@@ -947,11 +950,11 @@ func sharedTreeStateWarns(st *State, cfg *Config, onlyUnwarned bool) (bees []str
 }
 
 // markSharedTreeWarned returns the warnings for bees not yet warned for and
-// marks those bees. A mark is dropped when its bee leaves the state or gets a
-// comb, so a bee spawned again without a comb is warned for again.
+// marks those bees. A mark stays when its bee leaves the state (hive rm, then
+// spawn, says nothing new) and is dropped when the bee gets a comb.
 func markSharedTreeWarned(st *State, cfg *Config) string {
 	for b := range st.SharedTreeWarnedBees {
-		if w := st.Bees[b]; w == nil || w.Comb != "" {
+		if w := st.Bees[b]; w != nil && w.Comb != "" {
 			delete(st.SharedTreeWarnedBees, b)
 		}
 	}

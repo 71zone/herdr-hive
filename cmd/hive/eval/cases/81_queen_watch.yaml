@@ -37,6 +37,13 @@ script:
         {"type":"message","message":{"role":"user","content":[{"type":"text","text":"[sched] ping"}]}}
         {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"n1","name":"todo","arguments":{}},{"type":"toolCall","id":"c1","name":"edit","arguments":{}},{"type":"toolCall","id":"c2","name":"edit","arguments":{}},{"type":"toolCall","id":"c3","name":"edit","arguments":{}},{"type":"toolCall","id":"c4","name":"edit","arguments":{}},{"type":"toolCall","id":"c5","name":"edit","arguments":{}},{"type":"toolCall","id":"c6","name":"edit","arguments":{}},{"type":"toolCall","id":"c7","name":"edit","arguments":{}}]}}
         {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"d1","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d2","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d3","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d4","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d5","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d6","name":"bash","arguments":{"command":"ls"}},{"type":"toolCall","id":"d7","name":"bash","arguments":{"command":"ls"}}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d1","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d2","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d3","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d4","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d5","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d6","content":[{"type":"text","text":"ok"}]}}
+        {"type":"message","message":{"role":"toolResult","toolCallId":"d7","content":[{"type":"text","text":"ok"}]}}
 expect:
   events: [queen_watch, queen_watch]
   sent_keys:

@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2027-01-01
+* **Fewer Guard Interrupts** (issue 88): the burnt queen watch sends no Escape while a tool call of the queen is running, and the warm reminder is a routine notice. The queen hears a `stall` once per cell and a shared checkout once per bee, also after `hive rm` and `hive spawn`; `tree_shared` for a `--parallel` cell is only logged.
 * **Gate Wait Shown** (issue 83): `hive status` and `hive cell list` mark a todo cell held by its bee's context gate with `waiting: context gate, ...`, which names the command that clears it. `hive rm` already dropped the gate with the bee; a test now covers that.
 * **Model Check After Reset** (issue 77): omp writes a session's transcript with its first reply, so the model check after `/new` always timed out and told the queen. `hive reset` no longer waits for it: the keeper checks the model once the transcript exists, without holding the bee's next cell, and restarts an idle bee that runs another model than hive.yaml's. The `could not read the model of the new session` notice is gone; `reset_check` in state replaces `since` with `drift`.
 * **Keeper Down** (issue 79): the keeper holds `keeper.lock`, so a `keeper.pid` left by a reboot no longer counts as a running keeper when another process has that pid; `hive status`, `hive cell list` and `hive cell add` warn when no keeper runs, and a keeper that stops by signal or error tells the queen ([keeper](concepts/keeper.md#when-it-is-not-running)).

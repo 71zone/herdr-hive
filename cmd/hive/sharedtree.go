@@ -76,7 +76,8 @@ func (k *tick) holdForTree(w *Bee, t *Cell) bool {
 // markShared records that running cell t and every other running cell in
 // its tree ran at the same time: each gets the other's id in SharedWith,
 // which turns its commit-count and scope checks off for the rest of the
-// cell. Each new pair is reported once, to the queen too.
+// cell. Each new pair is reported once, to the queen too unless one of the
+// two was added with --parallel: she asked for that.
 func (k *tick) markShared(t *Cell) {
 	w := k.st.Bees[t.Bee]
 	if w == nil {
@@ -92,7 +93,9 @@ func (k *tick) markShared(t *Cell) {
 		t.SharedWith = append(t.SharedWith, c.ID)
 		msg := fmt.Sprintf("cells #%d (%s) and #%d (%s) run in the same tree %s at the same time: their commit-count and scope checks are off, and no bee is told to squash, amend or revert", c.ID, c.Bee, t.ID, t.Bee, k.treeOf(w))
 		k.emit(t, "tree_shared", msg)
-		k.tellQueen("tree_shared", fmt.Sprintf("[hive] cell #%d tree_shared (%s): %s", t.ID, t.Bee, msg))
+		if !t.Parallel && !c.Parallel {
+			k.tellQueen("tree_shared", fmt.Sprintf("[hive] cell #%d tree_shared (%s): %s", t.ID, t.Bee, msg))
+		}
 	}
 }
 

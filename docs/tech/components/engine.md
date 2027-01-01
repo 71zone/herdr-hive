@@ -62,4 +62,4 @@ Each pass starts with `checkNotices` (`notices.go`): while the queen's notice ex
 
 # Queen watch
 
-After the digest flush and before held schedule messages, `checkQueenWatch` reads the omp queen's new transcript lines (path from `AgentInfo`, looked up every 30 s), updates the streak in `queen_watch` and, past a level of `guards.queen_watch`, sends the queen the warm or burnt message through `sendQueen` (no digest, no idle hold), after `AgentSendKeys(queen, "Escape")` for a burnt level with `burnt_action: interrupt`. Each message is also a `queen_watch` event. See [queen watch](../concepts/queen.md#queen-watch).
+After the digest flush and before held schedule messages, `checkQueenWatch` reads the omp queen's new transcript lines (path from `AgentInfo`, looked up every 30 s), updates the streak in `queen_watch` and, past a level of `guards.queen_watch`, sends the queen the warm or burnt message through `toQueen` (no digest, no idle hold), after `AgentSendKeys(queen, "Escape")` for a burnt level with `burnt_action: interrupt` and no tool call of hers without a result. Each message is also a `queen_watch` event. See [queen watch](../concepts/queen.md#queen-watch).

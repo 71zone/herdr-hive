@@ -36,7 +36,7 @@ func userLine(text string) string {
 }
 
 func toolResultLine(text string) string {
-	return jsonLine(map[string]any{"type": "message", "message": map[string]any{"role": "toolResult", "content": []any{map[string]any{"type": "text", "text": text}}}})
+	return jsonLine(map[string]any{"type": "message", "message": map[string]any{"role": "toolResult", "toolCallId": "c", "content": []any{map[string]any{"type": "text", "text": text}}}})
 }
 
 func jsonLine(v any) string {
@@ -258,7 +258,7 @@ func TestQueenWatchBurntInterruptsThenPrompts(t *testing.T) {
 		order = append(order, "prompt "+name)
 		return nil
 	}
-	w.add(t, reads(21))
+	w.add(t, reads(21), toolResultLine("ok"))
 	evs := w.pass(t)
 	if fmt.Sprint(order) != "[keys p-queen Escape prompt p-queen]" {
 		t.Fatalf("order %v", order)
@@ -289,7 +289,7 @@ func TestQueenWatchBurntInterruptsThenPrompts(t *testing.T) {
 
 func TestQueenWatchBurntNotifyAndLogModes(t *testing.T) {
 	w := newWatchHive(t, &QueenWatchConfig{BurntAction: "notify"})
-	w.add(t, reads(21))
+	w.add(t, reads(21), toolResultLine("ok"))
 	w.pass(t)
 	got := w.f.promptsTo("p-queen")
 	if len(w.f.sentKeys) != 0 || len(got) != 1 || !strings.Contains(got[0], "overworking. Stop now") {
@@ -307,6 +307,41 @@ func TestQueenWatchBurntNotifyAndLogModes(t *testing.T) {
 	w.add(t, reads(21))
 	if evs := w.pass(t); len(evs) != 0 || len(w.f.prompts) != 0 || w.st.QueenWatch != nil {
 		t.Fatalf("off: events %+v state %+v", evs, w.st.QueenWatch)
+	}
+}
+
+// Issue 88: Escape would kill a command the queen runs (a deploy), so a
+// burnt queen with a tool call without a result is warned but not
+// interrupted.
+func TestQueenWatchBurntSparesRunningCommand(t *testing.T) {
+	w := newWatchHive(t, nil)
+	w.add(t, reads(20), toolResultLine("ok"), assistantLine(bashCall("./deploy.sh")))
+	evs := w.pass(t)
+	got := w.f.promptsTo("p-queen")
+	if len(w.f.sentKeys) != 0 || len(got) != 1 || !strings.Contains(got[0], "overworking. Let your running command finish, then stop and delegate") {
+		t.Fatalf("keys %v prompts %q", w.f.sentKeys, got)
+	}
+	if len(evs) != 1 || !strings.Contains(evs[0].Msg, "not interrupted: a tool call is running") {
+		t.Fatalf("events %+v", evs)
+	}
+}
+
+// The warm reminder starts no turn of its own; the burnt warning does.
+func TestQueenWatchNoticeLevels(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	w := newWatchHive(t, nil)
+	for _, c := range []struct {
+		calls int
+		level string
+	}{{6, levelRoutine}, {15, levelUrgent}} {
+		w.add(t, reads(c.calls), toolResultLine("ok"))
+		w.now = w.now.Add(time.Second)
+		k := &tick{h: w.f, cfg: w.cfg, st: w.st, now: w.now, channel: true}
+		k.checkQueenWatch()
+		got := pendingNotices(w.st.Project)
+		if len(got) == 0 || got[len(got)-1].Level != c.level {
+			t.Fatalf("after %d more calls: %+v, want %s", c.calls, got, c.level)
+		}
 	}
 }
 
