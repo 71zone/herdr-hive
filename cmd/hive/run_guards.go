@@ -216,6 +216,8 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 	}
 	t.Note, t.Hold = "", ""
 	t.Nudges = 0
+	// A verify that started before the block or hold says nothing about HEAD now.
+	t.VerifyStatus, t.VerifyStarted, t.Commit = "", time.Time{}, ""
 	t.TimeoutWarned, t.StallWarned, t.StallTold, t.SlowWarned, t.BusyWarned, t.HookWarned = false, false, false, false, false, false
 	t.LastScreen, t.LastScreenAt = "", time.Time{}
 	t.BlockedSince, t.AskLastTick = time.Time{}, time.Time{}

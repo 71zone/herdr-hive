@@ -332,3 +332,22 @@ func TestSharedCheckoutPushWithoutBeeCommitsIsQuiet(t *testing.T) {
 		t.Fatalf("a push of a bee commit must warn: %v", eventTypes(evs))
 	}
 }
+
+// A commit of the queen while verify runs does not move the bee's work.
+func TestSharedCheckoutQueenCommitDuringVerify(t *testing.T) {
+	w := newOwnWorld(t, ownRepo(t), nil)
+	w.cfg.Guards.Verify = "check"
+	w.f.verifyRes = map[string]fakeVerifyResult{"check": {}}
+	own := w.beeCommit("a.txt")
+	w.finish()
+	if w.cell().VerifyStatus != "running" {
+		t.Fatalf("verify did not start: %+v", w.cell())
+	}
+	commitFile(t, w.repo, "notes.txt", "queen\n")
+	for range 2 {
+		if w.cell().Status == CellRunning {
+			w.tick()
+		}
+	}
+	w.wantDone(own)
+}

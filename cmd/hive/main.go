@@ -498,6 +498,13 @@ func cmdUp(args []string) error {
 	if *keeperOnly {
 		return upKeeperOnly(realHost{}, cfg, path, os.Getenv("HERDR_PANE_ID"), os.Stdout)
 	}
+	return upHive(realHost{}, cfg, path)
+}
+
+// upHive starts the queen and every bee that is not dormant, then the keeper.
+// A bee that fails to start ends the run, but the bees started before it are
+// saved and get their keeper, so status, down and a second up know them.
+func upHive(h Host, cfg *Config, path string) error {
 	names := make([]string, 0, len(cfg.Bees))
 	for n, r := range cfg.Bees {
 		if !r.Dormant {
@@ -505,23 +512,28 @@ func cmdUp(args []string) error {
 		}
 	}
 	sort.Strings(names)
+	var spawnErr error
 	if err := Mutate(cfg.Project, path, true, func(st *State) error {
 		for _, w := range sharedTreeWarningsFromConfig(cfg, true, st.SharedTreeWarnedBees) {
 			fmt.Fprintln(os.Stderr, "hive: warning: shared_tree:", w)
 		}
 		for _, bee := range append([]string{"queen"}, names...) {
-			w, started, err := Spawn(realHost{}, cfg, st, bee)
+			w, started, err := Spawn(h, cfg, st, bee)
 			if err != nil {
-				return fmt.Errorf("%s: %w", bee, err)
+				spawnErr = fmt.Errorf("%s: %w", bee, err)
+				break
 			}
 			verb := "already running"
 			if started {
 				verb = "started"
 				if bee == "queen" {
-					briefQueen(realHost{}, w)
+					briefQueen(h, w)
 				}
 			}
 			fmt.Printf("%-16s %s (%s, tab %s)\n", bee, verb, w.Harness, w.Tab)
+		}
+		if spawnErr != nil && len(st.Bees) == 0 {
+			return spawnErr // nothing to record: the hive is not up
 		}
 		if cfg.SharedTreeEnabled() {
 			if joined := markSharedTreeWarned(st, cfg); joined != "" {
@@ -530,14 +542,14 @@ func cmdUp(args []string) error {
 					Type: "shared_tree",
 					Msg:  joined,
 				}})
-				_ = notifyQueen(realHost{}, cfg, st, "shared_tree", "[hive] shared_tree warning: "+joined)
+				_ = notifyQueen(h, cfg, st, "shared_tree", "[hive] shared_tree warning: "+joined)
 			}
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	return ensureKeeper(realHost{}, cfg, path, os.Stdout)
+	return errors.Join(spawnErr, ensureKeeper(h, cfg, path, os.Stdout))
 }
 
 // upKeeperOnly starts the keeper and opens no tab. A queen or bee that still

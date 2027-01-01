@@ -506,7 +506,7 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	if cmd == "" {
 		t.VerifyStatus = ""
 		t.VerifyStarted = time.Time{}
-		k.finishCell(w, t, t.Commit)
+		k.finishVerified(w, t)
 		return
 	}
 	key := verifyJobKey(t)
@@ -531,7 +531,7 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 	at := " at " + shortSHA(t.Commit)
 	if exitCode == 0 && err == nil {
 		t.VerifyResult = "passed (exit 0)" + at
-		k.finishCell(w, t, t.Commit)
+		k.finishVerified(w, t)
 		return
 	}
 	var problem string
@@ -555,6 +555,52 @@ func (k *tick) checkVerify(w *Bee, t *Cell) {
 		problem += fmt.Sprintf("\nIf the failure is not this cell's (e.g. tests from an earlier cell), close it by hand: `hive cell done %d --commit SHA`; `hive cell show %d` shows the verify output.", t.ID, t.ID)
 	}
 	k.nudgeOrBlock(w, t, problem)
+}
+
+// finishVerified closes cell t on the commits verify ran on. The bee may have
+// committed or amended while verify ran: nothing has checked those commits,
+// so the cell stays running and the next tick checks it from the start.
+func (k *tick) finishVerified(w *Bee, t *Cell) {
+	moved, err := k.headMoved(w, t)
+	switch {
+	case err != nil:
+		k.block(t, err.Error())
+	case moved:
+		t.Commit = ""
+	default:
+		k.finishCell(w, t, t.Commit)
+	}
+}
+
+// headMoved reports whether a repo of the bee no longer holds what t.Commit
+// records: a recorded repo has another HEAD, or another repo got a commit.
+// In a shared checkout only the bee's own commits count, as in verifyCell.
+// A dirty tree does not count, as the verify command may write files.
+func (k *tick) headMoved(w *Bee, t *Cell) (bool, error) {
+	checked := map[string]string{} // repo ("" = main) -> short HEAD
+	for _, id := range strings.Fields(t.Commit) {
+		rel, sha, ok := strings.Cut(id, ":")
+		if !ok {
+			rel, sha = "", id
+		}
+		checked[rel] = sha
+	}
+	addCombChildren(k.cfg, w)
+	mine, clean := beeCommits(w), func(string) bool { return false }
+	for _, rel := range append([]string{""}, w.Subs...) {
+		dir, base := w.CWD, t.Base
+		if rel != "" {
+			dir, base = w.SubDir(rel), t.SubBases[rel]
+		}
+		rc, err := verify(k.h, dir, base, mine, clean)
+		if err != nil {
+			return false, err
+		}
+		if sha, ok := checked[rel]; ok && rc.head != sha || !ok && rc.commits > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (k *tick) finishCell(w *Bee, t *Cell, sha string) {
