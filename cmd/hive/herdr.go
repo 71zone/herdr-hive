@@ -96,6 +96,29 @@ func herdrAgentGet(name string) (*agentInfo, error) {
 	return &r.Agent, nil
 }
 
+// herdrPaneArgv is the arguments of the process that leads the foreground
+// process group of pane: the command the shell started there.
+func herdrPaneArgv(pane string) ([]string, error) {
+	var r struct {
+		Info struct {
+			Group     int `json:"foreground_process_group_id"`
+			Processes []struct {
+				PID  int      `json:"pid"`
+				Argv []string `json:"argv"`
+			} `json:"foreground_processes"`
+		} `json:"process_info"`
+	}
+	if err := herdr(&r, "pane", "process-info", "--pane", pane); err != nil {
+		return nil, err
+	}
+	for _, p := range r.Info.Processes {
+		if p.PID == r.Info.Group {
+			return p.Argv, nil
+		}
+	}
+	return nil, fmt.Errorf("pane %s: no foreground process", pane)
+}
+
 func herdrAgentList() ([]agentInfo, error) {
 	var r struct {
 		Agents []agentInfo `json:"agents"`

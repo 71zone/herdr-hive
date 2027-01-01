@@ -135,3 +135,11 @@ exit 2
 		}
 	})
 }
+
+func TestPaneArgvIsTheForegroundGroupLeader(t *testing.T) {
+	t.Setenv("HERDR_BIN_PATH", writeFakeHerdr(t, `echo '{"result":{"process_info":{"foreground_process_group_id":7,"foreground_processes":[{"pid":9,"argv":["sh","-c","x"]},{"pid":7,"argv":["agy","--conversation","c-1"]}]}}}'`))
+	argv, err := (realHost{}).PaneArgv("p1")
+	if err != nil || strings.Join(argv, " ") != "agy --conversation c-1" {
+		t.Fatalf("argv %q err %v", argv, err)
+	}
+}

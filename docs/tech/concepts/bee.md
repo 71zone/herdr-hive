@@ -68,6 +68,10 @@ Drift is a running model that does not match `model` in hive.yaml. The match ign
 
 A reset that sends `/new` (`hive reset`, or the keeper's context policy, issue 66) leaves a model check to the keeper. omp writes a session's transcript with its first assistant message, so right after `/new` the model is unknown: the bee's next cell goes out, and the check waits without a message to the queen (issue 77). Once the transcript names a model, the configured one ends the check. Another one restarts the pane on the configured model (`syncBee`, as `hive bee sync`) when the bee is idle; a working bee is restarted after its cell, before the next one. A bee with a blocked cell is not restarted, since the restart loses the session that cell resumes in: its next cells wait until the blocked cell is resumed and done, closed or cancelled, and the queen is told once. A `model_check` event records each result. This runs only for an omp bee with `model` in hive.yaml whose transcript herdr names.
 
+## An agy bee herdr resumed
+
+After its server restarts, for example after a machine reset, herdr resumes an agy pane with `agy --conversation ID`: none of the flags hive started it with remain, so the bee runs agy's default model. agy writes no transcript hive reads, so hive reads the arguments of the pane's process (`herdr pane process-info`). A resumed agy process that hive did not start counts as running the model of its own `--model` flag, else the harness default, so the drift shows as above and `hive reset`, `hive bee sync` and `hive doctor --fix` restart the bee. The keeper also restarts such an idle bee before it sends it a cell (`model_check` event); a bee that has a running cell is left as it is. A restart starts a new agy conversation. A bee with no `model` in hive.yaml is not restarted.
+
 # State kept per bee
 
 Name, agent, harness, pane, tab, cwd, comb path, branch, child and external repos (`subs`, `ext`), start time, `adopted`, `exhausted` and an exhausted note, and the context gate ([state](../components/state.md)). [^state]

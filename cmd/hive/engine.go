@@ -266,6 +266,9 @@ func (k *tick) dispatch(t *Cell) {
 	if err != nil || (status != "idle" && status != "done") {
 		return
 	}
+	if k.restartRestored(w) {
+		return // the cell goes to the new pane at a later pass
+	}
 	if k.cfg != nil && w.Comb == "" {
 		if subs, ext, err := k.cfg.WorkRepos(); err == nil {
 			w.Subs, w.Ext = subs, ext
@@ -632,6 +635,30 @@ func (k *tick) applyContextPolicy(w *Bee) {
 		msg += ": " + note
 	}
 	k.emit(&Cell{Bee: w.Bee}, "gate_"+mode, msg)
+}
+
+// restartRestored restarts an idle bee on the hive.yaml model before it gets a
+// cell when herdr resumed its harness without that model (restoredModel). It
+// reports whether it did, or tried to.
+func (k *tick) restartRestored(w *Bee) bool {
+	if k.cfg == nil || w.Bee == "queen" {
+		return false
+	}
+	model, ok := restoredModel(k.h, w)
+	if !ok {
+		return false
+	}
+	r, found := k.cfg.BeeByName(w.Bee)
+	if !found || r.Model == "" || r.Model == model {
+		return false
+	}
+	line, err := syncBee(k.h, k.cfg, k.st, w, model, r.Model)
+	if err != nil {
+		line = fmt.Sprintf("bee %s: %v; run `hive bee sync %s` while it is idle", w.Bee, err, w.Bee)
+		k.tellQueen("model", "[hive] "+line)
+	}
+	k.emit(&Cell{Bee: w.Bee}, "model_check", line)
+	return true
 }
 
 // checkResetModel finishes a reset of an omp bee with a model in hive.yaml:

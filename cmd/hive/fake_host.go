@@ -31,6 +31,7 @@ type fakeHost struct {
 	screens     map[string]string     // agent -> visible screen text
 	readErrs    map[string][]error    // agent -> queued errors for next AgentRead calls
 	infos       map[string]*agentInfo // pane id or name -> info
+	paneArgv    map[string][]string   // pane -> foreground process arguments
 	renames     []string
 	renameFn    func(target, name string) error // runs before AgentRename; an error fails it
 	tabLabels   map[string]string               // tab -> label TabRename gave it
@@ -216,6 +217,13 @@ func (f *fakeHost) AgentInfo(target string) (*agentInfo, error) {
 		return a, nil
 	}
 	return nil, fmt.Errorf("agent %s not found", target)
+}
+
+func (f *fakeHost) PaneArgv(pane string) ([]string, error) {
+	if argv, ok := f.paneArgv[pane]; ok {
+		return argv, nil
+	}
+	return nil, fmt.Errorf("pane %s: no foreground process", pane)
 }
 
 // AgentList returns each distinct agent in infos once.

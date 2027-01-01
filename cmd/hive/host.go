@@ -29,6 +29,8 @@ type Host interface {
 	AgentSendKeys(name string, keys ...string) error
 	// AgentRead returns the agent's last n non-blank output lines.
 	AgentRead(name string, lines int) (string, error)
+	// PaneArgv returns the arguments of the foreground process of a pane.
+	PaneArgv(pane string) ([]string, error)
 	// AgentInfo looks an agent up by name or pane id.
 	AgentInfo(target string) (*agentInfo, error)
 	// AgentList returns every agent Herdr knows, in every workspace.
@@ -208,6 +210,8 @@ func lastLines(s string, n int) string {
 func (realHost) AgentInfo(target string) (*agentInfo, error) { return herdrAgentGet(target) }
 
 func (realHost) AgentList() ([]agentInfo, error) { return herdrAgentList() }
+
+func (realHost) PaneArgv(pane string) ([]string, error) { return herdrPaneArgv(pane) }
 
 func (realHost) AgentRename(target, name string) error {
 	return herdr(nil, "agent", "rename", target, name)
