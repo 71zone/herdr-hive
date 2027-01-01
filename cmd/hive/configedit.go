@@ -23,7 +23,8 @@ import (
 
 // configChange is a validated new hive.yaml waiting in a temp file.
 type configChange struct {
-	path     string
+	path     string // as the user gave it, for messages
+	file     string // what gets replaced: path, or the target of a symlinked hive.yaml
 	old, new []byte
 	tmp      string
 }
@@ -31,17 +32,20 @@ type configChange struct {
 // stageConfig writes data to a temp file next to path and validates it as
 // hive would load it. verb names the failure ("not written", "not changed").
 func stageConfig(path string, old, data []byte, verb string) (*configChange, error) {
-	ch := &configChange{path: path, old: old, new: data}
+	ch := &configChange{path: path, file: path, old: old, new: data}
 	if old != nil && bytes.Equal(old, data) {
 		return ch, nil
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".hive.yaml.*.tmp")
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		ch.file = target
+	}
+	f, err := os.CreateTemp(filepath.Dir(ch.file), ".hive.yaml.*.tmp")
 	if err != nil {
 		return nil, err
 	}
 	ch.tmp = f.Name()
 	mode := os.FileMode(0o644)
-	if fi, err := os.Stat(path); err == nil {
+	if fi, err := os.Stat(ch.file); err == nil {
 		mode = fi.Mode().Perm()
 	}
 	_, werr := f.Write(data)
@@ -74,12 +78,12 @@ func (c *configChange) commit() error {
 		return nil
 	}
 	if c.old != nil {
-		if cur, err := os.ReadFile(c.path); err != nil || !bytes.Equal(cur, c.old) {
+		if cur, err := os.ReadFile(c.file); err != nil || !bytes.Equal(cur, c.old) {
 			c.discard()
 			return fmt.Errorf("%s changed on disk while hive edited it; nothing written, run the command again", c.path)
 		}
 	}
-	err := os.Rename(c.tmp, c.path)
+	err := os.Rename(c.tmp, c.file)
 	if err != nil {
 		c.discard()
 	}
@@ -165,6 +169,12 @@ func parseDoc(path string, b []byte) (*yaml.Node, error) {
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%s: not a YAML mapping", path)
+	}
+	// Decoding finds what hive would refuse to load, such as an anchor that
+	// holds itself, before the tree is walked.
+	var v any
+	if err := doc.Decode(&v); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &doc, nil
 }
@@ -387,6 +397,7 @@ type schemaNode struct {
 	Pattern     string                 `json:"pattern"`
 	Default     any                    `json:"default"`
 	UniqueItems bool                   `json:"uniqueItems"`
+	OneOf       []*schemaNode          `json:"oneOf"`
 	Defs        map[string]*schemaNode `json:"$defs"`
 }
 
@@ -630,76 +641,145 @@ func parseValue(sch *schemaNode, key, raw string) (any, error) {
 			}
 			return nil, fmt.Errorf("%s is a list of sections: set their keys one by one (%s.0.KEY)", key, key)
 		}
-		parts, err := splitList(raw)
+		n, err := listNode(raw)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
-		out := make([]any, 0, len(parts))
-		seen := map[string]bool{}
-		for _, p := range parts {
-			v, err := parseValue(items, key+" item", p)
-			if err != nil {
-				return nil, err
-			}
-			if sch.UniqueItems && seen[p] {
-				return nil, fmt.Errorf("%s: %q is listed twice", key, p)
-			}
-			seen[p] = true
-			out = append(out, v)
-		}
-		return out, nil
+		return parseNode(sch, key, n)
 	case "object":
 		if strings.HasPrefix(strings.TrimSpace(raw), "{") && sch.additional() == nil {
-			return parseSection(sch, key, raw)
+			var doc yaml.Node
+			if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
+				return nil, fmt.Errorf("%s: bad section %s: %v", key, raw, err)
+			}
+			return parseNode(sch, key, doc.Content[0])
 		}
 		return nil, fmt.Errorf("%s is a section: set its keys one by one (keys: %s)", key, strings.Join(sortedKeys(sch.Properties), ", "))
 	}
 	return raw, nil
 }
 
-// parseSection reads a section given whole as a YAML flow map ({a: 1, b: 2}),
-// checking every key and value against the section's schema.
-func parseSection(sch *schemaNode, key, raw string) (any, error) {
-	var m map[string]any
-	if err := yaml.Unmarshal([]byte(raw), &m); err != nil {
-		return nil, fmt.Errorf("%s: bad section %s: %v", key, raw, err)
+// parseNode checks a value given as YAML (a section or a list set whole)
+// against the schema, key by key and item by item.
+func parseNode(sch *schemaNode, key string, n *yaml.Node) (any, error) {
+	n = deref(n)
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" {
+		return nil, fmt.Errorf("%s: must not be null (leave it out)", key)
 	}
-	out := make(map[string]any, len(m))
-	for _, k := range sortedKeys(m) {
-		p, ok := sch.Properties[k]
-		if !ok {
-			return nil, fmt.Errorf("%s: unknown key %q (keys: %s)", key, k, strings.Join(sortedKeys(sch.Properties), ", "))
+	sch = sch.alternative(n.Kind)
+	switch sch.kind() {
+	case "object":
+		if n.Kind != yaml.MappingNode || sch.additional() != nil {
+			return parseValue(sch, key, "") // the error that says how to set a section
 		}
-		v, err := parseValue(p.resolve(), key+"."+k, fmt.Sprint(m[k]))
-		if err != nil {
-			return nil, err
+		out := make(map[string]any, len(n.Content)/2)
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := n.Content[i].Value
+			p, ok := sch.Properties[k]
+			if !ok {
+				return nil, fmt.Errorf("%s: unknown key %q (keys: %s)", key, k, strings.Join(sortedKeys(sch.Properties), ", "))
+			}
+			if _, ok := out[k]; ok {
+				return nil, fmt.Errorf("%s: %q is set twice", key, k)
+			}
+			v, err := parseNode(p.resolve(), key+"."+k, n.Content[i+1])
+			if err != nil {
+				return nil, err
+			}
+			out[k] = v
 		}
-		out[k] = v
-	}
-	return out, nil
-}
-
-func splitList(raw string) ([]string, error) {
-	raw = strings.TrimSpace(raw)
-	if strings.HasPrefix(raw, "[") {
-		var v []any
-		if err := yaml.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, fmt.Errorf("bad list %s: %v", raw, err)
+		return out, nil
+	case "array":
+		items := sch.Items.resolve()
+		if items.kind() == "object" || n.Kind == yaml.ScalarNode { // a,b
+			return parseValue(sch, key, n.Value)
 		}
-		out := make([]string, len(v))
-		for i, x := range v {
-			out[i] = fmt.Sprint(x)
+		if n.Kind != yaml.SequenceNode {
+			return nil, fmt.Errorf("%s: must be a list", key)
+		}
+		out := make([]any, 0, len(n.Content))
+		seen := map[any]bool{}
+		for _, c := range n.Content {
+			v, err := parseNode(items, key+" item", c)
+			if err != nil {
+				return nil, err
+			}
+			if sch.UniqueItems {
+				if seen[v] {
+					return nil, fmt.Errorf("%s: \"%v\" is listed twice", key, v)
+				}
+				seen[v] = true
+			}
+			out = append(out, v)
 		}
 		return out, nil
 	}
-	if raw == "" {
-		return nil, nil
+	if n.Kind != yaml.ScalarNode {
+		return nil, fmt.Errorf("%s: must be a single value, not a list or section", key)
 	}
-	parts := strings.Split(raw, ",")
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
+	raw := n.Value
+	switch sch.kind() {
+	case "boolean", "integer", "number": // True, 0x10
+		var v any
+		if err := n.Decode(&v); err != nil {
+			return nil, fmt.Errorf("%s: %v", key, err)
+		}
+		raw = fmt.Sprint(v)
 	}
-	return parts, nil
+	return parseValue(sch, key, raw)
+}
+
+// alternative picks the oneOf branch that fits a YAML node of kind k
+// (combs.setup: a command or a list of them); n itself when it has none.
+func (n *schemaNode) alternative(k yaml.Kind) *schemaNode {
+	want := "string"
+	if k == yaml.SequenceNode {
+		want = "array"
+	}
+	if n.kind() == "value" {
+		for _, o := range n.OneOf {
+			if o.kind() == want {
+				return o
+			}
+		}
+	}
+	return n
+}
+
+// listNode reads a list given on the command line, [a, b] (YAML flow) or a,b,
+// as a YAML sequence.
+func listNode(raw string) (*yaml.Node, error) {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "[") {
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
+			return nil, fmt.Errorf("bad list %s: %v", raw, err)
+		}
+		return doc.Content[0], nil
+	}
+	n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	if raw != "" {
+		for _, p := range strings.Split(raw, ",") {
+			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: strings.TrimSpace(p)})
+		}
+	}
+	return n, nil
+}
+
+func splitList(raw string) ([]string, error) {
+	n, err := listNode(raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(n.Content))
+	for i, c := range n.Content {
+		c = deref(c)
+		if c.Kind != yaml.ScalarNode || c.ShortTag() == "!!null" {
+			return nil, fmt.Errorf("bad list %s: item %d is not a value", raw, i+1)
+		}
+		out[i] = c.Value
+	}
+	return out, nil
 }
 
 // ---- YAML tree edits ----
@@ -725,24 +805,160 @@ func mapIndex(m *yaml.Node, key string) int {
 	return -1
 }
 
+// ---- aliases and merge keys ----
+
+// deref follows an alias to what it names.
+func deref(n *yaml.Node) *yaml.Node {
+	if n != nil && n.Kind == yaml.AliasNode {
+		return n.Alias
+	}
+	return n
+}
+
+func isMerge(k *yaml.Node) bool {
+	return k.Kind == yaml.ScalarNode && k.Value == "<<" && k.ShortTag() == "!!merge"
+}
+
+// mergeSources lists the mappings a merge value (<<: *a or <<: [*a, *b])
+// brings in, the winning one first.
+func mergeSources(v *yaml.Node) []*yaml.Node {
+	v = deref(v)
+	if v.Kind != yaml.SequenceNode {
+		return []*yaml.Node{v}
+	}
+	out := make([]*yaml.Node, len(v.Content))
+	for i, c := range v.Content {
+		out[i] = deref(c)
+	}
+	return out
+}
+
+// mergedValue is the value key has in mapping m through a merge key, or nil.
+func mergedValue(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if !isMerge(m.Content[i]) {
+			continue
+		}
+		for _, src := range mergeSources(m.Content[i+1]) {
+			if v := childNode(src, key); v != nil {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+// childNode is the value under s in n as hive loads it, or nil.
+func childNode(n *yaml.Node, s string) *yaml.Node {
+	switch n.Kind {
+	case yaml.MappingNode:
+		if i := mapIndex(n, s); i >= 0 {
+			return deref(n.Content[i+1])
+		}
+		return mergedValue(n, s)
+	case yaml.SequenceNode:
+		if k, err := strconv.Atoi(s); err == nil && k >= 0 && k < len(n.Content) {
+			return deref(n.Content[k])
+		}
+	}
+	return nil
+}
+
+// copyNode copies n without its anchors; aliases inside stay aliases.
+func copyNode(n *yaml.Node) *yaml.Node {
+	c := *n
+	c.Anchor = ""
+	if n.Content != nil {
+		c.Content = make([]*yaml.Node, len(n.Content))
+		for i, x := range n.Content {
+			c.Content[i] = copyNode(x)
+		}
+	}
+	return &c
+}
+
+// foldMerge replaces the merge keys of mapping m by the keys they bring.
+func foldMerge(m *yaml.Node) {
+	if m.Kind != yaml.MappingNode {
+		return
+	}
+	out := &yaml.Node{Kind: yaml.MappingNode}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if !isMerge(m.Content[i]) {
+			out.Content = append(out.Content, m.Content[i], m.Content[i+1])
+			continue
+		}
+		for _, src := range mergeSources(m.Content[i+1]) {
+			c := copyNode(src)
+			foldMerge(c)
+			for j := 0; j+1 < len(c.Content); j += 2 {
+				if k := c.Content[j].Value; mapIndex(m, k) < 0 && mapIndex(out, k) < 0 {
+					out.Content = append(out.Content, c.Content[j], c.Content[j+1])
+				}
+			}
+		}
+	}
+	m.Content = out.Content
+}
+
+// resolved copies n as hive loads it: every alias replaced by what it names
+// and every merge key folded into its section. It is for reads.
+func resolved(n *yaml.Node) *yaml.Node {
+	n = deref(n)
+	c := *n
+	c.Anchor = ""
+	if n.Content != nil {
+		c.Content = make([]*yaml.Node, len(n.Content))
+		for i, x := range n.Content {
+			c.Content[i] = resolved(x)
+		}
+	}
+	foldMerge(&c)
+	return &c
+}
+
 // nodeAt returns the node at segs, or nil when it is not in the file.
 func nodeAt(root *yaml.Node, segs []string) *yaml.Node {
+	n := deref(root)
+	for _, s := range segs {
+		if n = childNode(n, s); n == nil {
+			return nil
+		}
+	}
+	return n
+}
+
+// editChild is childNode for an edit: an alias, or a value that only comes
+// from a merge key, is first copied into n, so the edit changes this place
+// only and keeps the other keys.
+func editChild(n *yaml.Node, s string) *yaml.Node {
+	v := childNode(n, s)
+	if v == nil {
+		return nil
+	}
+	var at int
+	if n.Kind == yaml.SequenceNode {
+		at, _ = strconv.Atoi(s)
+	} else if i := mapIndex(n, s); i >= 0 {
+		at = i + 1
+	} else {
+		v = copyNode(v)
+		n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}, v)
+		return v
+	}
+	if a := n.Content[at]; a.Kind == yaml.AliasNode {
+		v = copyNode(v)
+		v.HeadComment, v.LineComment, v.FootComment = a.HeadComment, a.LineComment, a.FootComment
+		n.Content[at] = v
+	}
+	return v
+}
+
+// editAt is nodeAt for an edit (see editChild).
+func editAt(root *yaml.Node, segs []string) *yaml.Node {
 	n := root
 	for _, s := range segs {
-		switch n.Kind {
-		case yaml.MappingNode:
-			i := mapIndex(n, s)
-			if i < 0 {
-				return nil
-			}
-			n = n.Content[i+1]
-		case yaml.SequenceNode:
-			k, err := strconv.Atoi(s)
-			if err != nil || k < 0 || k >= len(n.Content) {
-				return nil
-			}
-			n = n.Content[k]
-		default:
+		if n = editChild(n, s); n == nil {
 			return nil
 		}
 	}
@@ -764,7 +980,7 @@ func nodeSet(root *yaml.Node, segs []string, val *yaml.Node) error {
 				n.Content[k] = keepComments(n.Content[k], val)
 				return nil
 			}
-			n = n.Content[k]
+			n = editChild(n, s)
 			continue
 		}
 		if n.Kind != yaml.MappingNode { // an empty section (`guards:`) reads as null
@@ -779,13 +995,12 @@ func nodeSet(root *yaml.Node, segs []string, val *yaml.Node) error {
 			}
 			return nil
 		}
-		if i < 0 {
-			child := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		child := editChild(n, s)
+		if child == nil {
+			child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}, child)
-			n = child
-			continue
 		}
-		n = n.Content[i+1]
+		n = child
 	}
 	return nil
 }
@@ -809,20 +1024,17 @@ func keepComments(old, val *yaml.Node) *yaml.Node {
 // nodeUnset removes the key or list item at segs and then every section the
 // removal left empty. It reports whether anything was removed.
 func nodeUnset(root *yaml.Node, segs []string) bool {
-	if len(segs) == 0 {
+	if len(segs) == 0 || nodeAt(root, segs) == nil {
 		return false
 	}
-	parent := nodeAt(root, segs[:len(segs)-1])
-	if parent == nil {
-		return false
-	}
+	parent := editAt(root, segs[:len(segs)-1])
 	s := segs[len(segs)-1]
 	switch parent.Kind {
 	case yaml.MappingNode:
-		i := mapIndex(parent, s)
-		if i < 0 {
-			return false
+		if mergedValue(parent, s) != nil {
+			foldMerge(parent) // else the merged value would show through again
 		}
+		i := mapIndex(parent, s)
 		parent.Content = append(parent.Content[:i], parent.Content[i+2:]...)
 	case yaml.SequenceNode:
 		k, err := strconv.Atoi(s)
@@ -847,7 +1059,7 @@ func scalarList(n *yaml.Node) []string {
 	}
 	out := make([]string, 0, len(n.Content))
 	for _, c := range n.Content {
-		out = append(out, c.Value)
+		out = append(out, deref(c).Value)
 	}
 	return out
 }

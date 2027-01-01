@@ -677,7 +677,7 @@ func (x cio) configGet(args []string) error {
 	if err != nil {
 		return err
 	}
-	n := nodeAt(doc.Content[0], segs)
+	n := nodeAt(resolved(doc.Content[0]), segs)
 	isDefault := false
 	if n == nil {
 		if sch.Default == nil {
@@ -718,16 +718,17 @@ func (x cio) configList(args []string) error {
 	if err != nil {
 		return err
 	}
+	root := resolved(doc.Content[0])
 	if *asJSON {
 		var v any
-		if err := doc.Content[0].Decode(&v); err != nil {
+		if err := root.Decode(&v); err != nil {
 			return err
 		}
 		enc := json.NewEncoder(x.out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(v)
 	}
-	flattenNode("", doc.Content[0], func(k, v string) { fmt.Fprintf(x.out, "%s = %s\n", k, v) })
+	flattenNode("", root, func(k, v string) { fmt.Fprintf(x.out, "%s = %s\n", k, v) })
 	return nil
 }
 
@@ -816,8 +817,8 @@ func listEdit(w io.Writer, root *yaml.Node, segs []string, sch *schemaNode, sub,
 		if err := nodeSet(root, segs, n); err != nil {
 			return err
 		}
-		list = nodeAt(root, segs)
 	}
+	list = editAt(root, segs) // an alias stays as it is; this place gets its own list
 	have := scalarList(list)
 	i := slices.Index(have, raw)
 	if sub == "add" {
@@ -905,7 +906,7 @@ func (x cio) configAnswer(args []string) error {
 			if err != nil {
 				return err
 			}
-			list := nodeAt(root, autoAnswersKey)
+			list := editAt(root, autoAnswersKey)
 			if list == nil || list.Kind != yaml.SequenceNode {
 				return nodeSet(root, autoAnswersKey, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{n}})
 			}
