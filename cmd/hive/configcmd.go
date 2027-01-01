@@ -341,7 +341,9 @@ func (x cio) beeList(args []string) error {
 				r.State = beeState(x.h, cfg, st, w)
 				if r.State != "gone" {
 					r.RunningModel = runningModel(x.h, w)
-					if running, configured, drift := modelDrift(x.h, cfg, w); drift {
+					if restored(x.h, w) {
+						drifts = append(drifts, restoredNote(name))
+					} else if running, configured, drift := modelDrift(x.h, cfg, w); drift {
 						line := fmt.Sprintf("* %s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured))
 						if name != "queen" && beeWorking(x.h, st, w) {
 							line += "; " + workingDrift(name)
@@ -439,6 +441,9 @@ func syncLine(h Host, c *Config, st *State, w *Bee) (string, error) {
 	r, ok := c.BeeByName(w.Bee)
 	if !ok {
 		return fmt.Sprintf("%s is not in hive.yaml; nothing to compare (`hive rm %s` removes it)", w.Bee, w.Bee), nil
+	}
+	if restored(h, w) {
+		return syncRestored(h, c, st, w)
 	}
 	running, configured, drift := modelDrift(h, c, w)
 	if drift || combPending(c, w) {

@@ -16,7 +16,7 @@ sources:
 
 # How it works
 
-Every bee tab that hive opens gets `HIVE_ROLE=bee`, `HIVE_BEE=<bee>` and `HIVE_BEE_CONFIG=<hive.yaml of the hive that started it>`: bees with and without a comb, reserve bees, and bees whose pane hive restarts. `hive reset` and `hive compact` that keep the pane keep its environment. The queen's tab never gets `HIVE_ROLE`. [^spawn]
+Every bee tab that hive opens gets `HIVE_ROLE=bee`, `HIVE_BEE=<bee>` and `HIVE_BEE_CONFIG=<hive.yaml of the hive that started it>`: bees with and without a comb, reserve bees, and bees whose pane hive restarts. `hive reset` and `hive compact` that keep the pane keep its environment. The queen's tab never gets `HIVE_ROLE`. [^spawn] A tab that herdr restores after a server restart has none of these variables; hive [restarts the bee](bee.md#a-bee-herdr-resumed) once it is idle.
 
 Before it dispatches a command, `hive` checks `HIVE_ROLE`. In a bee session a queen command prints one line to stderr and exits 1: [^main]
 

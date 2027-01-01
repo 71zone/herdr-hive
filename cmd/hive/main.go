@@ -644,7 +644,10 @@ func cmdStatus(args []string) error {
 		branch, dirty, last := statusRepos(h, cfg, w)
 		live[name] = beeLive{state, dirty}
 		agent := w.Harness
-		if running, configured, drift := modelDrift(h, cfg, w); drift && state != "gone" {
+		if restored(h, w) {
+			agent += "*"
+			drifts = append(drifts, restoredNote(w.Bee))
+		} else if running, configured, drift := modelDrift(h, cfg, w); drift && state != "gone" {
 			agent += "*"
 			line := fmt.Sprintf("* %s runs %s; hive.yaml: %s", w.Bee, modelName(running), modelName(configured))
 			if w.Bee != "queen" && beeWorking(h, st, w) {
@@ -1135,6 +1138,11 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	restarted := false
 	running, configured, drift := modelDrift(h, c, w)
 	switch {
+	case mode == "reset" && restored(h, w): // /new would keep the process without its guards
+		if err := restartBee(h, c, st, w); err != nil {
+			return "", fmt.Errorf("restart resumed %s: %w", name, err)
+		}
+		note, restarted = fmt.Sprintf("restarted %s: it ran a resumed session without hive's launch flags and guards", name), true
 	case mode == "reset" && (drift || combPending(c, w) && !beeHasBlockedCell(st, name)):
 		if note, err = restartNote(h, c, st, w, running, configured); err != nil {
 			return "", err

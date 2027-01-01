@@ -41,6 +41,7 @@ var noticeLevels = map[string]string{
 	"comb_behind":      levelRoutine,
 	"queen_warm":       levelRoutine,
 	"model":            levelRoutine,
+	"restored":         levelRoutine,
 	"guard_warning":    levelRoutine,
 	"guard_missing":    levelRoutine,
 	"tree_shared":      levelRoutine,

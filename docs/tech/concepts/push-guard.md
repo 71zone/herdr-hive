@@ -27,6 +27,8 @@ When `HIVE_PUSH_GUARD=1` is set, the pre-push guard prints `hive: git push is bl
 
 # Limit
 
+A tab that herdr restores after a server restart has no `HIVE_PUSH_GUARD`; hive [restarts the bee](bee.md#a-bee-herdr-resumed) in a new tab once it is idle, and until then it can push.
+
 It stops accidents, not intent. An agent can unset the variables on purpose. The queen briefing also says "Never git push". The [bee command guard](bee-commands.md), which refuses the queen's `hive` commands in bee tabs, has the same limit.
 
 [^spawn]: The `pushGuardEnv` function in `cmd/hive/spawn.go`.

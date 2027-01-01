@@ -89,6 +89,7 @@ type tick struct {
 	channel    bool              // the queen's notice extension reads: queue, do not type
 	toldQueen  bool              // the queen got a prompt in this pass; scheduled messages wait for the next
 	trees      map[string]string // bee -> its working tree (treeOf), read once per tick
+	restarted  map[string]bool   // bees restartRestored acted on in this pass
 }
 
 // Tick advances every cell one step. It mutates st; the caller saves it. The
@@ -100,7 +101,7 @@ func Tick(h Host, cfg *Config, st *State, now time.Time) []Event {
 }
 
 func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
-	k := &tick{h: h, cfg: cfg, st: st, now: now}
+	k := &tick{h: h, cfg: cfg, st: st, now: now, restarted: map[string]bool{}}
 	k.checkNotices()
 	k.checkQueen()
 	k.checkSharedTree()
@@ -110,15 +111,17 @@ func tickPass(h Host, cfg *Config, st *State, now time.Time) ([]Event, string) {
 	k.checkBudgets()
 	for _, name := range sortedBees(st) {
 		k.dropGoneChildren(st.Bees[name])
+		k.restartRestored(st.Bees[name])
 		k.applyContextPolicy(st.Bees[name])
 		k.checkResetModel(st.Bees[name])
 	}
 	k.markSharedTrees()
 	for _, t := range st.Cells {
-		switch t.Status {
-		case CellTodo:
+		switch {
+		case k.restarted[t.Bee]: // its new pane gets the cell on a later pass
+		case t.Status == CellTodo:
 			k.dispatch(t)
-		case CellRunning:
+		case t.Status == CellRunning:
 			k.check(t)
 		}
 		k.flushPushUnclear(t) // after the cell's own done or blocked notice
@@ -265,9 +268,6 @@ func (k *tick) dispatch(t *Cell) {
 	status, err := k.h.AgentStatus(w.Agent)
 	if err != nil || (status != "idle" && status != "done") {
 		return
-	}
-	if k.restartRestored(w) {
-		return // the cell goes to the new pane at a later pass
 	}
 	if k.cfg != nil && w.Comb == "" {
 		if subs, ext, err := k.cfg.WorkRepos(); err == nil {
@@ -637,28 +637,29 @@ func (k *tick) applyContextPolicy(w *Bee) {
 	k.emit(&Cell{Bee: w.Bee}, "gate_"+mode, msg)
 }
 
-// restartRestored restarts an idle bee on the hive.yaml model before it gets a
-// cell when herdr resumed its harness without that model (restoredModel). It
-// reports whether it did, or tried to.
-func (k *tick) restartRestored(w *Bee) bool {
-	if k.cfg == nil || w.Bee == "queen" {
-		return false
+// restartRestored restarts an idle bee whose session was resumed without
+// hive's flags and guards (restored, issue 95). In the same pass the new pane
+// gets no cell text.
+func (k *tick) restartRestored(w *Bee) {
+	if k.cfg == nil || w.Bee == "queen" || verifying(k.st, w.Bee) {
+		return
 	}
-	model, ok := restoredModel(k.h, w)
-	if !ok {
-		return false
+	if _, ok := k.cfg.BeeByName(w.Bee); !ok {
+		return
 	}
-	r, found := k.cfg.BeeByName(w.Bee)
-	if !found || r.Model == "" || r.Model == model {
-		return false
+	if status, err := k.h.AgentStatus(w.Agent); err != nil || (status != "idle" && status != "done") {
+		return
 	}
-	line, err := syncBee(k.h, k.cfg, k.st, w, model, r.Model)
+	if !restored(k.h, w) {
+		return
+	}
+	k.restarted[w.Bee] = true // on a failed restart too: no cell for an unguarded bee
+	line, err := syncRestored(k.h, k.cfg, k.st, w)
 	if err != nil {
 		line = fmt.Sprintf("bee %s: %v; run `hive bee sync %s` while it is idle", w.Bee, err, w.Bee)
-		k.tellQueen("model", "[hive] "+line)
 	}
-	k.emit(&Cell{Bee: w.Bee}, "model_check", line)
-	return true
+	k.emit(&Cell{Bee: w.Bee}, "restored", line)
+	k.tellQueen("restored", "[hive] "+line)
 }
 
 // checkResetModel finishes a reset of an omp bee with a model in hive.yaml:

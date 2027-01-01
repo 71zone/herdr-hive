@@ -23,9 +23,9 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 
 After `hive rm BEE` and `hive spawn BEE`, a machine restart, or `hive reset BEE`, the new session does not know the cell. Hive sends the cell to it again when the bee is idle. If the cell is `blocked`, run `hive cell resume ID` first.
 
-## An agy bee runs another model after a restart
+## A bee lost its model or guards after a restart
 
-Herdr resumes agy sessions without the model and permission flags that hive set. `hive status` shows the difference. Run `hive bee sync` when the bee is idle. Hive also does this itself before it sends the bee a new cell.
+After a restart, Herdr resumes each agent without the flags and variables that hive set. Such a bee can run another model, and it can push. The keeper restarts it when it is idle and sends its running cell again. Run `hive up` to start the keeper. `hive status` shows the bees that are not restarted yet.
 
 ## A bee keeps working after cancellation
 

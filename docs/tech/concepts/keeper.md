@@ -24,7 +24,7 @@ The keeper is `hive keeper`, a loop that runs `Tick` every 3 seconds (`--every` 
 - For an `omp` queen with the hive extension loaded, notices go to the [notice queue](queen.md#notice-queue) instead of her chat, and the digest below does not apply.
 - Else, within `guards.digest_s` (default 20 s; `0` sends each one at once) the keeper merges its notices for the queen into one message: `[hive] digest: N notices (2 done, 1 signal)`, then one line per notice grouped by kind. A lone notice goes as it is. An urgent notice (`ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`) goes in the pass it arrives, with every line already held. Held lines are kept in state (`queen_digest`), so a keeper restart does not lose them.
 - For an `omp` queen the keeper reads her session transcript and counts her tool calls without a cell: one reminder at the 6th, one warning (after an Escape) at the 21st (`guards.queen_watch`). See [queen watch](queen.md#queen-watch).
-- The keeper does not restart by itself after a reboot. Run `hive up` again, or `hive up --keeper-only` for the keeper without any bee.
+- The keeper does not restart by itself after a reboot. Run `hive up` again, or `hive up --keeper-only` for the keeper without any bee. The keeper then restarts the [bees herdr resumed](bee.md#a-bee-herdr-resumed) without their flags and guards.
 
 # When it is not running
 

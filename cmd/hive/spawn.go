@@ -772,8 +772,7 @@ func workingDrift(name string) string {
 // modelDrift returns the model w's pane runs and the model hive.yaml
 // configures now, with ok true only when both are known and differ. The
 // running model is the one the omp transcript shows (runningModel), else
-// the one hive started the pane with, or the one of the agy process herdr
-// resumed in it (restoredModel). A transcript model is compared
+// the one hive started the pane with. A transcript model is compared
 // tolerantly (modelMatches); with no model in hive.yaml it is not compared.
 // A bee without a launch record or transcript model (state from an older
 // hive, an adopted session) or no longer in hive.yaml never drifts.
@@ -796,14 +795,10 @@ func modelDrift(h Host, c *Config, w *Bee) (running, configured string, ok bool)
 	if w.Launch == nil {
 		return "", "", false
 	}
-	started := w.Launch.Model
-	if m, ok := restoredModel(h, w); ok {
-		started = m
-	}
-	if r.Model == started {
+	if r.Model == w.Launch.Model {
 		return "", "", false
 	}
-	return started, r.Model, true
+	return w.Launch.Model, r.Model, true
 }
 
 // combPending reports whether hive.yaml gives w a comb it does not have: its

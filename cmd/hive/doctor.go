@@ -270,7 +270,18 @@ func doctorBees(h Host, cfg *Config, st *State, add addFinding) {
 		if err != nil {
 			continue
 		}
-		if running, configured, drift := modelDrift(h, cfg, w); drift {
+		if restored(h, w) {
+			msg := name + " " + restoredWhat
+			switch {
+			case name == "queen":
+				add(sevWarn, "restored", msg, "restart her pane")
+			case (status != "idle" && status != "done") || verifying(st, name):
+				add(sevWarn, "restored", msg+"; it is working", "hive bee sync "+name)
+			default:
+				f := add(sevWarn, "restored", msg, "hive bee sync "+name)
+				f.Safe, f.apply = true, func() (string, error) { return doctorSyncModel(h, cfg, name) }
+			}
+		} else if running, configured, drift := modelDrift(h, cfg, w); drift {
 			msg := fmt.Sprintf("%s runs %s; hive.yaml: %s", name, modelName(running), modelName(configured))
 			switch {
 			case name == "queen":
@@ -453,13 +464,17 @@ func doctorSkills(targets []skillTarget, add addFinding) {
 	}
 }
 
-// doctorSyncModel is the --fix of a model finding: hive bee sync NAME. A
-// bee that is working now is left as it is and the fix fails with why.
+// doctorSyncModel is the --fix of a model or restored finding: hive bee sync
+// NAME. A bee that is working now is left as it is and the fix fails with why.
 func doctorSyncModel(h Host, cfg *Config, name string) (string, error) {
 	var line string
 	err := Mutate(cfg.Project, "", false, func(st *State) error {
 		w, err := beeOf(st, name)
 		if err != nil {
+			return err
+		}
+		if restored(h, w) {
+			line, err = syncRestored(h, cfg, st, w)
 			return err
 		}
 		running, configured, drift := modelDrift(h, cfg, w)

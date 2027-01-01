@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -49,48 +48,6 @@ func runningModel(h Host, w *Bee) string {
 		return ""
 	}
 	return transcriptModel(transcriptPath(h, w.Agent))
-}
-
-// restoredModel reports whether the agy process in w's pane is one herdr
-// resumed, not the one hive started, and its --model ("" = agy's default).
-// After its server restarts (a machine reset) herdr resumes an agy pane with
-// `agy --conversation ID` and drops every launch flag (issue 91). agy writes no
-// transcript hive reads, so the process arguments are all there is to go by.
-func restoredModel(h Host, w *Bee) (model string, ok bool) {
-	if h == nil || w.Harness != "agy" || w.Launch == nil || flagged(w.Launch.Args, "conversation") {
-		return "", false
-	}
-	info, err := h.AgentInfo(w.Agent)
-	if err != nil || info == nil {
-		return "", false
-	}
-	argv, err := h.PaneArgv(info.PaneID)
-	if err != nil || len(argv) == 0 || filepath.Base(argv[0]) != "agy" || !flagged(argv, "conversation") {
-		return "", false
-	}
-	model, _ = flagValue(argv, "model")
-	return model, true
-}
-
-// flagValue is the value of the last --name in args, as "--name V" or
-// "--name=V"; ok is false when args have no such flag.
-func flagValue(args []string, name string) (value string, ok bool) {
-	for i, a := range args {
-		flag, v, joined := strings.Cut(a, "=")
-		if !strings.HasPrefix(flag, "-") || strings.TrimLeft(flag, "-") != name {
-			continue
-		}
-		if !joined && i+1 < len(args) {
-			v = args[i+1]
-		}
-		value, ok = v, true
-	}
-	return value, ok
-}
-
-func flagged(args []string, name string) bool {
-	_, ok := flagValue(args, name)
-	return ok
 }
 
 // transcriptModel is the newest model entry in the last

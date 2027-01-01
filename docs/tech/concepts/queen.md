@@ -37,7 +37,7 @@ For an `omp` queen, keeper notices, signals, schedule messages, guard warnings, 
 
 | Level | Kinds | Delivery |
 |---|---|---|
-| routine | `done` (another cell waits for it), `comb_behind`, `model`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear`, `queen_warm` | added to the next turn; starts none |
+| routine | `done` (another cell waits for it), `comb_behind`, `model`, `restored`, `guard_warning`, `guard_missing`, `tree_shared`, `shared_tree`, `ask_auto`, `slow`, `stall`, `timeout_warning`, `budget`, `late_commit`, `cancelled_commit`, `push_unclear`, `queen_warm` | added to the next turn; starts none |
 | action | `review` (a done cell nothing else waits for), `signal`, `gate`, `schedule`, `tell`, `forage`, [`keeper_stopped`](keeper.md#when-it-is-not-running) (the next keeper removes it), and any kind not listed | one merged turn once the queen is idle and the human has been quiet for `guards.notice_quiet_s` |
 | urgent | `ask`, `asking`, `blocked`, `exhausted`, `rogue_commit`, `queen_watch` | at once; behind the current run when she is working |
 
