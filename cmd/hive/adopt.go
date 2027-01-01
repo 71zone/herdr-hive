@@ -44,11 +44,7 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 	repo = absPath(expandHome(repo))
 	path := o.ConfigPath
 	if path == "" {
-		if p, err := FindConfig(repo); err == nil {
-			path = p
-		} else {
-			path = filepath.Join(repo, "hive.yaml")
-		}
+		path = adoptConfig(repo, o)
 	}
 	path = absPath(path)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
@@ -107,6 +103,32 @@ func adopt(h Host, o adoptOpts) (cfgPath string, err error) {
 		}
 	}
 	return path, nil
+}
+
+// adoptConfig is the hive.yaml adopt uses for repo: the nearest one in repo or
+// above it, else a new one in repo. One above repo is the hive of another
+// folder (a meta-workspace, seen from its child repo), so a --name or --repo it
+// does not match asks for a hive of repo itself.
+func adoptConfig(repo string, o adoptOpts) string {
+	own := filepath.Join(repo, "hive.yaml")
+	found, err := FindConfig(repo)
+	if err != nil {
+		return own
+	}
+	if found == own {
+		return found
+	}
+	above, err := readRawConfig(found)
+	if err != nil {
+		return found // LoadConfig reports it
+	}
+	if (o.Name != "" && o.Name != above.Project) || (o.Repo != "" && !samePath(expandHome(above.Repo), repo)) {
+		return own
+	}
+	if o.Name == "" {
+		fmt.Printf("using %s (project %s) from a parent folder; for a hive of %s only, run hive adopt --name NAME\n", found, above.Project, repo)
+	}
+	return found
 }
 
 var nonName = regexp.MustCompile(`[^a-z0-9_-]+`)

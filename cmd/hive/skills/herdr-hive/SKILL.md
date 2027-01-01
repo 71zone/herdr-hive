@@ -24,7 +24,7 @@ The keeper watches this (omp queens only): it counts your tool calls since your 
 ## Flow
 
 1. Check you run in a Herdr pane (`echo $HERDR_PANE_ID` is not empty) and that `hive` is on PATH. If not, tell the human and stop.
-2. Run `hive adopt` in the project repo. It creates `hive.yaml` when missing, registers this session as the queen, and starts the keeper (the loop that dispatches cells). Add `--name P` or `--repo DIR` only if the default project name or repo is wrong.
+2. Run `hive adopt` in the project repo. It creates `hive.yaml` when missing, registers this session as the queen, and starts the keeper (the loop that dispatches cells). Add `--name P` or `--repo DIR` only if the default project name or repo is wrong. In a child repo of a folder that has a `hive.yaml`, plain `hive adopt` uses that parent hive and says so; for a hive of the child alone, pass `--name P` with its own name.
 3. Run `hive guard status`. If a `lefthook` repo or comb is missing its guard, run `hive guard install` and tell the human which file changed (for `lefthook` repos, `spawn` also applies the guard automatically to new and reused combs, failing closed on error).
 4. Run `hive config schema` once. It lists every allowed key.
 5. Interview the human with your question tool (OMP `ask`, Claude `AskUserQuestion`). Use as few forms as possible, one or two. Propose defaults and preselect them. Cover:

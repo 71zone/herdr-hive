@@ -16,7 +16,7 @@ sources:
 
 # adopt
 
-`hive adopt` runs inside a Herdr pane (`$HERDR_PANE_ID`). It reads the session's harness and directory, finds the repo root with `git rev-parse --show-toplevel`, and writes a minimal `hive.yaml` if none exists. It then renames the agent, records the [queen](../concepts/queen.md) and starts the [keeper](../concepts/keeper.md). It refuses when the config says the queen runs another harness, or when another pane holds the agent name `<project>-queen`. A dead recorded queen pane does not block it. `--name` sets the project name; the default is the repo directory name, lowercased.
+`hive adopt` runs inside a Herdr pane (`$HERDR_PANE_ID`). It reads the session's harness and directory, finds the repo root with `git rev-parse --show-toplevel`, and writes a minimal `hive.yaml` if none exists. A `hive.yaml` above that root belongs to another folder (a meta-workspace, seen from its child repo): adopt uses it and says so, but writes the repo its own when `--name` names another project or `--repo` names a directory that is not its `repo:`. It then renames the agent, records the [queen](../concepts/queen.md) and starts the [keeper](../concepts/keeper.md). It refuses when the config says the queen runs another harness, or when another pane holds the agent name `<project>-queen`. A dead recorded queen pane does not block it. `--name` sets the project name; the default is the repo directory name, lowercased.
 
 # bee add
 

@@ -499,3 +499,51 @@ func TestAdoptReplacesADeadQueenPane(t *testing.T) {
 		t.Fatalf("queen record %+v", q)
 	}
 }
+
+// A child repo of a meta-workspace has a parent hive.yaml above it. --name or
+// --repo for the child must make the child its own hive, not fall through to
+// the parent's.
+func TestAdoptInAChildRepoOfAnotherHive(t *testing.T) {
+	for _, tc := range []struct {
+		name, flagName string
+		flagRepo       bool
+		project        string // the adopted hive
+	}{
+		{name: "--name of its own", flagName: "kid", project: "kid"},
+		{name: "--repo", flagRepo: true, project: "my-repo"},
+		{name: "--name of the parent", flagName: "meta", project: "meta"},
+		{name: "no flag", project: "meta"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, child, o := adoptFixture(t)
+			parent := filepath.Dir(child)
+			parentYAML := []byte("version: 1\nproject: meta\nrepo: " + parent + "\nqueen: {harness: omp}\n")
+			mustWriteFile(t, filepath.Join(parent, "hive.yaml"), parentYAML, 0o644)
+			o.Name = tc.flagName
+			if tc.flagRepo {
+				o.Repo = child
+			}
+			path, err := adopt(f, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadConfig(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := child
+			if tc.project == "meta" {
+				dir = parent
+			}
+			if cfg.Project != tc.project || cfg.Repo != dir || path != filepath.Join(dir, "hive.yaml") {
+				t.Fatalf("project %s, repo %s, path %s", cfg.Project, cfg.Repo, path)
+			}
+			if got := strings.Join(f.renames, ","); got != "w9:p2="+tc.project+"-queen" {
+				t.Fatalf("renames %q", got)
+			}
+			if b, _ := os.ReadFile(filepath.Join(parent, "hive.yaml")); !bytes.Equal(b, parentYAML) {
+				t.Fatalf("parent hive.yaml changed: %s", b)
+			}
+		})
+	}
+}
