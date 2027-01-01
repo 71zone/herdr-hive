@@ -79,7 +79,7 @@
         "preamble": {
           "type": "string",
           "minLength": 1,
-          "description": "File whose text hive cell add puts before every cell's spec (the shared bee rules), so the queen does not paste them into each spec. A relative path is relative to repo. Unset: .hive/specs/_common.md when it exists. hive cell add --no-preamble leaves it out."
+          "description": "File whose text hive cell add and scheduled --cell jobs put before every cell's spec (the shared bee rules), so the queen does not paste them into each spec. A relative path is relative to repo. Unset: .hive/specs/_common.md when it exists. hive cell add --no-preamble leaves it out."
         }
       }
     },

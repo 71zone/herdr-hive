@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2027-01-01
+* **Schedule Fixes** (issue 100): a scheduled `--cell` cell gets the shared preamble; a one-shot `--when` job whose check a keeper restart lost runs it again; `hive schedule pause` keeps a held message and an unchecked one-shot for `resume`; cron jobs no longer get a past time in the hour a DST fall-back repeats ([schedule](concepts/schedule.md)).
 * **Quota Words in a Finished Answer** (issue 99): a bee whose answer mentions a quota phrase is no longer taken as out of quota when its cell has its one commit and a clean tree (or its `--no-commit` report); a failed check still asks the screen ([swarm](concepts/swarm.md#detection)).
 * **Comb for a Live Bee** (issue 87): `hive reset` and `hive bee sync` restart an idle bee in a new comb when hive.yaml gives it one it does not have; `status`, `bee list`, `bee set` and `doctor` say when a bee still works in the shared tree.
 * **Fewer Guard Interrupts** (issue 88): the burnt queen watch sends no Escape while a tool call of the queen is running, and the warm reminder is a routine notice. The queen hears a `stall` once per cell and a shared checkout once per bee, also after `hive rm` and `hive spawn`; `tree_shared` for a `--parallel` cell is only logged.

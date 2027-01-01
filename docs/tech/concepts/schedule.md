@@ -29,7 +29,7 @@ Use a job instead of polling in a session: a queen or bee that loops on `sleep` 
 Each takes one of:
 
 - `--tell queen|BEE TEXT`: send TEXT as `[hive] schedule #ID: TEXT`.
-- `--cell TITLE --to BEE [--spec FILE|NAME]`: add that cell (the spec is read once, when the job is made; a bare NAME is read from `.hive/specs/`). No new cell while the last cell the job added is still open.
+- `--cell TITLE --to BEE [--spec FILE|NAME]`: add that cell (the spec is read once, when the job is made; a bare NAME is read from `.hive/specs/`). The shared preamble (`cells.preamble`, default `.hive/specs/_common.md`) goes before it, as with `hive cell add`, read at each fire. No new cell while the last cell the job added is still open.
 
 # Check command
 
@@ -39,7 +39,7 @@ Each takes one of:
 - Exit 0 with no output: the message is sent.
 - Exit 0 with output: the message is sent only when the output (trimmed, last 20 lines) differs from the output of the last message or cell the job sent. The output is appended to the message, or to the cell spec under ``Output of `CMD`:``.
 
-While a check still runs, the job skips its next fires. A check that a keeper restart lost is dropped; the next fire runs it again.
+While a check still runs, the job skips its next fires. A check that a keeper restart lost, or that ends while the job is paused, is dropped: a repeating job runs it again at its next fire, a one-shot runs it again (after `resume`, if paused).
 
 # Delivery
 
@@ -49,7 +49,7 @@ While a check still runs, the job skips its next fires. A check that a keeper re
 
 # Manage
 
-`hive schedule list [--json]` shows every job: schedule, next time, target, state (`waiting`, `checking`, `held`, `paused`), messages sent in the last hour and the last error. `hive schedule pause ID` stops a job and drops its held message, `hive schedule resume ID` starts it again from its next time, `hive schedule rm ID` removes it. A one-shot job removes itself once it fired and delivered.
+`hive schedule list [--json]` shows every job: schedule, next time, target, state (`waiting`, `checking`, `held`, `paused`), messages sent in the last hour and the last error. `hive schedule pause ID` stops a job and keeps its held message, `hive schedule resume ID` sends that message and starts the job again from its next time, `hive schedule rm ID` removes it. A one-shot job removes itself once it fired and delivered.
 
 # Events
 

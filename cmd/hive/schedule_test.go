@@ -175,6 +175,94 @@ func TestScheduleCellJob(t *testing.T) {
 	}
 }
 
+// A scheduled cell gets the shared preamble, like one from hive cell add; an
+// unreadable cells.preamble adds no cell.
+func TestScheduleCellJobPreamble(t *testing.T) {
+	f, cfg, st := schedFixture(t)
+	f.status["p-dev"] = "working"
+	mustWriteFile(t, filepath.Join(cfg.Repo, "rules.md"), []byte("SHARED RULES\n"), 0o644)
+	cfg.Cells.Preamble = "rules.md"
+	addJob(st, &Job{Kind: jobAt, Cell: &JobCell{Title: "bump", To: "dev", Spec: "do it"}, Next: schedT0})
+	Tick(f, cfg, st, schedT0)
+	if len(st.Cells) != 1 || st.Cells[0].Spec != "SHARED RULES\n\ndo it" {
+		t.Fatalf("cells %+v", st.Cells)
+	}
+	cfg.Cells.Preamble = "missing.md"
+	addJob(st, &Job{Kind: jobAt, Cell: &JobCell{Title: "again", To: "dev"}, Next: schedT0})
+	evs := Tick(f, cfg, st, schedT0.Add(time.Second))
+	if !slices.Contains(eventTypes(evs), "schedule_error") || len(st.Cells) != 1 {
+		t.Fatalf("events %v cells %d", evs, len(st.Cells))
+	}
+}
+
+// A one-shot whose --when check a keeper restart lost runs the check again.
+func TestScheduleOneShotSurvivesLostCheck(t *testing.T) {
+	f, cfg, st := schedFixture(t)
+	addJob(st, &Job{Kind: jobAt, When: "check", Tell: "queen", Text: "deploy now", Next: schedT0})
+	f.verifyRes = map[string]fakeVerifyResult{"check": {}}
+	Tick(f, cfg, st, schedT0) // starts the check
+	clear(f.verifyRuns)       // the restarted keeper does not know it
+	Tick(f, cfg, st, schedT0.Add(time.Second))
+	Tick(f, cfg, st, schedT0.Add(2*time.Second))
+	if got := f.promptsTo("p-queen"); !slices.Equal(got, []string{"[hive] schedule #1: deploy now"}) {
+		t.Fatalf("queen got %q", got)
+	}
+	if len(st.Jobs) != 0 {
+		t.Fatalf("the delivered one-shot must be gone: %+v", st.Jobs)
+	}
+}
+
+// Pause keeps a held message and a one-shot that has not delivered: both go
+// out after resume.
+func TestSchedulePauseKeepsHeldAndUnchecked(t *testing.T) {
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	t.Setenv("HIVE_CONFIG", "")
+	cfgPath := filepath.Join(t.TempDir(), "hive.yaml")
+	mustWriteFile(t, cfgPath, []byte("version: 1\nproject: p\nrepo: "+t.TempDir()+"\nqueen:\n  harness: omp\nbees:\n  dev:\n    harness: omp\n"), 0o644)
+	f, cfg, fix := schedFixture(t)
+	addJob(fix, &Job{Kind: jobAt, Tell: "queen", Text: "standup", Next: schedT0})
+	addJob(fix, &Job{Kind: jobAt, When: "check", Tell: "queen", Text: "deploy", Next: schedT0})
+	f.verifyRes = map[string]fakeVerifyResult{"check": {output: "green"}}
+	f.status["p-queen"] = "working"
+	x := cio{h: f, out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+	now := schedT0
+	mutate := func(fn func(st *State)) {
+		t.Helper()
+		if err := Mutate("p", cfgPath, true, func(st *State) error { fn(st); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass := func() {
+		t.Helper()
+		mutate(func(st *State) { Tick(f, cfg, st, now) })
+		now = now.Add(time.Second)
+	}
+	each := func(sub string) {
+		t.Helper()
+		for _, id := range []string{"1", "2"} {
+			if err := x.schedule([]string{sub, id, "-c", cfgPath}, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mutate(func(st *State) { *st = *fix })
+	pass() // #1 is held, #2 starts its check
+	each("pause")
+	f.status["p-queen"] = "idle"
+	pass() // the check ends while paused
+	pass()
+	if got := f.promptsTo("p-queen"); len(got) != 0 {
+		t.Fatalf("queen got %q from paused jobs", got)
+	}
+	each("resume")
+	pass()
+	pass()
+	want := []string{"[hive] schedule #1: standup", "[hive] schedule #2: deploy\ngreen"}
+	if got := f.promptsTo("p-queen"); !slices.Equal(got, want) {
+		t.Fatalf("queen got %q, want %q", got, want)
+	}
+}
+
 // Jobs live in state.json: after a keeper restart a one-shot whose time
 // passed fires once, and a repeat skips its missed times instead of
 // backfilling them.
@@ -311,6 +399,32 @@ func TestCronNext(t *testing.T) {
 		}
 		if got := c.next(from, time.UTC).Format(time.RFC3339); got != tc.want {
 			t.Errorf("%q: next %s, want %s", tc.expr, got, tc.want)
+		}
+	}
+}
+
+// In the hour a DST fall-back repeats, next never returns a past time, and a
+// day that repeats an hour skips neither occurrence.
+func TestCronNextDSTFallBack(t *testing.T) {
+	for _, tc := range []struct{ zone, expr, from, want string }{
+		{"America/New_York", "*/15 * * * *", "2026-11-01T06:30:00Z", "2026-11-01T06:45:00Z"},
+		{"America/New_York", "*/15 * * * *", "2026-11-01T05:45:00Z", "2026-11-01T06:00:00Z"},
+		{"Europe/London", "30 1 * * *", "2026-10-24T12:00:00Z", "2026-10-25T00:30:00Z"},
+	} {
+		loc, err := time.LoadLocation(tc.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := parseCron(tc.expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, err := time.Parse(time.RFC3339, tc.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.next(from, loc).Format(time.RFC3339); got != tc.want {
+			t.Errorf("%s %q after %s: next %s, want %s", tc.zone, tc.expr, tc.from, got, tc.want)
 		}
 	}
 }

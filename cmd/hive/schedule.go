@@ -163,22 +163,24 @@ func (k *tick) checkSchedules() {
 
 // pollJobCheck reads the result of the job's --when command once it ended.
 // It sends only on exit 0 and, when the command printed something, only when
-// that output differs from the last one sent. A check lost to a keeper
-// restart is dropped; the next fire runs it again.
+// that output differs from the last one sent. A check a keeper restart lost,
+// or that ends while the job is paused, is dropped: a repeat runs it again at
+// its next fire, a one-shot (which has none) counts as not fired.
 func (k *tick) pollJobCheck(j *Job) {
 	if j.Checking == "" {
 		return
 	}
 	done, code, out, err := k.h.VerifyCheck(j.Checking)
-	if errors.Is(err, errVerifyMissing) {
-		j.Checking = ""
-		return
-	}
-	if !done {
+	lost := errors.Is(err, errVerifyMissing)
+	if !lost && !done {
 		return
 	}
 	j.Checking = ""
-	if j.Paused || code != 0 || err != nil {
+	if lost || j.Paused {
+		j.Fired = false
+		return
+	}
+	if code != 0 || err != nil {
 		return
 	}
 	out = strings.TrimSpace(out)
@@ -225,11 +227,17 @@ func (k *tick) jobCell(j *Job, out string) {
 		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
 		return
 	}
+	pre, err := cellPreamble(k.cfg)
+	if err != nil {
+		j.Error = "cell add: " + err.Error()
+		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
+		return
+	}
 	spec := j.Cell.Spec
 	if out != "" {
 		spec = strings.TrimSpace(spec + "\n\nOutput of `" + j.When + "`:\n" + out)
 	}
-	c := &Cell{Title: j.Cell.Title, Spec: spec, Bee: j.Cell.To, Created: k.now}
+	c := &Cell{Title: j.Cell.Title, Spec: withPreamble(pre, spec), Bee: j.Cell.To, Created: k.now}
 	if err := k.st.addCell(c); err != nil {
 		j.Error = "cell add: " + err.Error()
 		k.emit(nil, "schedule_error", fmt.Sprintf("schedule #%d: %s", j.ID, j.Error))
@@ -247,12 +255,12 @@ func (k *tick) jobCell(j *Job, out string) {
 // deliverSchedules sends the held messages, merged into one prompt per
 // target, to each target that is idle: the queen only when she is idle and
 // got no other prompt in this pass, a bee only when it is idle and runs no
-// cell. Anything else stays held. It runs after the cells. Fired one-shot
-// jobs with nothing left to send are dropped.
+// cell. Anything else, and the message of a paused job, stays held. It runs
+// after the cells. Fired one-shot jobs with nothing left to send are dropped.
 func (k *tick) deliverSchedules() {
 	byTarget := map[string][]*Job{}
 	for _, j := range k.st.Jobs {
-		if j.Pending != "" {
+		if j.Pending != "" && !j.Paused {
 			byTarget[j.Tell] = append(byTarget[j.Tell], j)
 		}
 	}
@@ -530,7 +538,6 @@ func (x cio) schedule(args []string, now time.Time) error {
 			msg = fmt.Sprintf("schedule #%d removed", id)
 		case "pause":
 			j.Paused = true
-			j.Pending, j.PendingN = "", 0
 			msg = fmt.Sprintf("schedule #%d paused (hive schedule resume %d starts it again)", id, id)
 		case "resume":
 			j.Paused = false
@@ -538,6 +545,9 @@ func (x cio) schedule(args []string, now time.Time) error {
 				j.Next = j.nextAfter(now)
 			}
 			msg = fmt.Sprintf("schedule #%d resumed; next %s", id, j.Next.UTC().Format(time.RFC3339))
+			if j.Fired && j.Pending != "" {
+				msg = fmt.Sprintf("schedule #%d resumed; its held message goes out when %s is idle", id, j.Tell)
+			}
 		}
 		return nil
 	})
@@ -694,8 +704,9 @@ func (c *cronSpec) dayMatch(t time.Time) bool {
 // next is the first minute after after that c matches, in loc; zero when
 // none comes within 5 years (such as 30 February).
 func (c *cronSpec) next(after time.Time, loc *time.Location) time.Time {
-	a := after.In(loc)
-	t := time.Date(a.Year(), a.Month(), a.Day(), a.Hour(), a.Minute(), 0, 0, loc).Add(time.Minute)
+	// Step in absolute time: time.Date would map a wall time of the hour a
+	// DST change repeats to its first occurrence, which lies before after.
+	t := after.Truncate(time.Minute).Add(time.Minute).In(loc)
 	limit := t.AddDate(5, 0, 0)
 	for t.Before(limit) {
 		switch {
@@ -704,11 +715,7 @@ func (c *cronSpec) next(after time.Time, loc *time.Location) time.Time {
 		case !c.dayMatch(t):
 			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc)
 		case c.hour&(1<<uint(t.Hour())) == 0:
-			n := time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc)
-			if !n.After(t) { // a DST change repeated the hour
-				n = t.Add(time.Hour).Truncate(time.Hour)
-			}
-			t = n
+			t = t.Add(time.Duration(60-t.Minute()) * time.Minute) // the next wall hour
 		case c.min&(1<<uint(t.Minute())) == 0:
 			t = t.Add(time.Minute)
 		default:
