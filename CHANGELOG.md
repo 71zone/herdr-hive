@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.19.1](https://github.com/71zone/herdr-hive/compare/v0.19.0...v0.19.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* add up --keeper-only so a keeper restart opens no bee ([#78](https://github.com/71zone/herdr-hive/issues/78)) ([c0a444c](https://github.com/71zone/herdr-hive/commit/c0a444cd848d437854a74c9cde8fe4a9f5ee1b41))
+* bound verify timeouts, keep harvest cells, spare idle queen ([#101](https://github.com/71zone/herdr-hive/issues/101)) ([dd935b2](https://github.com/71zone/herdr-hive/commit/dd935b27a436d58d7a826ff3d556151bc6344827))
+* check a new session's model after its first reply ([#77](https://github.com/71zone/herdr-hive/issues/77)) ([302f027](https://github.com/71zone/herdr-hive/commit/302f027756a66ec7642a2f2f8abf45a411c6efc8))
+* check only the bee's own commits in a shared checkout ([#81](https://github.com/71zone/herdr-hive/issues/81)) ([1c330fb](https://github.com/71zone/herdr-hive/commit/1c330fbdf94ed8f4c5f29a2d03e0ee0e6d1c4367))
+* detect a dead keeper after a reboot and tell the queen ([#79](https://github.com/71zone/herdr-hive/issues/79)) ([56e3389](https://github.com/71zone/herdr-hive/commit/56e33892eccda5f349764e7dc705b3a3afd28130))
+* find the running queen instead of starting a second one ([#75](https://github.com/71zone/herdr-hive/issues/75)) ([ed0eaeb](https://github.com/71zone/herdr-hive/commit/ed0eaebb76c11137beb99d76d4a9c6048f8361d8))
+* give a swarm reserve the failed bee's commits ([#104](https://github.com/71zone/herdr-hive/issues/104)) ([12fbb6a](https://github.com/71zone/herdr-hive/commit/12fbb6a48e4287296c974e89bb45a2378ac12ba8))
+* keep combs that hold gitignored files unless forced ([#86](https://github.com/71zone/herdr-hive/issues/86)) ([009d838](https://github.com/71zone/herdr-hive/commit/009d838b6510a85bf12a3a71fa699623be533698))
+* keep delivered cells when an answer quotes a quota phrase ([#99](https://github.com/71zone/herdr-hive/issues/99)) ([c16af82](https://github.com/71zone/herdr-hive/commit/c16af82751cd4a8c4e1b2ec91e0ad88a65d87732))
+* keep lists, aliases and symlinks intact in config edits ([#97](https://github.com/71zone/herdr-hive/issues/97)) ([5181e4b](https://github.com/71zone/herdr-hive/commit/5181e4b609836ae97d0f58819e79b7e594cb6e41))
+* keep scheduled messages, cells and cron times correct ([#100](https://github.com/71zone/herdr-hive/issues/100)) ([ffc4a7b](https://github.com/71zone/herdr-hive/commit/ffc4a7b96ef41de5e900116f3ecfc4bbfe01859b))
+* keep started bees on a failed up and recheck moved heads ([#103](https://github.com/71zone/herdr-hive/issues/103)) ([1480153](https://github.com/71zone/herdr-hive/commit/1480153a98e19bb83ef3000d51581cda77bb1461))
+* keep unmerged commits and release only checked work ([#102](https://github.com/71zone/herdr-hive/issues/102)) ([88cbc76](https://github.com/71zone/herdr-hive/commit/88cbc76ee16c28938d034c4581bd70c9f9f89021))
+* let adopt in a child repo create its own hive ([#89](https://github.com/71zone/herdr-hive/issues/89)) ([1071435](https://github.com/71zone/herdr-hive/commit/10714357c6aa9153e3a560c29b8ddd6b19905d8c))
+* let release --cell take child repo commits ([#76](https://github.com/71zone/herdr-hive/issues/76)) ([91d6978](https://github.com/71zone/herdr-hive/commit/91d69784f85711897a9c8e0093b27131b86046a0))
+* move a live bee into its comb on reset and bee sync ([#87](https://github.com/71zone/herdr-hive/issues/87)) ([7d6170e](https://github.com/71zone/herdr-hive/commit/7d6170e0eda97113ec9cf8ee063dcd93016b6a1d))
+* read agy's quota dialog as quota, not a finished turn ([#84](https://github.com/71zone/herdr-hive/issues/84)) ([a8f070a](https://github.com/71zone/herdr-hive/commit/a8f070a0388bd905ecca32b8a930cc00e881e7c3))
+* read the spec file when a directory has the --spec name ([#90](https://github.com/71zone/herdr-hive/issues/90)) ([6d973c2](https://github.com/71zone/herdr-hive/commit/6d973c2d60bc83de51f33bcb2d82929bd81c0a7e))
+* recognise ported and fast-forwarded cell commits ([#82](https://github.com/71zone/herdr-hive/issues/82)) ([5b902c0](https://github.com/71zone/herdr-hive/commit/5b902c01342d061f0ffec9577d5ed5965fcb15c9))
+* refuse a hive name that another repo's hive uses ([#96](https://github.com/71zone/herdr-hive/issues/96)) ([961911f](https://github.com/71zone/herdr-hive/commit/961911fc8d228f9466ec6883ae7e6d3b3de0adfa))
+* refuse renaming a running hive and treat a downed one as down ([#98](https://github.com/71zone/herdr-hive/issues/98)) ([598248c](https://github.com/71zone/herdr-hive/commit/598248cf065bb889c8c09c3b8a9f61430c045c5f))
+* resend cell text to a bee's new session ([#85](https://github.com/71zone/herdr-hive/issues/85)) ([69aae79](https://github.com/71zone/herdr-hive/commit/69aae7973938fa7410800af689601c99599c8e08))
+* restart a bee herdr resumed without its flags and guards ([#95](https://github.com/71zone/herdr-hive/issues/95)) ([45f51c8](https://github.com/71zone/herdr-hive/commit/45f51c81c5b00abca8b95a2d82553471d654d725))
+* restart an agy bee herdr resumed without its model ([#91](https://github.com/71zone/herdr-hive/issues/91)) ([1f23cf6](https://github.com/71zone/herdr-hive/commit/1f23cf6ddb2f03f33c566383602130315ef8bb55))
+* show that a todo cell waits for the context gate ([#83](https://github.com/71zone/herdr-hive/issues/83)) ([750f627](https://github.com/71zone/herdr-hive/commit/750f627c9d9809cfde936aef51742250dbd79bb6))
+* spare running commands and cut repeated guard notices ([#88](https://github.com/71zone/herdr-hive/issues/88)) ([382c56e](https://github.com/71zone/herdr-hive/commit/382c56e8d615077987cb4616a69ca309bfdf8191))
+* stop marking unfinished, stopped or paused cells done ([#80](https://github.com/71zone/herdr-hive/issues/80)) ([ab737b0](https://github.com/71zone/herdr-hive/commit/ab737b03571cad7278a4328636212e826aefa714))
+
 ## [0.19.0](https://github.com/71zone/herdr-hive/compare/v0.18.0...v0.19.0) (2026-12-30)
 
 
