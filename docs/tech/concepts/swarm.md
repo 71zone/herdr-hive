@@ -24,7 +24,7 @@ While a cell runs and the bee is not `working`, the keeper reads the last 15 lin
 
 | Harness | Default patterns (case-insensitive) |
 |---|---|
-| agy | `quota (reached\|exceeded)` |
+| agy | `quota (reached\|exceeded)`; only at column 0: the dialog title `Quota limit reached  (PLAN)` or `Out of AI credits  (PLAN)`, and the banner `⚠ You've reached your PLAN quota limit.` |
 | omp | `usage limit`, `quota (reached\|exceeded\|will reset)`, `exceeded your current quota`, `insufficient[_ ]quota`, `exhausted your capacity`, `out of credits`, `spending[- ]limit` |
 
 Add patterns per harness with the `quota:` map in [hive.yaml](../reference/hive-yaml.md). Plain "rate limit" is excluded on purpose: it is transient and omp retries it. The omp patterns are not yet verified against a real omp screen (`cmd/hive/eval/screens/omp/quota.txt` is marked `[unverified: no real omp quota screen captured]`; use `hive eval --capture BEE --state quota` when a real omp quota screen appears).

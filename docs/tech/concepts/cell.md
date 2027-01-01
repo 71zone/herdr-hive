@@ -143,7 +143,7 @@ A bee that hive spawned, restarted or reset after the cell was sent to it does n
 A held cell stays `running`: its bee gets no other cell, and the keeper does not finish, nudge or verify it. `hive cell show`, `hive cell list` and `hive status` say why.
 
 - `hive cell pause ID` holds the cell until `hive cell resume ID`, whatever the bee does. Use it before you ask a bee to pause, for example before a machine restart.
-- `hive stop BEE` holds the cell while the interrupted bee is quiet. The hold ends when `hive tell BEE` prompts it, when the keeper sees it work again after it was quiet, or with `hive cell resume ID`.
+- `hive stop BEE` holds the cell while the interrupted bee is quiet. The hold ends when `hive tell BEE` prompts it, when the keeper sees it work again after it was quiet, or with `hive cell resume ID`. The timeout clock then restarts: the held time does not count against the cell.
 
 # Timing rules
 

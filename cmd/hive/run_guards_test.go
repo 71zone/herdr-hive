@@ -860,3 +860,32 @@ func TestStallToldOncePerCell(t *testing.T) {
 		t.Fatalf("stalls %d, queen told %d times: %v", stalls, told, f.promptsTo("p-queen"))
 	}
 }
+
+// Releasing a hive stop hold restarts the timeout clock, on both release
+// paths: however long the hold was, the next turn without its report gets a
+// reminder, not a timeout block.
+func TestReleasedStopHoldRestartsTimeout(t *testing.T) {
+	for name, tell := range map[string]bool{"hive tell": true, "the bee works again": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			now := time.Now()
+			st := &State{
+				Bees:  map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", CWD: t.TempDir()}},
+				Cells: []*Cell{{ID: 1, Title: "audit", Bee: "dev", Status: CellRunning, NoCommit: true, Report: "audit.md", SawWorking: true, Dispatched: now, TimeoutMin: 30, TimeoutWarned: true, Hold: holdStopped}},
+			}
+			tick := func(status string, after time.Duration) {
+				f.status["p-dev"] = status
+				Tick(f, &Config{}, st, now.Add(after))
+			}
+			tick("idle", time.Minute)
+			if tell {
+				releaseStop(st, "dev", now.Add(2*time.Hour))
+			}
+			tick("working", 2*time.Hour+time.Second)
+			tick("idle", 2*time.Hour+time.Minute)
+			if c := st.Cells[0]; c.Status != CellRunning || c.Nudges != 1 || c.TimeoutWarned {
+				t.Fatalf("status %s nudges %d warned %v note %q", c.Status, c.Nudges, c.TimeoutWarned, c.Note)
+			}
+		})
+	}
+}

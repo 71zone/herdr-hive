@@ -737,14 +737,24 @@ func absPath(p string) string {
 	return p
 }
 
-// Default out-of-quota screen patterns. agy's is copied from a real screen
-// ("Individual quota reached. ... Resets in 94h29m7s."). omp has no fixed text:
-// its TUI shows the raw provider message, so the omp patterns mirror the
-// usage-limit phrasings omp's own classifier (pi-ai error/rate-limit.ts) treats
-// as an exhausted account. Plain "rate limit" is left out on purpose: that is
-// transient and omp retries it by itself.
+// Default out-of-quota screen patterns. agy's are copied from real screens: the
+// error line ("Individual quota reached. ... Resets in 94h29m7s."), the choice
+// dialog titled "Quota limit reached" and the banner it leaves when closed
+// ("You've reached your Google AI Pro quota limit."). herdr reads the dialog as
+// idle. "Out of AI credits" is the title of agy's other such dialog, taken from
+// its binary. A title counts only at column 0 with the plan in parentheses, the
+// banner only at column 0 with its ⚠ sign: a bee's own words, which agy
+// indents, must not swarm it. omp has no fixed text: its TUI shows the raw
+// provider message, so the omp patterns mirror the usage-limit phrasings omp's
+// own classifier (pi-ai error/rate-limit.ts) treats as an exhausted account.
+// Plain "rate limit" is left out on purpose: that is transient and omp retries
+// it by itself.
 var defaultQuota = map[string][]string{
-	"agy": {`(?i)quota (reached|exceeded)`},
+	"agy": {
+		`(?i)quota (reached|exceeded)`,
+		`(?im)^(quota limit reached|out of AI credits) +\([^)\n]+\)[ \t\r]*$`,
+		`(?im)^⚠ You've reached your [^.\n]+ quota limit\.`,
+	},
 	"omp": {
 		`(?i)usage limit`,
 		`(?i)quota (reached|exceeded|will reset)`,

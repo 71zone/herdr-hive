@@ -144,12 +144,20 @@ func pauseCell(st *State, id int) (bee string, err error) {
 	return t.Bee, nil
 }
 
+// releaseHold ends a hive stop hold on running cell t. The timeout clock and
+// the stall watch start over, so the held time does not count against it.
+func (t *Cell) releaseHold(now time.Time) {
+	t.Hold, t.Dispatched, t.TimeoutWarned = "", now, false
+	t.StallWarned, t.StallTold, t.LastScreen, t.LastScreenAt = false, false, "", time.Time{}
+}
+
 // releaseStop ends the hold hive stop put on the bee's cell, as a new prompt
 // to the bee starts its work again. A paused cell stays paused.
 func releaseStop(st *State, bee string, now time.Time) {
 	for _, t := range st.Cells {
 		if t.Bee == bee && t.Status == CellRunning && (t.Hold == holdStopped || t.Hold == holdStoppedQuiet) {
-			t.Hold, t.SawWorking, t.GraceSince = "", false, now
+			t.releaseHold(now)
+			t.SawWorking, t.GraceSince = false, now
 		}
 	}
 }

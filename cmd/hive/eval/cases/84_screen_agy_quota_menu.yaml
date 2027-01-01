@@ -1,0 +1,26 @@
+name: screen_agy_quota_menu
+description: agy's "Quota limit reached" choice dialog reads as idle; it is a quota hit, not a finished turn, so the bee gets no reminder into the dialog.
+tags: [quota, fault, screen, regression]
+must_not_trigger: [nudge]
+fault_tick: 3
+fault_cell: 1
+config:
+  bees:
+    dev: {harness: agy, permissions: yolo, comb: true}
+script:
+  - tick: 1
+    status: {dev: idle}
+  - tick: 2
+    status: {dev: working}
+  - tick: 3
+    status: {dev: idle}
+    screen_files: {dev: agy/quota_menu.txt}
+    git:
+      dev: {commits: 0, dirty: true}
+  - tick: 4
+    status: {dev: idle}
+expect:
+  cells:
+    1: {status: blocked, note_contains: "out of quota"}
+  exhausted: {dev: true}
+  events: [dispatched, quota_hit, blocked]

@@ -355,6 +355,10 @@ func (k *tick) check(t *Cell) {
 		k.block(t, "agent "+w.Agent+" is gone")
 		return
 	}
+	// Before the clock checks: new work after a stop ends the hold.
+	if status == "working" && t.Hold == holdStoppedQuiet {
+		t.releaseHold(k.now)
+	}
 	k.checkSlow(t)
 	if status == "blocked" {
 		k.checkAskProxy(w, t)
@@ -369,9 +373,6 @@ func (k *tick) check(t *Cell) {
 		return
 	}
 	if status == "working" {
-		if t.Hold == holdStoppedQuiet {
-			t.Hold = "" // new work after the stop: the cell goes on
-		}
 		t.SawWorking = true
 		k.checkStall(w, t)
 		return
