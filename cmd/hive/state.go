@@ -203,6 +203,7 @@ type Cell struct {
 	Note               string                       `json:"note,omitempty"`           // why blocked, or last nudge
 	Hold               string                       `json:"hold,omitempty"`           // running cell the keeper leaves open: paused, stopped or stopped_idle
 	ReportBefore       time.Time                    `json:"report_before,omitempty"`  // mtime of the report file at dispatch; zero when there was none
+	CommitRepo         string                       `json:"commit_repo,omitempty"`    // --commit-repo: a repo outside repos: the cell may commit in
 	ReportStamped      bool                         `json:"report_stamped,omitempty"` // ReportBefore is recorded; false on cells sent by an older hive
 	Session            time.Time                    `json:"session,omitempty"`        // Bee.Started of the session that got the cell text
 	From               string                       `json:"from,omitempty"`           // bee it was moved from after a quota swarm

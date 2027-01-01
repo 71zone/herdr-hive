@@ -33,7 +33,27 @@ type Event struct {
 
 // cellPrompt is the text the keeper sends a bee to start cell t. hiveDir is
 // the shared .hive directory ("" leaves it out).
-func cellPrompt(t *Cell, w *Bee, hiveDir string) string {
+// withCommitRepo is w as the checks of cell t see it: the --commit-repo of t
+// counts like one more child repo. w itself is not changed.
+func withCommitRepo(w *Bee, t *Cell) *Bee {
+	if t.CommitRepo == "" {
+		return w
+	}
+	c := *w
+	c.Subs = append(slices.Clone(w.Subs), t.CommitRepo)
+	c.Ext = map[string]ExtRepo{t.CommitRepo: {Dir: t.CommitRepo}}
+	for name, e := range w.Ext {
+		c.Ext[name] = e
+	}
+	return &c
+}
+
+func cellPrompt(t *Cell, w *Bee, hiveDir string) (prompt string) {
+	if t.CommitRepo != "" {
+		defer func() {
+			prompt += "\n\nThis cell may also commit in the git repo at " + t.CommitRepo + ", outside the project: the same commit rules apply there."
+		}()
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "[hive cell #%d] %s\n", t.ID, t.Title)
 	if t.Spec != "" {
@@ -301,8 +321,8 @@ func (k *tick) dispatch(t *Cell) {
 		return
 	}
 	t.SubBases = nil
-	for _, r := range w.Subs {
-		sb, _ := k.h.Git(w.SubDir(r), "rev-parse", "HEAD") // no commit yet: ""
+	for _, r := range withCommitRepo(w, t).Subs {
+		sb, _ := k.h.Git(withCommitRepo(w, t).SubDir(r), "rev-parse", "HEAD") // no commit yet: ""
 		if t.SubBases == nil {
 			t.SubBases = map[string]string{}
 		}
@@ -455,7 +475,7 @@ func (k *tick) check(t *Cell) {
 		k.nudgeOrBlock(w, t, problem+fixCaveat(w, t))
 		return
 	}
-	guardProblem, forQueen, err := checkContractGuards(k.h, k.cfg, w, t, touched, t.checksOff())
+	guardProblem, forQueen, err := checkContractGuards(k.h, k.cfg, withCommitRepo(w, t), t, touched, t.checksOff())
 	if err != nil {
 		k.block(t, err.Error())
 		return
@@ -981,6 +1001,7 @@ type touchedRepo struct {
 // the queen.
 func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touchedRepo, warning string, err error) {
 	addCombChildren(k.cfg, w)
+	w = withCommitRepo(w, t)
 	subs := append([]string(nil), w.Subs...)
 	if k.cfg != nil && w.Comb == "" {
 		if cfgSubs, ext, err := k.cfg.WorkRepos(); err == nil {

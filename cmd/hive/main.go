@@ -105,6 +105,7 @@ Cells:
                          --kind: the bee is routes.KIND of hive.yaml (--to wins when both are given)
                          the file cells.preamble names (default .hive/specs/_common.md, when it exists) goes before
                          the spec; --no-preamble leaves it out. cell show prints the final spec
+                         --commit-repo PATH: the cell may also commit in a git repo outside repos:.
                          --no-commit: the cell makes no commit (audit, report); done when the bee is idle and has
                          written its report: .hive/reports/cell-<id>.md unless --report FILE
                          --context: compact, reset or keep the bee after the cell without asking the queen; auto picks
@@ -1774,6 +1775,7 @@ func (x cio) cellAdd(args []string) error {
 	var after intList
 	c.fs.Var(&after, "after", "")
 	timeoutMin := c.fs.Int("timeout", 0, "cell timeout in minutes (0 = guards.cell_timeout_min)")
+	commitRepo := c.fs.String("commit-repo", "", "a git repo outside repos: the cell may commit in")
 	noCommit := c.fs.Bool("no-commit", false, "the cell makes no commit; done when the bee is idle and its report is written")
 	ctxPolicy := c.fs.String("context", "", "keep|compact|reset|auto the bee's context after the cell, without asking the queen (overrides bees.<bee>.context and guards.context_default)")
 	asJSON := c.fs.Bool("json", false, "print {\"id\":N,\"bee\":\"...\"}")
@@ -1800,6 +1802,20 @@ func (x cio) cellAdd(args []string) error {
 	}
 	if *timeoutMin < 0 {
 		return fmt.Errorf("--timeout %d: must be >= 0 (0 = guards.cell_timeout_min)", *timeoutMin)
+	}
+	repoPath := ""
+	if *commitRepo != "" {
+		if *noCommit {
+			return errors.New("--commit-repo and --no-commit exclude each other")
+		}
+		abs, err := filepath.Abs(*commitRepo)
+		if err != nil {
+			return err
+		}
+		if !hasGit(abs) {
+			return fmt.Errorf("--commit-repo %s: not a git repo", *commitRepo)
+		}
+		repoPath = abs
 	}
 	cfg, path, err := c.load()
 	if err != nil {
@@ -1869,6 +1885,7 @@ func (x cio) cellAdd(args []string) error {
 			Created:      time.Now().UTC(),
 			TimeoutMin:   *timeoutMin,
 			NoCommit:     *noCommit,
+			CommitRepo:   repoPath,
 			Report:       *report,
 			Context:      *ctxPolicy,
 			Parallel:     *parallel,

@@ -69,6 +69,8 @@ On dispatch the keeper records the bee's HEAD as `base` and each child repo's HE
 
 > `[hive cell #N] title` + the spec + the shared [hive dir](hive-dir.md) line (`$HIVE_DIR`, its `specs/`, `reports/` and `out/`, `hive log add`, `hive signal send`) + the rules (do only this cell; one commit; message `<type>: <lowercase imperative>`; do not push; reply `done`).
 
+`--commit-repo PATH` lets a cell commit in a git repo outside `repos:`. The keeper checks that repo like a child repo, and the cell text names it. It cannot be combined with `--no-commit`.
+
 For a `--no-commit` cell the rules say instead: this cell makes no commit, do not commit, do not push, and write the report to `--report FILE` (relative to the bee's working directory), else to `.hive/reports/cell-<id>.md`. The default is in the gitignored hive dir; a report left in the comb makes its tree dirty for the bee's next cell.
 
 ## Commits of --after cells of other bees
