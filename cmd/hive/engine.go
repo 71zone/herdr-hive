@@ -390,7 +390,7 @@ func (k *tick) check(t *Cell) {
 		k.checkVerify(w, t)
 		return
 	}
-	if k.outOfQuota(w) {
+	if k.outOfQuota(w, t) {
 		return
 	}
 	if status != "idle" && status != "done" {
@@ -724,6 +724,9 @@ func (k *tick) nudgeOrBlock(w *Bee, t *Cell, problem string) {
 	if !k.screenQuiet(t) {
 		return
 	}
+	if k.outOfQuota(w, nil) {
+		return
+	}
 	if k.blockIfTimedOut(t, problem) {
 		return
 	}
@@ -769,8 +772,10 @@ func (k *tick) promptQueenContextGate(w *Bee, done *Cell) {
 }
 
 // outOfQuota reads the bee's screen. On a hit it marks the bee exhausted
-// and moves its cells to the reserve bee.
-func (k *tick) outOfQuota(w *Bee) bool {
+// and moves its cells to the reserve bee. A finished answer may hold the same
+// words as a quota screen, so a hit is ignored when the work of t is already
+// there. A nil t means the work has a problem.
+func (k *tick) outOfQuota(w *Bee, t *Cell) bool {
 	if k.cfg == nil {
 		return false
 	}
@@ -779,7 +784,7 @@ func (k *tick) outOfQuota(w *Bee) bool {
 		return false
 	}
 	hit, resets := k.cfg.QuotaHit(w.Harness, screen)
-	if !hit {
+	if !hit || (t != nil && k.delivered(w, t)) {
 		return false
 	}
 	note := "out of quota"
@@ -790,6 +795,25 @@ func (k *tick) outOfQuota(w *Bee) bool {
 	k.emit(&Cell{Bee: w.Bee}, "quota_hit", note)
 	k.swarm(w.Bee, note)
 	return true
+}
+
+// delivered reports whether the work of running cell t is already there: its
+// commit with a clean tree or, for a --no-commit cell, a report written since
+// dispatch. In a shared tree a commit may be another cell's, so it never counts.
+func (k *tick) delivered(w *Bee, t *Cell) bool {
+	if t.NoCommit {
+		p := reportPath(w, t)
+		if p == "" {
+			return false
+		}
+		m := reportStamp(p)
+		return !m.IsZero() && !m.Equal(t.ReportBefore)
+	}
+	if t.checksOff() {
+		return false
+	}
+	problem, _, _, _, err := k.verifyCell(w, t)
+	return err == nil && problem == ""
 }
 
 // swarm moves every unfinished cell of bee to its reserve bee, starting

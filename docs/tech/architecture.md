@@ -44,7 +44,7 @@ The CLI and the keeper are separate processes. They never talk directly. They me
 3. The bee works and replies `done`.
 4. When the bee stops working, the keeper counts commits since the recorded HEAD and checks for a clean tree.
 5. Exactly one commit and a clean tree: the cell is `done`, and the queen gets a message. Otherwise the keeper nudges the bee, up to 2 times, then marks the cell `blocked`.
-6. If the bee's screen shows an out-of-quota message, the keeper starts a [swarm](concepts/swarm.md): the bee's open cells move to its reserve bee.
+6. If the bee's screen shows an out-of-quota message and the cell's work is missing or fails a check, the keeper starts a [swarm](concepts/swarm.md): the bee's open cells move to its reserve bee.
 
 The full rules are in [engine](components/engine.md).
 

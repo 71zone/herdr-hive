@@ -30,7 +30,7 @@ Before the cells, `dropGoneChildren` removes from each bee every repo in `bee.su
 # Per-cell step
 
 - `todo` goes to `dispatch`; `running` goes to `check`. The rules are in [cell](../concepts/cell.md).
-- `check` order: agent gone leads to block; `working` sets `saw_working` and returns; then the quota scan ([swarm](../concepts/swarm.md)); then non-idle states return; then the grace period; then `verifyCell`.
+- `check` order: agent gone leads to block; `working` sets `saw_working` and returns; then the quota scan ([swarm](../concepts/swarm.md); ignored for delivered work, and repeated before a nudge); then non-idle states return; then the grace period; then `verifyCell`.
 - `verifyCell` checks the main repo and every child in `bee.subs` with `verify` (commit count via `git rev-list --count base..HEAD`, tree via `git status --porcelain`). A repo that had no commit at dispatch uses `HEAD` as the range, and a dirty tree alone counts as a problem. A child missing from `sub_bases` is skipped (the cell began before it was known).
 
 # Events

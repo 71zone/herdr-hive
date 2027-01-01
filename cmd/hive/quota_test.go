@@ -312,3 +312,65 @@ func TestReviveClearsExhaustedAndKeepsComb(t *testing.T) {
 		t.Fatalf("revived bee did not dispatch new cell: %+v", next)
 	}
 }
+
+// A finished answer that quotes a quota phrase is not a quota screen: the
+// screen counts only while the cell's work is missing or fails its checks.
+func TestQuotaPhraseAndDeliveredWork(t *testing.T) {
+	cases := []struct {
+		name       string
+		commits    string // commits since the cell started
+		report     string // --no-commit: "fresh", "stale" or "missing"
+		shared     bool
+		verifyExit int // exit code of the verify command; -1 means none
+		exhausted  bool
+	}{
+		{name: "commit", commits: "1", verifyExit: -1},
+		{name: "commit and passing verify", commits: "1", verifyExit: 0},
+		{name: "commit and failing verify", commits: "1", verifyExit: 1, exhausted: true},
+		{name: "no commit yet", commits: "0", verifyExit: -1, exhausted: true},
+		{name: "commit in a shared tree", commits: "1", shared: true, verifyExit: -1, exhausted: true},
+		{name: "report written", report: "fresh", verifyExit: -1},
+		{name: "report left from before", report: "stale", verifyExit: -1, exhausted: true},
+		{name: "report missing", report: "missing", verifyExit: -1, exhausted: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, cfg, st, cell := swarmFixture(t)
+			cell.SawWorking, cell.Parallel = true, c.shared
+			gitState(f, c.commits, "abc1234", "")
+			if c.report != "" {
+				cell.NoCommit, cell.Report = true, filepath.Join(t.TempDir(), "report.md")
+				if c.report != "missing" {
+					mustWriteFile(t, cell.Report, []byte("done"), 0o644)
+					written := t0.Add(time.Second)
+					if c.report == "stale" {
+						written = t0.Add(-time.Hour)
+					}
+					if err := os.Chtimes(cell.Report, written, written); err != nil {
+						t.Fatal(err)
+					}
+					if c.report == "stale" {
+						cell.ReportBefore = reportStamp(cell.Report) // as dispatch records it
+					}
+				}
+			}
+			if c.verifyExit >= 0 {
+				check := "check"
+				cell.Verify = &check
+				f.verifyRes = map[string]fakeVerifyResult{"check": {exitCode: c.verifyExit}}
+			}
+			f.screens["p-dev"] = "Done. I added handling for quota exceeded to the API.\ndone"
+
+			for i := 1; i <= 3; i++ {
+				Tick(f, cfg, st, t0.Add(time.Duration(i)*time.Minute))
+			}
+
+			if got := st.Bees["dev"].Exhausted; got != c.exhausted {
+				t.Fatalf("exhausted = %v, want %v; cell %+v", got, c.exhausted, cell)
+			}
+			if !c.exhausted && (cell.Status != CellDone || cell.Bee != "dev") {
+				t.Fatalf("finished cell not closed: %+v", cell)
+			}
+		})
+	}
+}
