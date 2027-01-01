@@ -126,7 +126,7 @@ Cells:
   cell pause ID          hold a running cell: it stays running, not done, and the keeper sends its bee nothing;
                          use it before you ask a bee to pause (hive stop BEE holds the cell until the bee works again)
   cell resume ID         unblock a blocked cell: back to running on its live bee (todo if never dispatched);
-                         or release a paused or stopped cell; a todo cell held by its bee's daily budget starts anyway
+                         or release a paused or stopped cell; the keeper sends the text again to a new session of the bee; a todo cell held by its bee's daily budget starts anyway
   cell done ID [--commit SHA|REPO:SHA]
                          close a running or blocked cell as done by hand; cells --after it then run
   cell show ID           print every field of one cell
@@ -1112,6 +1112,7 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 		}
 		if mode == "reset" {
 			w.ResetCheck = check
+			w.Started = time.Now().UTC() // a new session, without the text of any cell
 		}
 	}
 	if err := w.gateTransition(""); err != nil {
@@ -1445,16 +1446,18 @@ func cmdCellResume(args []string) error {
 	}
 	var bee, was, status string
 	var waits []string
-	var held string
+	var held, before string
+	var resend bool
 	if err := Mutate(cfg.Project, path, false, func(st *State) error {
 		var err error
 		if t := st.cell(id); t != nil {
-			held = holdText(t)
+			held, before = holdText(t), t.Status
 		}
 		bee, was, err = resumeCell(realHost{}, st, id, time.Now().UTC())
 		if err == nil {
 			t := st.cell(id)
 			status = t.Status
+			resend = status == CellRunning && t.lostSession(st.Bees[bee])
 			if status == CellTodo {
 				waits = cancelledAfter(st, t.After)
 			}
@@ -1472,6 +1475,11 @@ func cmdCellResume(args []string) error {
 		how = "starts despite its bee's budget; was held: " + strings.TrimPrefix(was, budgetNotePrefix)
 	case held != "":
 		how = "was " + held
+	case before == CellRunning:
+		how = "was running"
+	}
+	if resend {
+		how += "; the keeper sends the cell text to the new session of " + bee
 	}
 	_ = appendEvents(filepath.Join(projectDir(cfg.Project), "events.jsonl"), []Event{{
 		Time:   time.Now().UTC(),

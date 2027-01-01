@@ -156,9 +156,10 @@ func releaseStop(st *State, bee string, now time.Time) {
 
 // resumeCell undoes a block or a hold. A cell blocked after dispatch goes back
 // to running on its bee; one blocked before dispatch goes back to todo; a
-// paused or stopped cell stays running. It clears the note and the guard state
-// that raised a block: the timeout clock restarts, the stall, slow, busy,
-// hook and nudge counters reset, and the push snapshot is taken again so
+// paused or stopped cell stays running, as does a running cell whose bee runs
+// a new session (the keeper resends its text). It clears the note and the guard
+// state that raised a block: the timeout clock restarts, the stall, slow,
+// busy, hook and nudge counters reset, and the push snapshot is taken again so
 // remote refs that already moved do not block the cell again. A todo cell held
 // by its bee's budget stays todo and may start on the next tick anyway
 // (BudgetOverride). It returns the bee and what the cell was blocked or held
@@ -173,8 +174,9 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 		return t.Bee, was, nil
 	}
 	held := holdText(t)
-	if t.Status != CellBlocked && held == "" {
-		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked, paused or stopped cell, or a todo cell held by its bee's budget, can resume", id, t.Status)
+	lost := t.Status == CellRunning && st.Bees[t.Bee] != nil && t.lostSession(st.Bees[t.Bee])
+	if t.Status != CellBlocked && held == "" && !lost {
+		return "", "", fmt.Errorf("cell #%d is %s, not blocked; only a blocked, paused or stopped cell, a running cell whose bee runs a new session, or a todo cell held by its bee's budget, can resume", id, t.Status)
 	}
 	w, ok := st.Bees[t.Bee]
 	if !ok {
@@ -196,7 +198,7 @@ func resumeCell(h Host, st *State, id int, now time.Time) (bee, was string, err 
 	to := CellRunning
 	if held != "" {
 		was = held
-	} else if t.Dispatched.IsZero() {
+	} else if t.Status == CellBlocked && t.Dispatched.IsZero() {
 		to = CellTodo
 	}
 	if t.Status != to {

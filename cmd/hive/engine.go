@@ -21,7 +21,7 @@ const (
 
 type Event struct {
 	Time      time.Time `json:"time"`
-	Type      string    `json:"type"` // dispatched | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | model_check | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch | bee_renamed | notice_channel | notice_fallback
+	Type      string    `json:"type"` // dispatched | resent | done | nudged | blocked | swarm | quota_hit | revive | gate_pending | gate_compact | gate_reset | gate_keep | model_check | illegal_transition | child_dropped | signal | slow | budget_notice | budget_held | schedule_sent | schedule_cell | schedule_capped | schedule_missed | schedule_error | queen_watch | bee_renamed | notice_channel | notice_fallback
 	CellID    int       `json:"cell,omitempty"`
 	Bee       string    `json:"bee,omitempty"`
 	From      string    `json:"from,omitempty"`
@@ -285,16 +285,12 @@ func (k *tick) dispatch(t *Cell) {
 		k.block(t, "cannot read HEAD: "+err.Error())
 		return
 	}
-	hiveDir := ""
-	if k.cfg != nil && k.cfg.Repo != "" {
-		hiveDir = hiveDirOf(k.cfg.Repo)
-	}
 	before := time.Time{}
 	if t.NoCommit {
 		before = reportStamp(reportPath(w, t))
 	}
 	preDirty := dirtSnapshot(k.h, w) // before the bee can change anything
-	if err := k.h.AgentPrompt(w.Agent, cellPrompt(t, w, hiveDir)); err != nil {
+	if err := k.h.AgentPrompt(w.Agent, k.cellText(t, w)); err != nil {
 		return // retry next tick
 	}
 	if err := t.transition(CellRunning); err != nil {
@@ -310,13 +306,42 @@ func (k *tick) dispatch(t *Cell) {
 		t.SubBases[r] = sb
 	}
 	t.Base, t.SawWorking, t.Dispatched, t.GraceSince, t.Note = base, false, k.now, k.now, ""
-	t.Hold, t.ReportBefore, t.PreDirty = "", before, preDirty
+	t.Hold, t.ReportBefore, t.PreDirty, t.Session = "", before, preDirty, w.Started
 	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt, t.HookWarned = false, false, false, "", time.Time{}, false
 	captureCellRemoteRefs(k.h, w, t)
 	w.RogueWarned, w.CancelledWorking = false, 0
 	w.LastDispatch = t.ID
 	k.emit(t, "dispatched", "to "+w.Agent)
 	k.markShared(t)
+}
+
+// cellText is the prompt of cell t for bee w, with the hive dir of k's config.
+func (k *tick) cellText(t *Cell, w *Bee) string {
+	hiveDir := ""
+	if k.cfg != nil && k.cfg.Repo != "" {
+		hiveDir = hiveDirOf(k.cfg.Repo)
+	}
+	return cellPrompt(t, w, hiveDir)
+}
+
+// lostSession reports whether w's harness session is not the one that got
+// the text of cell t: hive spawned, restarted or reset the bee since.
+func (t *Cell) lostSession(w *Bee) bool {
+	return !t.Session.IsZero() && !t.Session.Equal(w.Started)
+}
+
+// resend sends running cell t to the new session of its bee. base and the
+// report stamp stay, so what an earlier session did still counts; the timeout
+// clock, the stall watch and the reminders start over.
+func (k *tick) resend(w *Bee, t *Cell) {
+	text := k.cellText(t, w) + "\n\nAn earlier session of this bee got this cell and may have done part or all of it: check `git status`, `git log` and any report file before you start."
+	if err := k.h.AgentPrompt(w.Agent, text); err != nil {
+		return // retry next tick
+	}
+	t.Session, t.SawWorking, t.Dispatched, t.GraceSince, t.Note, t.Nudges = w.Started, false, k.now, k.now, "", 0
+	t.TimeoutWarned, t.StallWarned, t.SlowWarned, t.LastScreen, t.LastScreenAt = false, false, false, "", time.Time{}
+	w.LastDispatch, w.CancelledWorking = t.ID, 0
+	k.emit(t, "resent", "to the new session of "+w.Agent)
 }
 
 func (k *tick) check(t *Cell) {
@@ -366,6 +391,10 @@ func (k *tick) check(t *Cell) {
 	}
 	if status != "idle" && status != "done" {
 		return // blocked on a prompt, or unknown: leave it, the human sees it in the tab
+	}
+	if t.lostSession(w) {
+		k.resend(w, t)
+		return
 	}
 	if screen := k.sampleScreen(w, t); screen != "" && k.cfg.ScreenBusy(w.Harness, screen) {
 		if !t.BusyWarned {

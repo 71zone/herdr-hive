@@ -20,9 +20,9 @@ type Bee struct {
 	CWD     string             `json:"cwd"`
 	Comb    string             `json:"comb,omitempty"` // path, when the bee owns one
 	Branch  string             `json:"branch,omitempty"`
-	Subs    []string           `json:"subs,omitempty"` // child repos (relative to CWD) and external repo names the bee also works in
-	Ext     map[string]ExtRepo `json:"ext,omitempty"`  // external repos among Subs: owner repo and working dir
-	Started time.Time          `json:"started"`
+	Subs    []string           `json:"subs,omitempty"`    // child repos (relative to CWD) and external repo names the bee also works in
+	Ext     map[string]ExtRepo `json:"ext,omitempty"`     // external repos among Subs: owner repo and working dir
+	Started time.Time          `json:"started"`           // when its harness session began: spawn, adopt, restart or hive reset
 	Adopted bool               `json:"adopted,omitempty"` // an existing session made queen; hive never closes its tab
 	Launch  *BeeLaunch         `json:"launch,omitempty"`  // how hive started the harness; nil = unknown (older state, adopted session)
 
@@ -202,6 +202,7 @@ type Cell struct {
 	Note               string                       `json:"note,omitempty"`          // why blocked, or last nudge
 	Hold               string                       `json:"hold,omitempty"`          // running cell the keeper leaves open: paused, stopped or stopped_idle
 	ReportBefore       time.Time                    `json:"report_before,omitempty"` // mtime of the report file at dispatch; zero when there was none
+	Session            time.Time                    `json:"session,omitempty"`       // Bee.Started of the session that got the cell text
 	From               string                       `json:"from,omitempty"`          // bee it was moved from after a quota swarm
 	Nudges             int                          `json:"nudges,omitempty"`
 	SawWorking         bool                         `json:"saw_working,omitempty"`

@@ -134,6 +134,10 @@ Bees without a comb, or bees that work in the same comb, share one working tree:
 
 Give each bee its own comb (`comb: true`) when cells must run in parallel and still be checked. [^sharedtree]
 
+# A new session
+
+A bee that hive spawned, restarted or reset after the cell was sent to it does not know the cell: for example after `hive rm BEE` and `hive spawn BEE`, or after a machine restart and `hive up`. The keeper sends the text of a running cell to the new session once the bee is idle, with a line that tells it to check what an earlier session did, and writes a `resent` event. `base` stays, so a commit of the earlier session still counts; the timeout clock and the reminders start over. A cell that was blocked in between (`bee BEE is gone`) gets the text after `hive cell resume ID`. A paused or stopped cell gets it after its hold ends.
+
 # Holds
 
 A held cell stays `running`: its bee gets no other cell, and the keeper does not finish, nudge or verify it. `hive cell show`, `hive cell list` and `hive status` say why.
@@ -149,7 +153,7 @@ A held cell stays `running`: its bee gets no other cell, and the keeper does not
 - Cell timeout: `guards.cell_timeout_min` (default 30), or `hive cell add --timeout MIN` for one cell. At 80% the queen gets one notice. Past the limit the keeper does not block a bee that reads `working`; it blocks the cell only when the stall guard has fired or the bee is idle without a good commit (no nudge then). A finished cell past the limit is still verified and marked `done`.
 - Slow cell: a running cell past `guards.slow_factor` (default 3) times the median duration of its bee's last 10 done cells gives the queen one `slow` notice (needs 5 done cells of the bee; never blocks).
 - Bee budget: when a bee has used its `budget` for the day (cells dispatched or cell minutes), its new cells stay `todo` with a `budget:` note until local midnight, a raised budget, or `hive cell resume ID`. The queen hears at 80% and again when a cell is held.
-- `hive cell resume ID` undoes a block or a hold: the note clears, the timeout clock restarts, the stall, slow, busy, hook and nudge state resets, and the push snapshot is taken again. On a todo cell held by its bee's budget it lets that cell start anyway. It refuses a cell that is neither blocked, paused, stopped nor held by a budget, or whose bee is gone, dead, exhausted, or runs another cell.
+- `hive cell resume ID` undoes a block or a hold: the note clears, the timeout clock restarts, the stall, slow, busy, hook and nudge state resets, and the push snapshot is taken again. On a todo cell held by its bee's budget it lets that cell start anyway. A blocked cell whose bee kept its session is not sent again; one whose bee runs a [new session](#a-new-session) is. It refuses a cell that is neither blocked, paused, stopped, held by a budget, nor running while its bee runs a new session, or whose bee is gone, dead, exhausted, or runs another cell.
 - `hive cell done ID [--commit SHA|REPO:SHA]` closes a running or blocked cell as `done` by hand and records the commit ids you give (several ids: quote them, space-separated). Its note reads `done by hand (was <status>)`, the bee's HEADs are recorded for the cancel lock, and a `done` event is written. Cells that wait on it with `after` are dispatched on the next tick, as after a normal finish. No context gate is set.
 
 # Fields

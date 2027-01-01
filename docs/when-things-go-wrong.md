@@ -19,6 +19,10 @@ Run `hive doctor` first. It prints one line for each problem, with the command t
 - **Meaning**: the keeper stopped the cell. `hive cell show ID` shows the reason.
 - **What to do**: fix the cause, then run `hive cell resume ID`. To close the cell, run `hive cell done ID` or `hive cell cancel ID`.
 
+## A bee was restarted while it had a cell
+
+After `hive rm BEE` and `hive spawn BEE`, a machine restart, or `hive reset BEE`, the new session does not know the cell. Hive sends the cell to it again when the bee is idle. If the cell is `blocked`, run `hive cell resume ID` first.
+
 ## A bee keeps working after cancellation
 
 `hive cell cancel ID` sends Escape to a working bee only when the cell is running. `--keep-running` skips that step.
