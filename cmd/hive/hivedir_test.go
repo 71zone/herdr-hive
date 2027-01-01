@@ -455,3 +455,18 @@ func TestTreeDirtyIgnoresHiveDir(t *testing.T) {
 		}
 	}
 }
+
+// A directory is not a spec: neither one in the working directory nor a topic
+// directory in .hive/specs may shadow the spec file of the same name.
+func TestResolveSpecSkipsDirectories(t *testing.T) {
+	root := t.TempDir()
+	hd := filepath.Join(root, ".hive")
+	spec := filepath.Join(hd, "specs", "docs.md")
+	mustMkdirAll(t, filepath.Join(root, "docs"))
+	mustMkdirAll(t, filepath.Join(hd, "specs", "docs"))
+	mustWriteFile(t, spec, []byte("write the docs"), 0o644)
+	t.Chdir(root)
+	if p, err := resolveSpec("docs", hd); err != nil || p != spec {
+		t.Fatalf("resolveSpec: %q, %v; want %s", p, err, spec)
+	}
+}

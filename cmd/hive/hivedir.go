@@ -246,17 +246,23 @@ func signalSend(dir, who, text string, now time.Time) (string, error) {
 	return "", fmt.Errorf("%s: too many signals named %s", sd, base)
 }
 
+// isFile reports whether path exists and is not a directory.
+func isFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && !fi.IsDir()
+}
+
 // resolveSpec finds the file of `hive cell add --spec ARG`: ARG itself when
-// it exists, else for a bare name (no path separator) <hiveDir>/specs/ARG or
-// ARG.md.
+// it is a file, else for a bare name (no path separator) <hiveDir>/specs/ARG or
+// ARG.md. A directory is never the spec.
 func resolveSpec(arg, hiveDir string) (string, error) {
-	if _, err := os.Stat(arg); err == nil || strings.ContainsRune(arg, filepath.Separator) || hiveDir == "" {
+	if isFile(arg) || strings.ContainsRune(arg, filepath.Separator) || hiveDir == "" {
 		return arg, nil
 	}
 	tried := []string{arg}
 	for _, name := range []string{arg, arg + ".md"} {
 		p := filepath.Join(hiveDir, "specs", name)
-		if _, err := os.Stat(p); err == nil {
+		if isFile(p) {
 			return p, nil
 		}
 		tried = append(tried, p)
