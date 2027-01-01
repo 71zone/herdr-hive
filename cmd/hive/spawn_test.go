@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -273,6 +274,54 @@ func TestMutateErrorDoesNotSave(t *testing.T) {
 	s, _ := View("p")
 	if s.NextCellID == 99 {
 		t.Fatal("state saved despite error")
+	}
+}
+
+// After a Herdr restart a live bee can be without its agent name. Neither
+// up --keeper-only nor spawn may treat it as gone: a second session would work
+// in the same comb.
+func TestAnUnnamedLiveBeeIsNotStartedAgain(t *testing.T) {
+	cfg := testCfg(t)
+	startRetryDelay = 0
+	prev := keeperStartWait
+	t.Cleanup(func() { keeperStartWait = prev })
+	keeperStartWait = 0
+	for name, up := range map[string]func(*testing.T, *fakeHost) error{
+		"up --keeper-only": func(t *testing.T, f *fakeHost) error {
+			var out bytes.Buffer
+			err := upKeeperOnly(f, cfg, "/x/hive.yaml", "", &out)
+			if strings.Contains(out.String(), "hive spawn") {
+				t.Errorf("advised a second session: %s", out.String())
+			}
+			return err
+		},
+		"spawn": func(t *testing.T, f *fakeHost) error {
+			return Mutate("p", "/x/hive.yaml", false, func(st *State) error {
+				_, started, err := Spawn(f, cfg, st, "dev")
+				if started {
+					t.Error("started a second session")
+				}
+				return err
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			f.infos = map[string]*agentInfo{"w1:p2": {Agent: "agy", PaneID: "w1:p2", CWD: "/wt/dev"}}
+			if err := Mutate("p", "/x/hive.yaml", true, func(st *State) error {
+				st.Bees = map[string]*Bee{"dev": {Bee: "dev", Agent: "p-dev", Harness: "agy", Pane: "w1:p2", CWD: "/wt/dev", Comb: "/wt/dev"}}
+				st.Cells = []*Cell{{ID: 1, Bee: "dev", Status: CellRunning}}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := up(t, f); err != nil {
+				t.Fatal(err)
+			}
+			if f.tabs != 0 || strings.Join(f.renames, ",") != "w1:p2=p-dev" {
+				t.Fatalf("tabs=%d renames=%v", f.tabs, f.renames)
+			}
+		})
 	}
 }
 

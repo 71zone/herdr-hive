@@ -35,7 +35,7 @@ queen에게 업데이트를 맡기세요. 실행 중인 cell이 끝나면 keeper
 
 ## keeper가 실행되지 않음
 
-keeper가 실행되지 않으면 `hive status`, `hive cell add`, `hive cell list`가 경고합니다. cell이 `todo`에 머물고 알림이 없다면 queen에게 `hive doctor --fix` 또는 `hive up`을 실행하게 하세요.
+keeper가 실행되지 않으면 `hive status`, `hive cell add`, `hive cell list`가 경고합니다. cell이 `todo`에 머물고 알림이 없다면 queen에게 `hive doctor --fix` 또는 `hive up --keeper-only`를 실행하게 하세요. 둘 다 keeper만 시작합니다. `hive up`은 dormant가 아닌 모든 bee도 시작합니다.
 
 ## 컴퓨터가 느림
 

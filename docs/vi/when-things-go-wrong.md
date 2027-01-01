@@ -49,7 +49,7 @@ Trước tiên, hãy nhờ queen chạy `hive doctor`. Lệnh này liệt kê t�
 
 - **Dấu hiệu**: cell nằm ở trạng thái `todo` và không có thông báo. `hive status`, `hive cell add`, `hive cell list` và `hive doctor` báo keeper không chạy. Queen `omp` có extension của hive cũng có thể nhận `[hive] the keeper stopped`.
 - **Ý nghĩa**: tiến trình nền đã dừng.
-- **Cách xử lý**: queen chạy `hive doctor --fix` hoặc `hive up`. Cả hai đều khởi động keeper.
+- **Cách xử lý**: queen chạy `hive doctor --fix` hoặc `hive up --keeper-only`. Cả hai chỉ khởi động keeper. `hive up` còn khởi động mọi bee không dormant.
 
 ## Máy chậm vì nhiều việc nặng
 

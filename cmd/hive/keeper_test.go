@@ -438,7 +438,7 @@ func TestAStoppedKeeperIsReported(t *testing.T) {
 	if got := stopNotices(); len(got) != 1 || !strings.Contains(got[0], "the keeper stopped (signal)") {
 		t.Fatalf("queen notices after the stop: %q", got)
 	}
-	if got := status(); !strings.Contains(got, "keeper is not running") || !strings.Contains(got, "hive up") {
+	if got := status(); !strings.Contains(got, "keeper is not running") || !strings.Contains(got, "hive up --keeper-only") {
 		t.Fatalf("status without a keeper: %q", got)
 	}
 	_, stderr, code := runHive(t, dir, env, "cell", "add", "later", "--to", "dev", "--text", "x", "-c", path)
@@ -494,4 +494,51 @@ func TestKeeperStopReportReachesTheQueen(t *testing.T) {
 			t.Fatalf("typed %v", f.prompts)
 		}
 	})
+}
+
+// Restarting a dead keeper must not open a tab for every bee in hive.yaml.
+func TestUpKeeperOnlyStartsNoBee(t *testing.T) {
+	cfg := testCfg(t) // bees dev and rev, neither running
+	prev := keeperStartWait
+	t.Cleanup(func() { keeperStartWait = prev })
+	keeperStartWait = 0
+	f := newFake()
+	f.infos = map[string]*agentInfo{"w1:p1": {Agent: "omp", PaneID: "w1:p1", CWD: cfg.Repo}} // the queen lost her name
+	if err := Mutate("p", "/x/hive.yaml", true, func(st *State) error {
+		st.Bees["queen"] = &Bee{Bee: "queen", Agent: "p-queen", Harness: "omp", Pane: "w1:p1", CWD: cfg.Repo}
+		st.Cells = []*Cell{{ID: 1, Bee: "dev", Status: CellTodo}, {ID: 2, Bee: "dev", Status: CellTodo}, {ID: 3, Bee: "rev", Status: CellDone}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := upKeeperOnly(f, cfg, "/x/hive.yaml", "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if f.tabs != 0 || len(f.daemons) != 1 {
+		t.Fatalf("tabs=%d daemons=%v", f.tabs, f.daemons)
+	}
+	if strings.Join(f.renames, ",") != "w1:p1=p-queen" {
+		t.Fatalf("renames %v", f.renames)
+	}
+	if got := out.String(); strings.Count(got, "hive spawn dev") != 1 || strings.Contains(got, "rev") {
+		t.Fatalf("output %q", got)
+	}
+}
+
+// The flag is wired: with no Herdr at all, up --keeper-only still succeeds.
+func TestUpKeeperOnlyCommand(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hive.yaml")
+	mustWriteFile(t, path, []byte("version: 1\nproject: p\nrepo: "+dir+"\nqueen: {harness: omp}\nbees:\n  dev: {harness: omp}\n"), 0o644)
+	state := filepath.Join(dir, "state")
+	t.Setenv("HIVE_STATE_DIR", state)
+	if err := Mutate("p", path, true, func(*State) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	liveKeeper(t, "p")
+	stdout, stderr, code := runHive(t, dir, []string{"HIVE_STATE_DIR=" + state}, "up", "--keeper-only", "-c", path)
+	if code != 0 || !strings.Contains(stdout, "already running") || strings.Contains(stdout, "dev") {
+		t.Fatalf("code %d\n%s%s", code, stdout, stderr)
+	}
 }

@@ -99,7 +99,7 @@ func claimKeeper(project string, pid int) (release func(), err error) {
 // that means for the command.
 func warnKeeperDown(w io.Writer, project, effect string) {
 	if keeperPID(project) == 0 {
-		fmt.Fprintf(w, "hive: warning: the keeper is not running, so %s; run `hive up` (log: %s)\n", effect, keeperLogPath(project))
+		fmt.Fprintf(w, "hive: warning: the keeper is not running, so %s; run `hive up --keeper-only` (log: %s)\n", effect, keeperLogPath(project))
 	}
 }
 
@@ -113,7 +113,7 @@ func reportKeeperStop(h Host, cfg *Config, cause error) {
 	if cause != nil {
 		why = oneLine(cause.Error())
 	}
-	msg := fmt.Sprintf("[hive] the keeper stopped (%s): no cell is dispatched or checked until `hive up`", why)
+	msg := fmt.Sprintf("[hive] the keeper stopped (%s): no cell is dispatched or checked until `hive up --keeper-only`", why)
 	st, err := View(cfg.Project)
 	switch {
 	case cause == nil:

@@ -217,7 +217,7 @@ func doctorConfig(env doctorEnv, add addFinding) (*Config, *State) {
 }
 
 // doctorKeeper reports a hive that is up without a live keeper; the fix
-// starts one as hive up does.
+// starts one as hive up --keeper-only does.
 func doctorKeeper(env doctorEnv, cfg *Config, st *State, add addFinding) {
 	if st == nil || keeperPID(cfg.Project) != 0 {
 		return
@@ -226,7 +226,7 @@ func doctorKeeper(env doctorEnv, cfg *Config, st *State, add addFinding) {
 	if b, err := os.ReadFile(pidPath(cfg.Project)); err == nil {
 		msg += fmt.Sprintf(" (stale pid %s in %s)", strings.TrimSpace(string(b)), pidPath(cfg.Project))
 	}
-	f := add(sevError, "keeper", msg, "hive up")
+	f := add(sevError, "keeper", msg, "hive up --keeper-only")
 	if env.ensureKeeper == nil {
 		return
 	}

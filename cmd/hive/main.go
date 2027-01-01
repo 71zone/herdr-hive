@@ -60,7 +60,8 @@ Setup (from a running agent session):
   skill print            print the skill
 
 Bees:
-  up                     start the queen and every bee that is not dormant
+  up [--keeper-only]     start the queen, every bee that is not dormant, and the keeper; --keeper-only
+                         starts only the keeper, opens no tab and names the bees that have cells to run
   spawn BEE              start one bee (also dormant bees); no-op if it is alive
   revive BEE             clear an exhausted bee's quota flag (blocked cells stay blocked until hive cell resume)
   compact BEE            compact an idle bee's context and clear its context gate
@@ -474,6 +475,7 @@ func (c *common) configPath() (string, error) {
 
 func cmdUp(args []string) error {
 	c := newCommon("up")
+	keeperOnly := c.fs.Bool("keeper-only", false, "")
 	if _, err := c.parse(args); err != nil {
 		return err
 	}
@@ -491,6 +493,9 @@ func cmdUp(args []string) error {
 		for _, w := range warns {
 			fmt.Fprintln(os.Stderr, w)
 		}
+	}
+	if *keeperOnly {
+		return upKeeperOnly(realHost{}, cfg, path, os.Getenv("HERDR_PANE_ID"), os.Stdout)
 	}
 	names := make([]string, 0, len(cfg.Bees))
 	for n, r := range cfg.Bees {
@@ -532,6 +537,48 @@ func cmdUp(args []string) error {
 		return err
 	}
 	return ensureKeeper(realHost{}, cfg, path, os.Stdout)
+}
+
+// upKeeperOnly starts the keeper and opens no tab. A queen or bee that still
+// runs gets its record and agent name back, so the keeper can reach it. Bees
+// that have a cell to run and are not running are only named.
+func upKeeperOnly(h Host, cfg *Config, path, selfPane string, out io.Writer) error {
+	var down []string
+	if err := Mutate(cfg.Project, path, false, func(st *State) error {
+		if st.Bees["queen"] != nil {
+			queen, _ := cfg.BeeByName("queen")
+			if _, err := runningQueen(h, cfg, st, queen, selfPane); err != nil {
+				return err
+			}
+		}
+		alive := map[string]bool{}
+		for _, bee := range sortedBees(st) {
+			if bee == "queen" {
+				continue
+			}
+			ok, err := runningBee(h, st.Bees[bee])
+			if err != nil {
+				return err
+			}
+			alive[bee] = ok
+		}
+		for _, t := range st.Cells {
+			if (t.Status == CellTodo || t.Status == CellRunning) && !alive[t.Bee] && !contains(down, t.Bee) {
+				down = append(down, t.Bee)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := ensureKeeper(h, cfg, path, out); err != nil {
+		return err
+	}
+	sort.Strings(down)
+	for _, bee := range down {
+		fmt.Fprintf(out, "%-16s not running, but has cells to run: hive spawn %s\n", bee, bee)
+	}
+	return nil
 }
 
 func cmdSpawn(args []string) error {

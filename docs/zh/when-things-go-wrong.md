@@ -35,7 +35,7 @@ queen 连续调用工具 21 次而没有创建 cell 时，keeper 会中断她。
 
 ## keeper 没有运行
 
-keeper 没有运行时，`hive status`、`hive cell add` 和 `hive cell list` 会发出警告。如果 cell 一直是 `todo` 且没有消息，请 queen 运行 `hive doctor --fix` 或 `hive up`。
+keeper 没有运行时，`hive status`、`hive cell add` 和 `hive cell list` 会发出警告。如果 cell 一直是 `todo` 且没有消息，请 queen 运行 `hive doctor --fix` 或 `hive up --keeper-only`。两者都只启动 keeper；`hive up` 还会启动所有非 dormant 的 bee。
 
 ## 电脑运行缓慢
 

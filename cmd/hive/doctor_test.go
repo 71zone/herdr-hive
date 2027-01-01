@@ -78,7 +78,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 	}
 	for _, want := range []string{
 		"error keeper: keeper is not running, so no cell is dispatched or checked (stale pid 2147483646",
-		"; fix: hive up (hive doctor --fix does it)",
+		"; fix: hive up --keeper-only (hive doctor --fix does it)",
 		"error bee: the pane of old (agent p-old) is gone; fix: hive spawn old",
 		"warn  bee: later is in hive.yaml but not running; fix: hive spawn later",
 		"warn  model: rev runs model-a; hive.yaml: model-b; fix: hive reset rev",
@@ -140,7 +140,7 @@ func TestDoctorFindsProblemsAndFixesOnlySafeOnes(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// The keeper is still not running (the fake host starts no process).
-	if res.Errors != 3 || res.Warnings != 2 || res.Findings[0].Check != "keeper" || res.Findings[0].Fix != "hive up" || !res.Findings[0].Safe {
+	if res.Errors != 3 || res.Warnings != 2 || res.Findings[0].Check != "keeper" || res.Findings[0].Fix != "hive up --keeper-only" || !res.Findings[0].Safe {
 		t.Fatalf("json %+v", res)
 	}
 }

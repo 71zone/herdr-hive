@@ -32,6 +32,7 @@ A bee is one coding agent that does [cells](cell.md). It has a name (`^[a-z][a-z
 `Spawn` ([spawn](../components/spawn.md)) is idempotent: a bee whose Herdr agent is alive is left alone. Herdr can drop agent names over a restart: an unnamed session of the bee's harness in its recorded pane and directory is that bee, and gets the name back. A bee whose agent is gone starts again and reuses its comb if the directory still exists. [^spawn]
 
 - `hive up` starts the queen and every bee that is not `dormant`.
+- `hive up --keeper-only` starts the [keeper](keeper.md) and no bee.
 - `hive spawn BEE` starts one bee, dormant ones too.
 - A swarm starts a dormant reserve by itself ([swarm](swarm.md)).
 - `hive rm BEE` closes the tab and forgets the bee. `--comb` also removes the comb and its `hive/<bee>-<UTC>` branch in every repo. Dirty combs require `--force`. Without `--comb` the comb stays, and the next `hive spawn BEE` reuses it ([comb](comb.md)).
