@@ -141,9 +141,11 @@ func modelMatches(a, b string) bool {
 	return x == y || (x != "" && strings.HasPrefix(y, x+"-"))
 }
 
-// syncBee restarts idle w on the hive.yaml model when its pane runs another
-// one (running). A busy or working bee and the queen are left as they are.
+// syncBee restarts idle w when its pane runs another model than hive.yaml's
+// (running differs from configured) or hive.yaml gives it a comb it does not
+// have. A busy or working bee and the queen are left as they are.
 func syncBee(h Host, c *Config, st *State, w *Bee, running, configured string) (string, error) {
+	drift := running != configured
 	if w.Bee == "queen" {
 		return fmt.Sprintf("the queen runs %s; hive.yaml: %s; restart her pane yourself (hive does not restart the queen)", modelName(running), modelName(configured)), nil
 	}
@@ -152,10 +154,18 @@ func syncBee(h Host, c *Config, st *State, w *Bee, running, configured string) (
 		return fmt.Sprintf("%s is gone; `hive spawn %s` starts it on %s", w.Bee, w.Bee, modelName(configured)), nil
 	}
 	if beeBusy(st, w.Bee) || (status != "idle" && status != "done") {
-		return fmt.Sprintf("%s runs %s; hive.yaml: %s; not restarted: it is working (run `hive bee sync %s` once it is idle)", w.Bee, modelName(running), modelName(configured), w.Bee), nil
+		why := w.Bee + ": hive.yaml gives it a comb"
+		if drift {
+			why = fmt.Sprintf("%s runs %s; hive.yaml: %s", w.Bee, modelName(running), modelName(configured))
+		}
+		return fmt.Sprintf("%s; not restarted: it is working (run `hive bee sync %s` once it is idle)", why, w.Bee), nil
 	}
-	if err := restartBee(h, c, st, w); err != nil {
-		return "", fmt.Errorf("restart %s on model %s: %w", w.Bee, modelName(configured), err)
+	if !drift && beeHasBlockedCell(st, w.Bee) {
+		return combNote(c, st, w), nil
 	}
-	return fmt.Sprintf("restarted %s on model %s (was %s)", w.Bee, modelName(configured), modelName(running)), nil
+	note, err := restartNote(h, c, st, w, running, configured)
+	if n := combNote(c, st, w); err == nil && n != "" {
+		note += "; " + n
+	}
+	return note, err
 }

@@ -48,8 +48,8 @@ Setup (from a running agent session):
   bee list [--json]      every bee: name, harness, model, comb, reserve, dormant, context, state; a line under the
                          table for each bee whose session runs another model than hive.yaml (json: running_model)
   bee sync [BEE]         compare the model each bee's session runs (omp transcript, else the launch flag) with
-                         hive.yaml and restart idle bees on the configured model; working bees and the queen
-                         are reported, not touched
+                         hive.yaml and restart idle bees on the configured model, or into the comb hive.yaml
+                         now gives them; working bees and the queen are reported, not touched
   bee set NAME KEY=VALUE... [--dry-run]
                          change bee keys (model, reserve, dormant, context, permissions, comb, args, thinking,
                          verify, shared_tree, budget, harness); KEY= removes the key; args takes [a, b] or a,b;
@@ -653,6 +653,9 @@ func cmdStatus(args []string) error {
 			}
 			drifts = append(drifts, line)
 		}
+		if n := combNote(cfg, st, w); n != "" && state != "gone" {
+			drifts = append(drifts, "* "+n)
+		}
 		if bs := combBehind(h, w); len(bs) > 0 && state != "gone" {
 			behind = append(behind, fmt.Sprintf("* %s: %s (`hive comb sync %s` moves it onto main when nothing in it is unmerged)", w.Bee, behindText(bs), w.Bee))
 		}
@@ -1097,10 +1100,10 @@ func gateCommand(h Host, c *Config, st *State, name, mode string) (note string, 
 
 // contextGateAct runs compact, reset or keep on an idle bee and clears its
 // context gate. When hive.yaml now configures another model than the bee's
-// pane was started with, reset restarts the harness on the configured model
-// (a fresh session, as reset is) instead of sending its reset command, and
-// compact and keep return a warning: they keep the session, so they keep its
-// model. The returned note is "" or one line for the user; a restart note
+// pane was started with, or a comb the bee does not have, reset restarts the
+// harness (a fresh session, as reset is) instead of sending its reset
+// command, and compact and keep return a warning: they keep the session, so
+// they keep its model and tree. The returned note is "" or one line for the user; a restart note
 // starts with "restarted ", and a reset that did not restart the pane says
 // why after paneKeptPrefix.
 func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, error) {
@@ -1125,15 +1128,25 @@ func contextGateAct(h Host, c *Config, st *State, name, mode string) (string, er
 	restarted := false
 	running, configured, drift := modelDrift(h, c, w)
 	switch {
-	case drift && mode == "reset":
-		if err := restartBee(h, c, st, w); err != nil {
-			return "", fmt.Errorf("restart %s on model %s: %w", name, modelName(configured), err)
+	case mode == "reset" && (drift || combPending(c, w) && !beeHasBlockedCell(st, name)):
+		if note, err = restartNote(h, c, st, w, running, configured); err != nil {
+			return "", err
 		}
-		note, restarted = fmt.Sprintf("restarted %s on model %s (was %s)", name, modelName(configured), modelName(running)), true
+		restarted = true
 	case drift:
 		note = driftNote(name, running, configured)
 	case mode == "reset":
 		note = paneKeptNote(c, w)
+	}
+	if n := combNote(c, st, w); n != "" {
+		switch {
+		case mode == "reset" && !restarted:
+			note = paneKeptPrefix + n
+		case note == "":
+			note = n
+		default:
+			note += "; " + n
+		}
 	}
 	if (mode == "compact" || mode == "reset") && !restarted {
 		cmds, ok := contextCommands[w.Harness]

@@ -16,6 +16,10 @@ sources:
 
 A comb is a git worktree that only one bee uses, so bees on the same repo do not collide. A bee gets a comb when its config says `comb: true`. [^spawn]
 
+## A live bee
+
+`comb: true` set on a running bee changes nothing until its pane restarts: `hive status`, `hive bee list` and `hive doctor` say that it still works in the shared tree. `hive reset BEE` (also a `reset` context policy) and `hive bee sync BEE` restart an idle bee in a new comb. The comb starts from `combs.base`, so uncommitted work stays in the shared tree. A bee with a blocked cell stays in the shared tree, where that cell ran, until the cell is done or cancelled. `comb: false` does not move a bee out of its comb.
+
 # Naming and placement
 
 - Path: `<combs.root>/<repo>--<bee>-<UTC yyyymmdd-hhmmss>`. The default root is `~/Projects/.combs`.

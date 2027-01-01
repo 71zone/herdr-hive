@@ -278,6 +278,9 @@ func doctorBees(h Host, cfg *Config, st *State, add addFinding) {
 				f.Safe, f.apply = true, func() (string, error) { return doctorSyncModel(h, cfg, name) }
 			}
 		}
+		if n := combNote(cfg, st, w); n != "" {
+			add(sevWarn, "comb", n, "hive reset "+name)
+		}
 		if w.Comb == "" {
 			continue
 		}

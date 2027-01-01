@@ -138,7 +138,8 @@ func (x cio) beeAdd(args []string) error {
 }
 
 // driftNote warns when hive.yaml now names another model than the one a live
-// bee's pane runs: the new model applies only after `hive reset BEE`.
+// bee's pane runs, or gives it a comb it does not have: both apply only after
+// `hive reset BEE`.
 func (x cio) driftNote(path, name string) {
 	cfg, err := LoadConfig(path)
 	if err != nil {
@@ -157,6 +158,9 @@ func (x cio) driftNote(path, name string) {
 	}
 	if running, configured, drift := modelDrift(x.h, cfg, w); drift {
 		fmt.Fprintln(x.err, "hive: note:", driftNote(name, running, configured))
+	}
+	if n := combNote(cfg, st, w); n != "" {
+		fmt.Fprintln(x.err, "hive: note:", n)
 	}
 }
 
@@ -346,6 +350,9 @@ func (x cio) beeList(args []string) error {
 						}
 						drifts = append(drifts, line)
 					}
+					if n := combNote(cfg, st, w); n != "" {
+						drifts = append(drifts, "* "+n)
+					}
 				}
 			}
 		}
@@ -434,7 +441,7 @@ func syncLine(h Host, c *Config, st *State, w *Bee) (string, error) {
 		return fmt.Sprintf("%s is not in hive.yaml; nothing to compare (`hive rm %s` removes it)", w.Bee, w.Bee), nil
 	}
 	running, configured, drift := modelDrift(h, c, w)
-	if drift {
+	if drift || combPending(c, w) {
 		return syncBee(h, c, st, w, running, configured)
 	}
 	seen := runningModel(h, w)
@@ -512,12 +519,12 @@ func (x cio) beeSet(args []string) error {
 		}
 		sets = append(sets, kv{k, v})
 	}
-	model := false
+	restart := false // a key that applies to a live bee only by a restart
 	wrote, err := x.editLocked(path, *dry, func(root *yaml.Node) error {
 		for _, s := range sets {
 			segs := append(append([]string{}, base...), strings.Split(s.k, ".")...)
 			key := strings.Join(segs, ".")
-			model = model || s.k == "model"
+			restart = restart || s.k == "model" || s.k == "comb"
 			if s.k == "thinking" {
 				if err := setThinking(root, base, s.v); err != nil {
 					return fmt.Errorf("%s not changed: %w", path, err)
@@ -550,7 +557,7 @@ func (x cio) beeSet(args []string) error {
 		return err
 	}
 	fmt.Fprintf(x.out, "bee %s updated in %s\n", name, path)
-	if model {
+	if restart {
 		x.driftNote(path, name)
 	}
 	return nil

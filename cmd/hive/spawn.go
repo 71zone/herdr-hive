@@ -777,9 +777,50 @@ func modelDrift(h Host, c *Config, w *Bee) (running, configured string, ok bool)
 	return w.Launch.Model, r.Model, true
 }
 
+// combPending reports whether hive.yaml gives w a comb it does not have: its
+// pane works in the shared tree until a restart moves it (issue 87).
+func combPending(c *Config, w *Bee) bool {
+	if c == nil || w.Comb != "" {
+		return false
+	}
+	r, ok := c.BeeByName(w.Bee)
+	return ok && r.Comb
+}
+
+// combNote says that a comb-pending bee works in the shared tree and what
+// moves it; "" when no comb is pending.
+func combNote(c *Config, st *State, w *Bee) string {
+	if !combPending(c, w) {
+		return ""
+	}
+	if st != nil && beeHasBlockedCell(st, w.Bee) {
+		return fmt.Sprintf("%s stays in the shared tree while it has a blocked cell; once that cell is done or cancelled, `hive reset %s` moves it into its comb", w.Bee, w.Bee)
+	}
+	return fmt.Sprintf("hive.yaml gives %s a comb, but its pane works in the shared tree; run `hive reset %s` while it is idle to move it", w.Bee, w.Bee)
+}
+
+// restartNote restarts w (restartBee) and returns what changed in one line
+// that starts with "restarted ": the model, when running and configured
+// differ, and the comb it moved into.
+func restartNote(h Host, c *Config, s *State, w *Bee, running, configured string) (string, error) {
+	hadComb := w.Comb != ""
+	if err := restartBee(h, c, s, w); err != nil {
+		return "", fmt.Errorf("restart %s: %w", w.Bee, err)
+	}
+	note := "restarted " + w.Bee
+	if running != configured {
+		note += fmt.Sprintf(" on model %s (was %s)", modelName(configured), modelName(running))
+	}
+	if !hadComb && w.Comb != "" {
+		note += " in comb " + w.Comb
+	}
+	return note, nil
+}
+
 // restartBee closes w's tab and starts its harness again in a new tab with
-// the args hive.yaml configures now. The comb, branch, gate and cell state
-// stay; only the tab, pane, harness and launch record change.
+// the args hive.yaml configures now. The branch, gate and cell state stay,
+// and so does the comb; a bee that hive.yaml gives a comb it does not have
+// moves into one, unless it has a blocked cell in the shared tree.
 func restartBee(h Host, c *Config, s *State, w *Bee) error {
 	r, ok := c.BeeByName(w.Bee)
 	if !ok {
@@ -788,6 +829,8 @@ func restartBee(h Host, c *Config, s *State, w *Bee) error {
 	if err := h.TabClose(w.Tab); err != nil {
 		return err
 	}
+	moves := combPending(c, w) && !beeHasBlockedCell(s, w.Bee)
+	r.Comb = r.Comb && (w.Comb != "" || moves) // a resumed cell needs the tree it ran in
 	nw, _, err := startBee(h, c, s, r, w.Bee, "")
 	s.Bees[w.Bee] = w // startBee replaced it; keep the bee's own state
 	if err != nil {
@@ -797,5 +840,8 @@ func restartBee(h Host, c *Config, s *State, w *Bee) error {
 	w.Comb, w.Branch, w.Subs, w.Ext = nw.Comb, nw.Branch, nw.Subs, nw.Ext
 	w.Started, w.Launch, w.CommitLog = nw.Started, nw.Launch, nw.CommitLog
 	w.ResetCheck = nil // a new process runs the configured model
+	if moves && (w.IdleHEAD != "" || len(w.IdleSubHEADs) > 0) {
+		recordBeeIdleHEAD(h, w) // the shared tree's HEAD is not this comb's
+	}
 	return nil
 }

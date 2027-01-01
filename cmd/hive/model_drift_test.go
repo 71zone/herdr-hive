@@ -156,3 +156,74 @@ func TestResetNeverRestartsWorkingBee(t *testing.T) {
 		t.Fatal("working bee touched")
 	}
 }
+
+// Issue 87: hive.yaml gives a live bee a comb. reset and bee sync restart its
+// pane in the comb instead of keeping it in the shared tree.
+func TestCombSetOnLiveBeeMovesIt(t *testing.T) {
+	startRetryDelay = 0
+	live := func(t *testing.T) (*fakeHost, *Config, *State, *Bee) {
+		t.Helper()
+		cfg := testCfg(t)
+		cfg.Bees["rev"] = BeeSpec{Harness: "omp", Model: "model-a"}
+		f, st := newFake(), newState("p")
+		f.gitOut["rev-parse HEAD"] = "shared"
+		w, _, err := Spawn(f, cfg, st, "rev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.IdleHEAD = "shared"
+		cfg.Bees["rev"] = BeeSpec{Harness: "omp", Model: "model-a", Comb: true}
+		f.gitOut["rev-parse HEAD"] = "combhead"
+		return f, cfg, st, w
+	}
+	moved := func(t *testing.T, f *fakeHost, w *Bee, oldTab, line string) {
+		t.Helper()
+		if !slices.Contains(f.closed, oldTab) || w.Comb == "" || w.CWD != w.Comb || w.Branch == "" || len(f.promptsTo("p-rev")) != 0 {
+			t.Fatalf("not moved into a comb: %q closed %v bee %+v", line, f.closed, w)
+		}
+		if line != "restarted rev in comb "+w.Comb {
+			t.Fatalf("line %q", line)
+		}
+		if w.IdleHEAD != "combhead" {
+			t.Fatalf("idle HEAD %q still names the shared tree: the next pass would call it a rogue commit", w.IdleHEAD)
+		}
+	}
+	t.Run("reset", func(t *testing.T) {
+		f, cfg, st, w := live(t)
+		oldTab := w.Tab
+		note, err := contextGateAct(f, cfg, st, "rev", "reset")
+		if err != nil {
+			t.Fatal(err)
+		}
+		moved(t, f, w, oldTab, note)
+	})
+	t.Run("bee sync", func(t *testing.T) {
+		f, cfg, st, w := live(t)
+		oldTab := w.Tab
+		line, err := syncLine(f, cfg, st, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		moved(t, f, w, oldTab, line)
+	})
+	t.Run("keep warns", func(t *testing.T) {
+		f, cfg, st, w := live(t)
+		note, err := contextGateAct(f, cfg, st, "rev", "keep")
+		if err != nil || !strings.Contains(note, "run `hive reset rev` while it is idle to move it") || w.Comb != "" || len(f.closed) != 0 {
+			t.Fatalf("note %q err %v bee %+v", note, err, w)
+		}
+	})
+	t.Run("blocked cell stays", func(t *testing.T) {
+		f, cfg, st, w := live(t)
+		st.Cells = []*Cell{{ID: 1, Title: "half done", Bee: "rev", Status: CellBlocked}}
+		note, err := contextGateAct(f, cfg, st, "rev", "reset")
+		if err != nil || !strings.HasPrefix(note, paneKeptPrefix+"rev stays in the shared tree while it has a blocked cell") || w.Comb != "" || len(f.closed) != 0 {
+			t.Fatalf("note %q err %v bee %+v", note, err, w)
+		}
+		cfg.Bees["rev"] = BeeSpec{Harness: "omp", Model: "model-b", Comb: true}
+		note, err = contextGateAct(f, cfg, st, "rev", "reset")
+		if err != nil || !strings.HasPrefix(note, "restarted rev on model model-b (was model-a); rev stays in the shared tree") || w.Comb != "" {
+			t.Fatalf("model restart: note %q err %v bee %+v", note, err, w)
+		}
+	})
+}
