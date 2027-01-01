@@ -418,15 +418,65 @@ func TestSplitMultiFlags(t *testing.T) {
 
 func TestCellCommits(t *testing.T) {
 	st := &State{Cells: []*Cell{{ID: 1, Status: "done", Commit: shaA}, {ID: 2, Status: "running"}}}
-	got, err := cellCommits(st, []string{"1"})
+	f := newReleaseFake()
+	f.on("git rev-parse --verify --quiet "+shaA+"^{commit}", fakeResp{out: shaA})
+	r, _ := newTestReleaser(t, f, releaseOpts{})
+	got, err := r.cellCommits(st, []string{"1"})
 	if err != nil || !reflect.DeepEqual(got, []string{shaA}) {
 		t.Fatalf("got %v, %v", got, err)
 	}
-	if _, err := cellCommits(st, []string{"2"}); err == nil || !strings.Contains(err.Error(), "has no commit") {
+	if _, err := r.cellCommits(st, []string{"2"}); err == nil || !strings.Contains(err.Error(), "has no commit") {
 		t.Errorf("cell without commit: %v", err)
 	}
-	if _, err := cellCommits(st, []string{"9"}); err == nil || !strings.Contains(err.Error(), "not found") {
+	if _, err := r.cellCommits(st, []string{"9"}); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("missing cell: %v", err)
+	}
+}
+
+// Issue #76: a cell of a meta-workspace records REPO:SHA; --repo REPO takes
+// that commit, and a release of the root takes only the root's.
+func TestReleaseCellCommitInChildRepo(t *testing.T) {
+	root := ownRepo(t)
+	kid := filepath.Join(root, "kid")
+	initCommitted(t, kid, map[string]string{"app.txt": "kid\n"})
+	rootSHA := commitFile(t, root, "root.txt", "r\n")
+	first := commitFile(t, kid, "a.txt", "a\n")
+	second := commitFile(t, kid, "b.txt", "b\n")
+
+	t.Setenv("HIVE_STATE_DIR", t.TempDir())
+	cfgPath := filepath.Join(t.TempDir(), "hive.yaml")
+	mustWriteFile(t, cfgPath, []byte("version: 1\nproject: p\nrepo: "+root+"\nrepos: [kid]\nqueen: {harness: omp}\n"), 0o644)
+	if err := Mutate("p", cfgPath, true, func(st *State) error {
+		st.Cells = []*Cell{
+			{ID: 1, Status: CellDone, Commit: rootSHA + " kid:" + first + " kid:" + second},
+			{ID: 2, Status: CellDone, Commit: "kid:" + first},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plan := func(args ...string) (string, error) {
+		var err error
+		out := captureStdout(t, func() { err = cmdRelease(append(args, "--dry-run", "-c", cfgPath)) })
+		return out, err
+	}
+
+	out, err := plan("--repo", "kid", "--cell", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := strings.Index(out, "git cherry-pick "+first), strings.Index(out, "git cherry-pick "+second)
+	if a < 0 || b < a || strings.Contains(out, "git cherry-pick "+rootSHA) || !strings.Contains(out, "left out "+rootSHA) {
+		t.Fatalf("plan of the child repo:\n%s", out)
+	}
+
+	out, err = plan("--cell", "1")
+	if err != nil || !strings.Contains(out, "git cherry-pick "+rootSHA) || strings.Contains(out, "git cherry-pick "+first) {
+		t.Fatalf("plan of the root: %v\n%s", err, out)
+	}
+
+	if _, err = plan("--cell", "2"); err == nil || !strings.Contains(err.Error(), "kid:"+first) || !strings.Contains(err.Error(), "--repo") {
+		t.Fatalf("a cell with no root commit: %v", err)
 	}
 }
 

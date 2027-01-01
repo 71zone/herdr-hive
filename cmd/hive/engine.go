@@ -955,6 +955,7 @@ func (k *tick) verifyCell(w *Bee, t *Cell) (problem, shas string, touched []touc
 			if rc.landed {
 				why = "and " + rc.main + " already has some of them; squashing would rewrite its history"
 			}
+			slices.Reverse(own) // recorded oldest first, the order to pick them in
 			warning = strings.TrimSpace(warning + " " + unsquashedWarning(rel, w.Bee, own, why))
 			if rel != "" {
 				for i := range own {

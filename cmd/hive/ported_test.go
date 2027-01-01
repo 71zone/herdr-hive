@@ -145,7 +145,7 @@ func TestCellDoneWhenMainAlreadyHasTheCommit(t *testing.T) {
 			var own []string
 			for _, file := range []string{"a.txt", "b.txt"}[:c.bee] {
 				if c.after != "am" {
-					own = append([]string{commitFile(t, comb, file, file)}, own...)
+					own = append(own, commitFile(t, comb, file, file))
 					continue
 				}
 				gitIn(t, repo, "checkout", "-q", "-b", "patch")
@@ -153,7 +153,7 @@ func TestCellDoneWhenMainAlreadyHasTheCommit(t *testing.T) {
 				patch := gitOut(t, repo, "format-patch", "-1", "-o", t.TempDir())
 				gitIn(t, repo, "checkout", "-q", "main")
 				gitIn(t, comb, "am", "-q", patch)
-				own = append([]string{gitOut(t, comb, "rev-parse", "--short", "HEAD")}, own...)
+				own = append(own, gitOut(t, comb, "rev-parse", "--short", "HEAD"))
 			}
 			gitIn(t, repo, "merge", "-q", "--ff-only", st.Bees["dev"].Branch)
 			if c.after == "queen_commit" || c.after == "bee_ff" {

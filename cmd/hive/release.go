@@ -128,17 +128,6 @@ func cmdRelease(args []string) error {
 		}
 		o.close = append(o.close, n)
 	}
-	if len(multi["cell"]) > 0 {
-		st, err := View(cfg.Project)
-		if err != nil {
-			return err
-		}
-		shas, err := cellCommits(st, multi["cell"])
-		if err != nil {
-			return err
-		}
-		o.picks = append(o.picks, shas...)
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -153,6 +142,17 @@ func cmdRelease(args []string) error {
 		if !filepath.IsAbs(r.dir) {
 			r.dir = filepath.Join(cfg.Repo, r.dir)
 		}
+	}
+	if len(multi["cell"]) > 0 {
+		st, err := View(cfg.Project)
+		if err != nil {
+			return err
+		}
+		shas, err := r.cellCommits(st, multi["cell"])
+		if err != nil {
+			return err
+		}
+		r.o.picks = append(r.o.picks, shas...)
 	}
 	for _, to := range []string{"omp", "claude"} {
 		r.skills = append(r.skills, skillTarget{To: to, Dir: expandHome(skillDirs[to])})
@@ -200,8 +200,10 @@ func splitMultiFlags(args []string, names ...string) ([]string, map[string][]str
 	return rest, vals, nil
 }
 
-// cellCommits resolves cell IDs to the one commit each produced.
-func cellCommits(st *State, ids []string) ([]string, error) {
+// cellCommits resolves cell IDs to the commits each produced in the released
+// repo. A cell of a meta-workspace also records commits of other repos
+// (REPO:SHA); those the released repo does not have are left out, and said.
+func (r *releaser) cellCommits(st *State, ids []string) ([]string, error) {
 	var out []string
 	for _, s := range ids {
 		id, err := strconv.Atoi(strings.TrimPrefix(s, "#"))
@@ -220,7 +222,21 @@ func cellCommits(st *State, ids []string) ([]string, error) {
 		case cell.Commit == "":
 			return nil, fmt.Errorf("cell %d (%s) has no commit (status %s); pick its commit with --pick SHA", id, cell.Status, cell.Status)
 		}
-		out = append(out, cell.Commit)
+		var here, elsewhere []string
+		for _, c := range recordedCommits(cell.Commit) {
+			if full, err := r.ops.Git(r.dir, "rev-parse", "--verify", "--quiet", c.SHA+"^{commit}"); err == nil && full != "" {
+				here = append(here, c.SHA)
+			} else {
+				elsewhere = append(elsewhere, c.String())
+			}
+		}
+		if len(here) == 0 {
+			return nil, fmt.Errorf("cell %d has no commit in %s (its commits: %s); release a child repo's commit with --repo REPO", id, r.dir, strings.Join(elsewhere, ", "))
+		}
+		if len(elsewhere) > 0 {
+			fmt.Fprintf(r.out, "cell %d: left out %s, not in %s\n", id, strings.Join(elsewhere, ", "), r.dir)
+		}
+		out = append(out, here...)
 	}
 	return out, nil
 }

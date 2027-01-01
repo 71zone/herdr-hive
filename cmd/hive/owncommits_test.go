@@ -181,7 +181,7 @@ func TestSharedCheckoutNudges(t *testing.T) {
 		commitFile(t, w.repo, "notes.txt", "queen\n")
 		b := w.beeCommit("b.txt")
 		evs := w.finish()
-		w.wantDone(b + " " + a)
+		w.wantDone(a + " " + b)
 		if !hasEvent(evs, "guard_warning") {
 			t.Fatalf("the queen must hear of the unsquashed commits: %v", eventTypes(evs))
 		}

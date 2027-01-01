@@ -8,6 +8,29 @@ import (
 	"strings"
 )
 
+// cellCommit is one id of Cell.Commit: SHA in the bee's own repo (rel ""),
+// or REL:SHA in a child or external repo. Ids of one repo are oldest first.
+type cellCommit struct{ Rel, SHA string }
+
+func (c cellCommit) String() string {
+	if c.Rel == "" {
+		return c.SHA
+	}
+	return c.Rel + ":" + c.SHA
+}
+
+func recordedCommits(commit string) []cellCommit {
+	var out []cellCommit
+	for _, id := range strings.Fields(commit) {
+		rel, sha, ok := strings.Cut(id, ":")
+		if !ok {
+			rel, sha = "", id
+		}
+		out = append(out, cellCommit{rel, sha})
+	}
+	return out
+}
+
 // depCommit is one commit an --after dependency of another bee produced, in
 // one repo: rel "" is the bee's own repo, else a child or external repo.
 type depCommit struct {
@@ -46,12 +69,8 @@ func crossBeeDeps(st *State, t *Cell) []depCommit {
 	})
 	var out []depCommit
 	for _, d := range cells {
-		for _, id := range strings.Fields(d.Commit) {
-			rel, sha, ok := strings.Cut(id, ":")
-			if !ok {
-				rel, sha = "", id
-			}
-			out = append(out, depCommit{Dep: d, Rel: rel, SHA: sha})
+		for _, c := range recordedCommits(d.Commit) {
+			out = append(out, depCommit{Dep: d, Rel: c.Rel, SHA: c.SHA})
 		}
 	}
 	return out
