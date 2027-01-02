@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.0](https://github.com/71zone/herdr-hive/compare/v0.19.1...v0.20.0) (2027-01-01)
+
+
+### Features
+
+* let a cell commit in a repo outside repos ([#92](https://github.com/71zone/herdr-hive/issues/92)) ([4fbe782](https://github.com/71zone/herdr-hive/commit/4fbe7826b42a52a49452ea20420df117b3f7206e))
+* let queens reply to a broadcast ([#63](https://github.com/71zone/herdr-hive/issues/63)) ([bd780a9](https://github.com/71zone/herdr-hive/commit/bd780a9c260256d47d3c4215077ad054928b7ec2))
+
+
+### Bug Fixes
+
+* close integration follow-ups ([#106](https://github.com/71zone/herdr-hive/issues/106)) ([506e764](https://github.com/71zone/herdr-hive/commit/506e764db3ffe5dce822dcd3953ad2addc093ae7))
+
 ## [0.19.1](https://github.com/71zone/herdr-hive/compare/v0.19.0...v0.19.1) (2027-01-01)
 
 
